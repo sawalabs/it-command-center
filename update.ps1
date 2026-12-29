@@ -61,9 +61,14 @@ if (Test-Path $DataDir) { Copy-Item -Recurse -Force $DataDir (Join-Path $BackupD
 Write-Host "      Backup saved to: $BackupDir"
 
 try {
-  Write-Host "[2/5] Upgrading ITCC-owned layouts and mods (preserving user data)"
+  Write-Host "[2/5] Upgrading ITCC-owned layouts, themes, and mods (preserving user data)"
   Copy-Item -Force (Join-Path $PackageRoot "layouts\it-command-center.json") $LayoutsDir
   Copy-Item -Force (Join-Path $PackageRoot "layouts\it-command-center.svg") $LayoutsDir
+  $ThemesDir = Join-Path $HerdrHome "themes"
+  New-Item -ItemType Directory -Force -Path $ThemesDir | Out-Null
+  if (Test-Path (Join-Path $PackageRoot "themes")) {
+    Copy-Item -Force (Join-Path $PackageRoot "themes\*.json") $ThemesDir
+  }
   Remove-Item -Recurse -Force $TargetModDir
   Copy-Item -Recurse -Force (Join-Path $PackageRoot "mods\itcc") $TargetModDir
 

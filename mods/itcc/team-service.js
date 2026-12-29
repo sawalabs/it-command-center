@@ -46,6 +46,15 @@ function makeShortName(name) {
   return words[0].slice(0, 12);
 }
 
+function resolvePersistentAvatar(avatar) {
+  const val = String(avatar ?? "").trim();
+  if (AVAILABLE_AVATARS.includes(val)) return val;
+  if (val && (val.endsWith(".svg") || val.endsWith(".png")) && !val.includes("..")) {
+    return val;
+  }
+  return "programmer";
+}
+
 export function normalizeRoleRecord(input, fallbackOrder = 0) {
   const id = slugifyId(input.id || input.name || `role-${fallbackOrder + 1}`);
   const name = redactSensitive(String(input.name ?? id).trim()) || id;
@@ -59,7 +68,7 @@ export function normalizeRoleRecord(input, fallbackOrder = 0) {
     name,
     shortName,
     tabLabel: input.tabLabel || `[${shortName}]`,
-    avatar: AVAILABLE_AVATARS.includes(input.avatar) ? input.avatar : "programmer",
+    avatar: resolvePersistentAvatar(input.avatar),
     role: redactSensitive(String(input.role ?? name).trim()) || name,
     description: redactSensitive(String(input.description ?? "").trim()),
     responsibilities: normalizeList(input.responsibilities),

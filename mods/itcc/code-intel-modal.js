@@ -92,7 +92,9 @@ export function renderCodeIntelModal(host, overlayId) {
                 { active: true, size: 10.5, px: 7, py: 2 },
               ),
             )
-            .child(retroButton("ci-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            .when(Boolean(overlayId), (el) =>
+              el.child(retroButton("ci-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            ),
         ),
     )
     .when(Boolean(host.ciBanner), (el) =>

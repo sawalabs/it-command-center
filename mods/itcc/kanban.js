@@ -60,16 +60,29 @@ export function renderKanbanBoard(view, project, notice) {
     const sColor = STATUS_COLORS[task.status] ?? C.slate;
     const hasBlocker = Boolean(task.blocker) || task.status === "blocked";
 
+    const statusLabel =
+      task.status === "in_progress"
+        ? "working"
+        : task.status === "in_review"
+          ? "review"
+          : task.status === "awaiting_approval"
+            ? "approval"
+            : task.status;
+
     return v_flex()
       .id(`task-${task.task_id}`)
       .w_full()
-      .p(8)
+      .p(10)
       .gap(6)
-      .bg(C.panel)
+      .bg(isSelected ? C.activeNav : C.card)
       .border_1()
-      .border_color(hasBlocker ? C.amber : isSelected ? C.sage : C.borderInner)
+      .border_color(hasBlocker ? C.amber : isSelected ? C.sage : C.border)
       .cursor_pointer()
-      .hover((s) => s.bg(C.hover))
+      .hover((s) =>
+        s
+          .bg(isSelected ? C.activeNav : C.hover)
+          .border_color(hasBlocker ? C.amber : C.sage),
+      )
       .on_click(() => {
         setShared("itcc.task", task.task_id);
         view.openTaskDetail(task.task_id);
@@ -82,8 +95,8 @@ export function renderKanbanBoard(view, project, notice) {
           .gap(4)
           .child(
             div()
-              .text_size(10)
-              .text_color(C.dim)
+              .text_size(11)
+              .text_color(C.muted)
               .child(task.task_id),
           )
           .child(
@@ -94,11 +107,9 @@ export function renderKanbanBoard(view, project, notice) {
                 a.child(
                   div()
                     .px(4)
-                    .bg(C.card)
-                    .border_1()
-                    .border_color(C.dim)
+                    .bg(C.panel)
                     .text_size(9.5)
-                    .text_color(C.dim)
+                    .text_color(C.muted)
                     .child("ARCHIVED"),
                 ),
               )
@@ -106,9 +117,7 @@ export function renderKanbanBoard(view, project, notice) {
                 b.child(
                   div()
                     .px(4)
-                    .bg(C.card)
-                    .border_1()
-                    .border_color(C.amber)
+                    .bg(C.panel)
                     .text_size(9.5)
                     .font_semibold()
                     .text_color(C.amber)
@@ -117,7 +126,7 @@ export function renderKanbanBoard(view, project, notice) {
               )
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(11)
                   .font_semibold()
                   .text_color(pColor)
                   .child(`[${task.priority}]`),
@@ -127,7 +136,8 @@ export function renderKanbanBoard(view, project, notice) {
       .child(
         div()
           .w_full()
-          .text_size(12)
+          .text_size(12.5)
+          .font_semibold()
           .text_color(C.text)
           .child(task.title),
       )
@@ -143,13 +153,13 @@ export function renderKanbanBoard(view, project, notice) {
               .min_w(0)
               .items_center()
               .gap(6)
-              .when(Boolean(role), (r) => r.child(pixelAvatar(role.avatar, 18, 18)))
+              .when(Boolean(role), (r) => r.child(pixelAvatar(role.avatar, 22, 22)))
               .child(
                 div()
                   .flex_1()
                   .min_w(0)
                   .truncate()
-                  .text_size(11)
+                  .text_size(11.5)
                   .text_color(C.muted)
                   .child(role?.name ?? "Unassigned"),
               ),
@@ -158,35 +168,18 @@ export function renderKanbanBoard(view, project, notice) {
             s.child(
               div()
                 .flex_none()
-                .text_size(10)
-                .text_color(C.dim)
+                .text_size(10.5)
+                .text_color(C.muted)
                 .child(`${subtasks.length} sub`),
             ),
           ),
       )
       .child(
-        h_flex()
-          .w_full()
-          .items_center()
-          .justify_between()
-          .gap(6)
-          .child(
-            div()
-              .text_size(10.5)
-              .text_color(sColor)
-              .child(task.task_type),
-          )
-          .when(Boolean(task.execution_result || task.blocker), (m) =>
-            m.child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(10)
-                .text_color(hasBlocker ? C.amber : C.dim)
-                .child(task.blocker ?? task.execution_result),
-            ),
-          ),
+        div()
+          .text_size(11)
+          .font_semibold()
+          .text_color(sColor)
+          .child(statusLabel),
       );
   };
 
@@ -210,9 +203,8 @@ export function renderKanbanBoard(view, project, notice) {
               div()
                 .text_size(12.5)
                 .text_color(C.muted)
-                .child(`— Project: ${project}`),
-            )
-            .child(mockTag(`${filtered.length} PERSISTED`)),
+                .child(`— ${project} (${filtered.length})`),
+            ),
         )
         .child(
           h_flex()
@@ -393,7 +385,7 @@ export function renderKanbanBoard(view, project, notice) {
               .flex_1()
               .min_w(0)
               .h_full()
-              .bg(C.card)
+              .bg(C.panel)
               .border_1()
               .border_color(C.borderInner)
               .p(5)

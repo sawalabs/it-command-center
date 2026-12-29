@@ -584,17 +584,70 @@ export function renderTeamManagementModal(view, project, overlayId) {
             ),
           )
           .child(
-            retroButton(
-              "rm-avatar",
-              `Avatar: ${draft.avatar}`,
-              (_e, cx) => {
-                cycleDraft("avatar", AVAILABLE_AVATARS);
-                cx.notify();
-              },
-              { size: 10.5 },
-            ),
+            h_flex()
+              .items_center()
+              .gap(8)
+              .child(pixelAvatar(draft.avatar, 28, 28))
+              .child(
+                div()
+                  .text_size(11)
+                  .text_color(C.muted)
+                  .child(`Avatar: ${draft.avatar}`),
+              ),
+          ),
+      )
+      .child(
+        v_flex()
+          .w_full()
+          .p(6)
+          .gap(6)
+          .bg(C.card)
+          .border_1()
+          .border_color(C.borderInner)
+          .child(
+            div()
+              .text_size(10.5)
+              .font_semibold()
+              .text_color(C.muted)
+              .child("AVATAR GALLERY (click to select)"),
           )
-          .child(pixelAvatar(draft.avatar, 22, 22)),
+          .child(
+            h_flex()
+              .w_full()
+              .flex_wrap()
+              .gap(6)
+              .children(
+                AVAILABLE_AVATARS.map((av) => {
+                  const selected = draft.avatar === av;
+                  return v_flex()
+                    .id(`rm-av-${av}`)
+                    .px(6)
+                    .py(4)
+                    .gap(3)
+                    .items_center()
+                    .bg(selected ? C.sage : C.panel)
+                    .border_1()
+                    .border_color(selected ? C.muted : C.borderInner)
+                    .cursor_pointer()
+                    .hover((s) =>
+                      s
+                        .bg(selected ? C.sage : C.hover)
+                        .border_color(C.border),
+                    )
+                    .on_click((_e, cx) => {
+                      view.roleDraft = { ...view.roleDraft, avatar: av };
+                      cx.notify();
+                    })
+                    .child(pixelAvatar(av, 28, 28))
+                    .child(
+                      div()
+                        .text_size(9.5)
+                        .text_color(selected ? C.text : C.muted)
+                        .child(av),
+                    );
+                }),
+              ),
+          ),
       )
       .child(
         h_flex()

@@ -75,7 +75,9 @@ export function renderRecoveryCenterModal(host, overlayId) {
                 ),
               ),
             )
-            .child(retroButton("rc-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            .when(Boolean(overlayId), (el) =>
+              el.child(retroButton("rc-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            ),
         ),
     )
     .when(Boolean(host.rcBanner), (el) =>

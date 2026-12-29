@@ -282,6 +282,17 @@ export function getConfigStore() {
   return shared("itcc.config") ?? createDefaultConfigStore();
 }
 
+export async function saveAppearanceAction(nextAppearance) {
+  const store = makeStore();
+  const saved = { ...nextAppearance, updatedAt: new Date().toISOString() };
+  setShared("itcc.appearance", saved);
+  await store.save("appearance", saved);
+  if (!checking() && saved.theme) {
+    try { run("app.theme", { name: saved.theme }); } catch {}
+  }
+  return saved;
+}
+
 export function getActivityStore() {
   return shared("itcc.activity") ?? createDefaultActivityStore();
 }
@@ -768,7 +779,7 @@ export function getLiveRuntime(startingRoles = new Set()) {
 
 export async function hydrateStores() {
   const store = makeStore();
-  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, installMeta] = await Promise.all([
+  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, appearanceStore, installMeta] = await Promise.all([
     store.load("config", migrateConfigStore),
     store.load("activity", migrateActivityStore),
     store.load("orchestration", migrateOrchestrationStore),
@@ -790,6 +801,11 @@ export async function hydrateStores() {
     store.load("code-intel", migrateCodeIntelStore),
     store.load("analytics", migrateAnalyticsStore),
     store.load("checkpoints", migrateCheckpointStore),
+    store.load("appearance", (raw) =>
+      raw && typeof raw === "object"
+        ? { theme: raw.theme === "darcula" ? "darcula" : "slate-terminal", ...raw }
+        : { theme: "slate-terminal", fontSize: 13, lineSpacing: "comfortable", borderIntensity: "normal", chalkTextureIntensity: 0, panelDensity: "standard" },
+    ),
     store.load("install-meta", (raw) =>
       raw && typeof raw === "object"
         ? { schemaVersion: 1, version: APP_VERSION, ...raw }
@@ -822,6 +838,10 @@ export async function hydrateStores() {
   }
 
   setShared("itcc.config", cfg);
+  setShared("itcc.appearance", appearanceStore);
+  if (!checking() && appearanceStore?.theme) {
+    try { run("app.theme", { name: appearanceStore.theme }); } catch {}
+  }
   setShared("itcc.activity", act);
   setShared("itcc.orchestration", orch);
   setShared("itcc.worklog", worklog);

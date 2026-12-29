@@ -1,0 +1,419 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" style="background:#1C221B;font-family:monospace">
+<rect x="8" y="8" width="904" height="364" fill="#242A22" stroke="#858A77" stroke-width="1.5"/>
+<text x="24" y="34" fill="#D5D2BE" font-size="15" font-weight="bold">IT COMMAND CENTER — CHALKBOARD CHARACTER CONTACT SHEET</text>
+<rect x="24" y="54" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="34" y="66" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Messy spiky hair -->
+  <rect x="7" y="3" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="11" y="2" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="15" y="3" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="12" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="2" height="3" fill="#D5D2BE"/>
+
+  <!-- Face outline & dark chalkboard fill -->
+  <rect x="7" y="7" width="10" height="9" fill="#1C221B"/>
+  <rect x="6" y="10" width="1" height="5" fill="#D5D2BE"/>
+  <rect x="17" y="10" width="1" height="5" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & friendly smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders / collar -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="10" y="17" width="4" height="1" fill="#A3A699"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="90" y="94" fill="#D5D2BE" font-size="11">tech-leader</text>
+<rect x="200" y="54" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="210" y="66" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Sideways baseball cap (brim pointing left) -->
+  <rect x="7" y="4" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="6" width="12" height="2" fill="#D5D2BE"/>
+  <rect x="3" y="7" width="5" height="2" fill="#D5D2BE"/>
+  <rect x="7" y="5" width="8" height="2" fill="#A3A699"/>
+
+  <!-- Face outline & dark chalkboard fill -->
+  <rect x="7" y="8" width="10" height="7" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="8" width="1" height="7" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="266" y="94" fill="#D5D2BE" font-size="11">programmer</text>
+<rect x="376" y="54" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="386" y="66" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Neat hair -->
+  <rect x="7" y="3" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="12" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="2" height="2" fill="#D5D2BE"/>
+
+  <!-- Face outline & dark chalkboard fill -->
+  <rect x="7" y="7" width="10" height="8" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Round glasses (left & right lenses + bridge) -->
+  <rect x="7" y="9" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="13" y="9" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="11" y="10" width="2" height="1" fill="#D5D2BE"/>
+  <rect x="7" y="10" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="10" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="16" y="10" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="7" y="12" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="13" y="12" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes inside glasses & calm mouth -->
+  <rect x="8" y="10" width="2" height="2" fill="#A3A699"/>
+  <rect x="14" y="10" width="2" height="2" fill="#A3A699"/>
+  <rect x="10" y="14" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="442" y="94" fill="#D5D2BE" font-size="11">qa-reviewer</text>
+<rect x="552" y="54" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="562" y="66" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Technician helmet / hard hat with ridge & brim -->
+  <rect x="9" y="2" width="6" height="2" fill="#D5D2BE"/>
+  <rect x="7" y="4" width="10" height="3" fill="#D5D2BE"/>
+  <rect x="10" y="4" width="4" height="2" fill="#A3A699"/>
+  <rect x="5" y="7" width="14" height="2" fill="#D5D2BE"/>
+
+  <!-- Face outline & dark chalkboard fill -->
+  <rect x="7" y="9" width="10" height="6" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="618" y="94" fill="#D5D2BE" font-size="11">devops</text>
+<rect x="728" y="54" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="738" y="66" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Security cap / helmet with comms earpieces -->
+  <rect x="7" y="3" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="12" height="3" fill="#D5D2BE"/>
+  <rect x="10" y="5" width="4" height="2" fill="#A3A699"/>
+  <!-- Comms earpieces on left & right -->
+  <rect x="4" y="8" width="2" height="5" fill="#D5D2BE"/>
+  <rect x="18" y="8" width="2" height="5" fill="#D5D2BE"/>
+  <rect x="3" y="9" width="1" height="3" fill="#A3A699"/>
+  <rect x="20" y="9" width="1" height="3" fill="#A3A699"/>
+
+  <!-- Face outline & dark chalkboard fill -->
+  <rect x="7" y="8" width="10" height="7" fill="#1C221B"/>
+  <rect x="6" y="8" width="1" height="7" fill="#D5D2BE"/>
+  <rect x="17" y="8" width="1" height="7" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & steady expression -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="794" y="94" fill="#D5D2BE" font-size="11">security-engineer</text>
+<rect x="24" y="150" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="34" y="162" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Parted analytical hair -->
+  <rect x="7" y="3" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="11" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="2" fill="#D5D2BE"/>
+
+  <!-- Face -->
+  <rect x="7" y="7" width="10" height="8" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="1" height="8" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Rectangular analytical glasses -->
+  <rect x="7" y="9" width="4" height="3" fill="#D5D2BE"/>
+  <rect x="13" y="9" width="4" height="3" fill="#D5D2BE"/>
+  <rect x="11" y="10" width="2" height="1" fill="#D5D2BE"/>
+  <rect x="8" y="10" width="2" height="1" fill="#1C221B"/>
+  <rect x="14" y="10" width="2" height="1" fill="#1C221B"/>
+  <rect x="10" y="13" width="3" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="10" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="10" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Small magnifying glass accessory at lower-right -->
+  <rect x="16" y="14" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="15" y="15" width="1" height="3" fill="#D5D2BE"/>
+  <rect x="20" y="15" width="1" height="3" fill="#D5D2BE"/>
+  <rect x="16" y="15" width="4" height="3" fill="#242A22"/>
+  <rect x="16" y="18" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="20" y="19" width="1" height="1" fill="#A3A699"/>
+  <rect x="21" y="20" width="1" height="2" fill="#D5D2BE"/>
+</svg>
+<text x="90" y="190" fill="#D5D2BE" font-size="11">code-analyzer</text>
+<rect x="200" y="150" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="210" y="162" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Neat hair with slight side wave -->
+  <rect x="7" y="3" width="9" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="12" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="1" height="3" fill="#D5D2BE"/>
+
+  <!-- Face -->
+  <rect x="7" y="7" width="10" height="8" fill="#1C221B"/>
+  <rect x="6" y="10" width="1" height="5" fill="#D5D2BE"/>
+  <rect x="17" y="10" width="1" height="5" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="11" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="11" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Stylus / pen accent -->
+  <rect x="19" y="14" width="2" height="1" fill="#A3A699"/>
+  <rect x="18" y="15" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="17" y="17" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="16" y="19" width="1" height="2" fill="#A3A699"/>
+</svg>
+<text x="266" y="190" fill="#D5D2BE" font-size="11">technical-writer</text>
+<rect x="376" y="150" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="386" y="162" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Knit beanie hat -->
+  <rect x="9" y="2" width="6" height="2" fill="#A3A699"/>
+  <rect x="7" y="4" width="10" height="3" fill="#D5D2BE"/>
+  <rect x="6" y="7" width="12" height="2" fill="#A3A699"/>
+
+  <!-- Face -->
+  <rect x="7" y="9" width="10" height="6" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Glasses + curious eyes -->
+  <rect x="8" y="10" width="3" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="3" height="2" fill="#D5D2BE"/>
+  <rect x="11" y="11" width="2" height="1" fill="#D5D2BE"/>
+  <rect x="9" y="11" width="1" height="1" fill="#1C221B"/>
+  <rect x="14" y="11" width="1" height="1" fill="#1C221B"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="442" y="190" fill="#D5D2BE" font-size="11">researcher</text>
+<rect x="552" y="150" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="562" y="162" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Coordinator / generic-01: clean side-swept hair -->
+  <rect x="7" y="3" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="12" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="2" height="2" fill="#D5D2BE"/>
+
+  <!-- Face -->
+  <rect x="7" y="7" width="10" height="8" fill="#1C221B"/>
+  <rect x="6" y="10" width="1" height="5" fill="#D5D2BE"/>
+  <rect x="17" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders with tie/collar -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="11" y="17" width="2" height="3" fill="#A3A699"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="618" y="190" fill="#D5D2BE" font-size="11">generic-01</text>
+<rect x="728" y="150" width="164" height="82" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="738" y="162" width="48" height="48" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Generic-02: wavy/curly hair variant -->
+  <rect x="6" y="3" width="3" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="2" width="4" height="3" fill="#D5D2BE"/>
+  <rect x="15" y="3" width="3" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="5" width="14" height="3" fill="#D5D2BE"/>
+  <rect x="4" y="8" width="2" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="8" width="2" height="4" fill="#D5D2BE"/>
+
+  <!-- Face -->
+  <rect x="7" y="8" width="10" height="7" fill="#1C221B"/>
+  <rect x="6" y="8" width="1" height="7" fill="#D5D2BE"/>
+  <rect x="17" y="8" width="1" height="7" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Eyes & smile -->
+  <rect x="9" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="13" y="10" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="10" y="13" width="4" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="14" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="12" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="18" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="12" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="794" y="190" fill="#D5D2BE" font-size="11">generic-02</text>
+<rect x="24" y="252" width="424" height="104" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="40" y="264" width="84" height="76" viewBox="0 0 32 28" shape-rendering="crispEdges">
+  <!-- Chalk sparkle highlight marks top-right -->
+  <rect x="26" y="2" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="27" y="1" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="27" y="5" width="3" height="1" fill="#D5D2BE"/>
+  <rect x="26" y="9" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="27" y="10" width="2" height="1" fill="#D5D2BE"/>
+
+  <!-- Monitor outer chalk frame (slightly tilted feel via stepped pixel bevel) -->
+  <rect x="5" y="3" width="17" height="1" fill="#D5D2BE"/>
+  <rect x="4" y="4" width="1" height="13" fill="#D5D2BE"/>
+  <rect x="22" y="4" width="1" height="13" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="17" height="1" fill="#D5D2BE"/>
+
+  <!-- CRT depth/bevel shadow on left & bottom -->
+  <rect x="2" y="5" width="2" height="1" fill="#A3A699"/>
+  <rect x="2" y="6" width="1" height="10" fill="#A3A699"/>
+  <rect x="3" y="16" width="1" height="1" fill="#A3A699"/>
+  <rect x="4" y="18" width="17" height="1" fill="#A3A699"/>
+
+  <!-- CRT screen interior -->
+  <rect x="5" y="4" width="17" height="13" fill="#242A22"/>
+  <rect x="6" y="5" width="15" height="11" fill="#1C221B"/>
+  <rect x="6" y="5" width="15" height="1" fill="#858A77"/>
+  <rect x="6" y="5" width="1" height="11" fill="#858A77"/>
+
+  <!-- Smiling CRT face -->
+  <rect x="10" y="8" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="15" y="8" width="2" height="3" fill="#D5D2BE"/>
+  <rect x="10" y="12" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="11" y="13" width="5" height="1" fill="#D5D2BE"/>
+  <rect x="16" y="12" width="1" height="1" fill="#D5D2BE"/>
+
+  <!-- Stand neck -->
+  <rect x="11" y="19" width="5" height="2" fill="#A3A699"/>
+  <rect x="10" y="19" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="16" y="19" width="1" height="2" fill="#D5D2BE"/>
+
+  <!-- Base with chalk outline & front buttons -->
+  <rect x="6" y="21" width="15" height="3" fill="#242A22"/>
+  <rect x="6" y="21" width="15" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="22" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="21" y="22" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="24" width="15" height="1" fill="#D5D2BE"/>
+  <rect x="8" y="22" width="3" height="1" fill="#A3A699"/>
+  <rect x="16" y="22" width="2" height="1" fill="#D5D2BE"/>
+</svg>
+<text x="140" y="306" fill="#D5D2BE" font-size="13" font-weight="bold">Retro Computer</text>
+<rect x="464" y="252" width="424" height="104" fill="#1C221B" stroke="#858A77" stroke-width="1"/>
+<svg x="480" y="264" width="84" height="76" viewBox="0 0 40 34" shape-rendering="crispEdges">
+  <!-- Chalk sparkle marks top-right -->
+  <rect x="27" y="3" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="28" y="2" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="29" y="6" width="3" height="1" fill="#D5D2BE"/>
+  <rect x="28" y="10" width="2" height="1" fill="#D5D2BE"/>
+
+  <!-- Messy spiky pixel hair (cream chalk) -->
+  <rect x="13" y="4" width="2" height="2" fill="#D5D2BE"/>
+  <rect x="17" y="3" width="3" height="3" fill="#D5D2BE"/>
+  <rect x="21" y="4" width="3" height="2" fill="#D5D2BE"/>
+  <rect x="11" y="6" width="14" height="3" fill="#D5D2BE"/>
+  <rect x="10" y="8" width="2" height="4" fill="#D5D2BE"/>
+  <rect x="24" y="8" width="2" height="4" fill="#D5D2BE"/>
+
+  <!-- Face (warm chalk cream with dark eyes & smile) -->
+  <rect x="12" y="9" width="12" height="7" fill="#D5D2BE"/>
+  <rect x="14" y="11" width="2" height="2" fill="#1C221B"/>
+  <rect x="20" y="11" width="2" height="2" fill="#1C221B"/>
+  <rect x="16" y="14" width="4" height="1" fill="#1C221B"/>
+  <rect x="15" y="13" width="1" height="1" fill="#1C221B"/>
+  <rect x="20" y="13" width="1" height="1" fill="#1C221B"/>
+
+  <!-- Shoulders / torso behind laptop -->
+  <rect x="9" y="17" width="18" height="3" fill="#A3A699"/>
+  <rect x="10" y="16" width="16" height="1" fill="#D5D2BE"/>
+
+  <!-- Open Laptop Lid -->
+  <rect x="8" y="19" width="20" height="1" fill="#D5D2BE"/>
+  <rect x="7" y="20" width="1" height="10" fill="#D5D2BE"/>
+  <rect x="28" y="20" width="1" height="10" fill="#D5D2BE"/>
+  <rect x="8" y="20" width="20" height="10" fill="#1C221B"/>
+  <rect x="8" y="29" width="20" height="1" fill="#D5D2BE"/>
+
+  <!-- </> code symbol on laptop lid -->
+  <!-- '<' -->
+  <rect x="13" y="24" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="12" y="25" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="13" y="26" width="1" height="1" fill="#D5D2BE"/>
+  <!-- '/' -->
+  <rect x="18" y="23" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="17" y="24" width="1" height="2" fill="#D5D2BE"/>
+  <rect x="16" y="26" width="1" height="1" fill="#D5D2BE"/>
+  <!-- '>' -->
+  <rect x="20" y="24" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="21" y="25" width="1" height="1" fill="#D5D2BE"/>
+  <rect x="20" y="26" width="1" height="1" fill="#D5D2BE"/>
+
+  <!-- Laptop base -->
+  <rect x="5" y="30" width="26" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="31" width="24" height="1" fill="#A3A699"/>
+
+  <!-- Small chalk stick beside laptop -->
+  <rect x="33" y="29" width="3" height="1" fill="#D5D2BE"/>
+  <rect x="34" y="28" width="2" height="1" fill="#A3A699"/>
+</svg>
+<text x="580" y="306" fill="#D5D2BE" font-size="13" font-weight="bold">Programmer Laptop</text>
+</svg>

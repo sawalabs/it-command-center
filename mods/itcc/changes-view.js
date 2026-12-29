@@ -47,11 +47,11 @@ function attributionBadge(attr) {
 }
 
 function diffLineStyle(kind) {
-  if (kind === "added") return { bg: "#202e22", fg: "#96c98b", bold: false };
-  if (kind === "removed") return { bg: "#332022", fg: "#e08282", bold: false };
-  if (kind === "hunk") return { bg: "#262734", fg: "#a99fd6", bold: true };
-  if (kind === "meta") return { bg: "#2b312b", fg: "#d7b97c", bold: true };
-  return { bg: C.bg, fg: "#9aa39a", bold: false };
+  if (kind === "added") return { bg: C.bgSecondary, fg: C.green, bold: false };
+  if (kind === "removed") return { bg: C.bgSecondary, fg: C.red, bold: false };
+  if (kind === "hunk") return { bg: C.card, fg: C.purple, bold: true };
+  if (kind === "meta") return { bg: C.card, fg: C.amber, bold: true };
+  return { bg: C.bg, fg: C.muted, bold: false };
 }
 
 export function renderChangesView(host, project) {

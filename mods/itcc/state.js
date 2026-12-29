@@ -48,8 +48,13 @@ export function commandToNav(cmd) {
     "nav-kanban": "kanban",
     "nav-inbox": "inbox",
     "nav-approvals": "approvals",
-    "nav-memory": "memory",
+    "nav-workflows": "workflows",
+    "nav-code-intel": "code-intel",
     "nav-security": "security",
+    "nav-health": "health",
+    "nav-analytics": "analytics",
+    "nav-memory": "memory",
+    "nav-skills": "skills",
     "nav-settings": "settings",
   };
   return map[cmd] ?? null;

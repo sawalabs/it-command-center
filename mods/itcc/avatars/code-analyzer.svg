@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- Parted analytical hair -->
+  <rect x="7" y="3" width="10" height="2" fill="#D5D2BE"/>
+  <rect x="6" y="5" width="11" height="2" fill="#D5D2BE"/>
+  <rect x="5" y="7" width="2" height="2" fill="#D5D2BE"/>
+
+  <!-- Face -->
+  <rect x="7" y="7" width="10" height="8" fill="#1C221B"/>
+  <rect x="6" y="9" width="1" height="6" fill="#D5D2BE"/>
+  <rect x="17" y="7" width="1" height="8" fill="#D5D2BE"/>
+  <rect x="7" y="15" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Rectangular analytical glasses -->
+  <rect x="7" y="9" width="4" height="3" fill="#D5D2BE"/>
+  <rect x="13" y="9" width="4" height="3" fill="#D5D2BE"/>
+  <rect x="11" y="10" width="2" height="1" fill="#D5D2BE"/>
+  <rect x="8" y="10" width="2" height="1" fill="#1C221B"/>
+  <rect x="14" y="10" width="2" height="1" fill="#1C221B"/>
+  <rect x="10" y="13" width="3" height="1" fill="#D5D2BE"/>
+
+  <!-- Shoulders -->
+  <rect x="5" y="17" width="10" height="4" fill="#1C221B"/>
+  <rect x="6" y="16" width="10" height="1" fill="#D5D2BE"/>
+  <rect x="5" y="17" width="1" height="4" fill="#D5D2BE"/>
+  <rect x="6" y="21" width="10" height="1" fill="#D5D2BE"/>
+
+  <!-- Small magnifying glass accessory at lower-right -->
+  <rect x="16" y="14" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="15" y="15" width="1" height="3" fill="#D5D2BE"/>
+  <rect x="20" y="15" width="1" height="3" fill="#D5D2BE"/>
+  <rect x="16" y="15" width="4" height="3" fill="#242A22"/>
+  <rect x="16" y="18" width="4" height="1" fill="#D5D2BE"/>
+  <rect x="20" y="19" width="1" height="1" fill="#A3A699"/>
+  <rect x="21" y="20" width="1" height="2" fill="#D5D2BE"/>
+</svg>

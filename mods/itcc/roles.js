@@ -5,8 +5,14 @@ export const AVAILABLE_AVATARS = [
   "programmer",
   "qa-reviewer",
   "devops",
-  "cicd",
   "security-engineer",
+  "code-analyzer",
+  "technical-writer",
+  "researcher",
+  "coordinator",
+  "database-engineer",
+  "generic-01",
+  "generic-02",
 ];
 
 export const ACTIVATION_POLICIES = ["on_demand", "always_on", "manual"];

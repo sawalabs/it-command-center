@@ -23,7 +23,16 @@ import {
   retroButton,
   pixelAvatar,
   panelBox,
+  chalkDivider,
   mockTag,
+  THEMES,
+  THEME_ORDER,
+  DEFAULT_APPEARANCE,
+  getThemeTokens,
+  getAppearanceSettings,
+  updateAppearanceSetting,
+  uiFontSize,
+  uiGap,
   evidenceBadge,
   statusDot,
 } from "./ui.js";
@@ -41,6 +50,7 @@ import { ACTIVITY_TYPES, filterActivities, formatActivityTime } from "./activity
 import { getProvider } from "./providers.js";
 import {
   getConfigStore,
+  saveAppearanceAction,
   getActiveProjectTeam,
   getActiveProjectRoles,
   getActivityStore,
@@ -424,6 +434,16 @@ export default class ItCommandCenter extends View {
         selectedRepo: null,
       };
       this.incBanner = null;
+      this.wfTab = "workflows";
+      this.wfBanner = null;
+      this.ciBanner = null;
+      this.ciSelectedFile = null;
+      this.ciSearchInput = InputState.new({ value: "", placeholder: "Search files, symbols, or API endpoints..." });
+      this.ciSearchInput.on("change", (_e, cx) => cx.notify());
+      this.anaTab = "agents";
+      this.anaBanner = null;
+      this.rcBanner = null;
+      this.selectedCheckpointId = null;
     }
 
     if (checking()) return;
@@ -482,6 +502,28 @@ export default class ItCommandCenter extends View {
           }
         }
       });
+    }
+    if (part === "workflow-mgr") {
+      this.wfTab = props()?.tab ?? "workflows";
+      this.wfBanner = null;
+      return;
+    }
+    if (part === "code-intel") {
+      this.ciBanner = null;
+      this.ciSelectedFile = null;
+      this.ciSearchInput = InputState.new({ value: "", placeholder: "Search files, symbols, or API endpoints..." });
+      this.ciSearchInput.on("change", (_e, cx) => cx.notify());
+      return;
+    }
+    if (part === "analytics") {
+      this.anaTab = "agents";
+      this.anaBanner = null;
+      return;
+    }
+    if (part === "recovery-center") {
+      this.rcBanner = null;
+      this.selectedCheckpointId = null;
+      return;
     }
   }
 
@@ -728,28 +770,6 @@ export default class ItCommandCenter extends View {
     if (part === "workspace-mgmt") {
       return renderWorkspaceManagerModal(this, props()?.overlay);
     }
-    if (part === "workflow-mgr") {
-      this.wfTab = props()?.tab ?? "workflows";
-      this.wfBanner = null;
-      return;
-    }
-    if (part === "code-intel") {
-      this.ciBanner = null;
-      this.ciSelectedFile = null;
-      this.ciSearchInput = InputState.new({ value: "", placeholder: "Search files, symbols, or API endpoints..." });
-      this.ciSearchInput.on("change", (_e, cx) => cx.notify());
-      return;
-    }
-    if (part === "analytics") {
-      this.anaTab = "agents";
-      this.anaBanner = null;
-      return;
-    }
-    if (part === "recovery-center") {
-      this.rcBanner = null;
-      this.selectedCheckpointId = null;
-      return;
-    }
 
     if (part === "skill-detail") {
       return renderSkillDetailModal(this, props()?.skillId, props()?.overlay);
@@ -811,12 +831,14 @@ export default class ItCommandCenter extends View {
     return h_flex()
       .id("itcc-topbar")
       .size_full()
+      .relative()
+      .overflow_hidden()
       .px(12)
       .items_center()
       .justify_between()
       .bg(C.panel)
       .border_1()
-      .border_color(C.border)
+      .border_color(C.borderInner)
       .child(
         h_flex()
           .items_center()
@@ -874,49 +896,123 @@ export default class ItCommandCenter extends View {
 
   renderSidebar() {
     const activeNav = normalizeNav(shared("itcc.nav"));
+    const kTab = shared("itcc.knowledgeTab") ?? "memory";
+
+    const navRow = (id, label, active, onClick) =>
+      div()
+        .id(id)
+        .w_full()
+        .px(8)
+        .py(4)
+        .bg(active ? C.activeNav : C.panel)
+        .border_l_2()
+        .border_color(active ? C.sage : C.panel)
+        .text_size(12.5)
+        .font_semibold()
+        .text_color(active ? C.text : C.muted)
+        .cursor_pointer()
+        .hover((s) => s.bg(active ? C.activeNav : C.hover).text_color(C.text))
+        .on_click(onClick)
+        .child(active ? `> ${label}` : `  ${label}`);
+
+    const workspaceNavIds = ["overview", "agents", "kanban", "inbox", "approvals"];
+    const workspaceItems = NAV_ITEMS.filter((item) => workspaceNavIds.includes(item.id));
 
     return panelBox("itcc-sidebar")
       .size_full()
       .justify_between()
       .child(
         v_flex()
+          .flex_1()
+          .min_h(0)
           .w_full()
           .child(
             div()
               .w_full()
-              .py(12)
+              .py(10)
               .flex()
               .items_center()
               .justify_center()
-              .border_b_1()
-              .border_color(C.borderInner)
-              .child(pixelAvatar("mascot-monitor", 54, 54)),
+              .child(pixelAvatar("retro-computer", 72, 62)),
           )
           .child(
             v_flex()
+              .id("itcc-nav-list")
+              .flex_1()
+              .min_h(0)
               .w_full()
-              .py(10)
-              .px(8)
-              .gap(4)
+              .py(6)
+              .px(6)
+              .gap(2)
+              .overflow_y_scrollbar()
               .children(
-                NAV_ITEMS.map((item) => {
-                  const active = item.id === activeNav;
-                  return div()
-                    .id(`nav-${item.id}`)
-                    .w_full()
-                    .px(8)
-                    .py(6)
-                    .bg(active ? C.olive : C.panel)
-                    .text_size(13)
-                    .font_semibold()
-                    .text_color(active ? C.text : C.muted)
-                    .cursor_pointer()
-                    .hover((s) => s.bg(active ? C.olive : C.hover).text_color(C.text))
-                    .on_click(() => {
-                      setShared("itcc.nav", item.id);
-                      setShared("itcc.notice", null);
-                    })
-                    .child(active ? `> ${item.label}` : `  ${item.label}`);
+                workspaceItems.map((item) =>
+                  navRow(`nav-${item.id}`, item.label, item.id === activeNav, () => {
+                    setShared("itcc.nav", item.id);
+                    setShared("itcc.notice", null);
+                  }),
+                ),
+              )
+              .child(chalkDivider("Engineering"))
+              .child(
+                navRow("nav-workflows", "Workflows", activeNav === "workflows", () => {
+                  setShared("itcc.nav", "workflows");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-code-intel", "Code Intel", activeNav === "code-intel", () => {
+                  setShared("itcc.nav", "code-intel");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(chalkDivider("Operations"))
+              .child(
+                navRow("nav-security", "Security", activeNav === "security", () => {
+                  setShared("itcc.nav", "security");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-health", "Health", activeNav === "health", () => {
+                  setShared("itcc.nav", "health");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-analytics", "Analytics", activeNav === "analytics", () => {
+                  setShared("itcc.nav", "analytics");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(chalkDivider("Knowledge"))
+              .child(
+                navRow(
+                  "nav-memory",
+                  "Memory",
+                  activeNav === "memory",
+                  () => {
+                    setShared("itcc.nav", "memory");
+                    setShared("itcc.notice", null);
+                  },
+                ),
+              )
+              .child(
+                navRow(
+                  "nav-skills",
+                  "Skills",
+                  activeNav === "skills",
+                  () => {
+                    setShared("itcc.nav", "skills");
+                    setShared("itcc.notice", null);
+                  },
+                ),
+              )
+              .child(chalkDivider())
+              .child(
+                navRow("nav-settings", "Settings", activeNav === "settings", () => {
+                  setShared("itcc.nav", "settings");
+                  setShared("itcc.notice", null);
                 }),
               ),
           ),
@@ -924,12 +1020,12 @@ export default class ItCommandCenter extends View {
       .child(
         div()
           .w_full()
-          .pb(10)
+          .pb(8)
           .pt(6)
           .flex()
           .items_center()
           .justify_center()
-          .child(pixelAvatar("mascot-dev", 88, 76)),
+          .child(pixelAvatar("programmer-laptop", 96, 82)),
       );
   }
 
@@ -942,8 +1038,13 @@ export default class ItCommandCenter extends View {
     if (activeNav === "agents") return this.renderAgentsView(project);
     if (activeNav === "inbox") return renderLiveInboxView(this, project);
     if (activeNav === "approvals") return renderLiveApprovalsView(this, project);
-    if (activeNav === "memory") return renderKnowledgeView(this, project);
+    if (activeNav === "workflows") return renderWorkflowManagerModal(this, null);
+    if (activeNav === "code-intel") return renderCodeIntelModal(this, null);
     if (activeNav === "security") return renderSecurityView(this, project);
+    if (activeNav === "health") return renderRecoveryCenterModal(this, null);
+    if (activeNav === "analytics") return renderAnalyticsModal(this, null);
+    if (activeNav === "memory") return renderKnowledgeView(this, project, { mode: "memory" });
+    if (activeNav === "skills") return renderKnowledgeView(this, project, { mode: "skills" });
     if (activeNav === "settings") return this.renderSettingsView();
     return this.renderKanbanView(project, notice);
   }
@@ -1612,10 +1713,24 @@ export default class ItCommandCenter extends View {
   renderSettingsView() {
     const cfg = getConfigStore();
     const meta = getInstallMeta();
+    const appPrefs = getAppearanceSettings();
+    const previewId = this.previewThemeId ?? appPrefs.theme;
+    const pt = getThemeTokens(previewId);
+
+    const applySetting = (key, values, cx) => {
+      const nextVal = cycleValue(values, appPrefs[key]);
+      const next = updateAppearanceSetting(key, nextVal);
+      cx.spawn(async (cx) => {
+        await saveAppearanceAction(next);
+        cx.notify();
+      });
+    };
+
     return panelBox("itcc-settings")
       .size_full()
       .p(12)
       .gap(10)
+      .overflow_y_scrollbar()
       .child(
         h_flex()
           .w_full()
@@ -1623,6 +1738,170 @@ export default class ItCommandCenter extends View {
           .justify_between()
           .child(sectionBadge("SETTINGS"))
           .child(mockTag(`v${meta.version || APP_VERSION}`)),
+      )
+      .child(
+        v_flex()
+          .w_full()
+          .p(10)
+          .gap(8)
+          .bg(C.card)
+          .border_1()
+          .border_color(C.border)
+          .child(
+            h_flex()
+              .w_full()
+              .items_center()
+              .justify_between()
+              .child(
+                div()
+                  .text_size(uiFontSize(0))
+                  .font_semibold()
+                  .text_color(C.text)
+                  .child("APPEARANCE & THEME SYSTEM"),
+              )
+              .child(
+                div()
+                  .text_size(11)
+                  .text_color(C.muted)
+                  .child(`Active: ${THEMES[appPrefs.theme]?.label ?? appPrefs.theme}`),
+              ),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .items_center()
+              .gap(8)
+              .children(
+                THEME_ORDER.map((tid) => {
+                  const t = THEMES[tid];
+                  const isPreview = previewId === tid;
+                  const isActive = appPrefs.theme === tid;
+                  return retroButton(
+                    `theme-pick-${tid}`,
+                    isActive ? `[ * ${t.label} ]` : `[ ${t.label} ]`,
+                    (_e, cx) => {
+                      this.previewThemeId = tid;
+                      cx.notify();
+                    },
+                    { active: isPreview },
+                  );
+                }),
+              )
+              .child(
+                retroButton(
+                  "theme-apply",
+                  "[ APPLY THEME ]",
+                  (_e, cx) => {
+                    const next = updateAppearanceSetting("theme", previewId);
+                    cx.spawn(async (cx) => {
+                      await saveAppearanceAction(next);
+                      cx.notify();
+                    });
+                  },
+                  { active: previewId !== appPrefs.theme },
+                ),
+              )
+              .child(
+                retroButton("theme-reset", "[ RESET TO DEFAULT ]", (_e, cx) => {
+                  this.previewThemeId = DEFAULT_APPEARANCE.theme;
+                  setShared("itcc.appearance", { ...DEFAULT_APPEARANCE });
+                  cx.spawn(async (cx) => {
+                    await saveAppearanceAction({ ...DEFAULT_APPEARANCE });
+                    cx.notify();
+                  });
+                }),
+              ),
+          )
+          .child(
+            v_flex()
+              .id("theme-live-preview")
+              .w_full()
+              .p(10)
+              .gap(6)
+              .bg(pt.bg)
+              .border_1()
+              .border_color(pt.border)
+              .child(
+                h_flex()
+                  .w_full()
+                  .items_center()
+                  .justify_between()
+                  .child(
+                    div()
+                      .px(8)
+                      .py(2)
+                      .bg(pt.heading)
+                      .text_size(11.5)
+                      .font_semibold()
+                      .text_color(pt.text)
+                      .child(`LIVE PREVIEW — ${pt.label.toUpperCase()}`),
+                  )
+                  .child(
+                    div()
+                      .px(8)
+                      .py(2)
+                      .bg(pt.activeNav)
+                      .text_size(11)
+                      .text_color(pt.text)
+                      .child("> Active Selection"),
+                  ),
+              )
+              .child(
+                h_flex()
+                  .w_full()
+                  .p(8)
+                  .gap(12)
+                  .items_center()
+                  .justify_between()
+                  .bg(pt.panel)
+                  .border_1()
+                  .border_color(pt.border)
+                  .child(
+                    v_flex()
+                      .gap(2)
+                      .child(div().text_size(12).font_semibold().text_color(pt.text).child("Primary Text (#" + pt.text.slice(1) + ")"))
+                      .child(div().text_size(11).text_color(pt.muted).child("Secondary Text (#" + pt.muted.slice(1) + ")")),
+                  )
+                  .child(
+                    h_flex()
+                      .gap(10)
+                      .child(div().text_size(11).font_semibold().text_color(pt.green).child("● working"))
+                      .child(div().text_size(11).font_semibold().text_color(pt.amber).child("● approval"))
+                      .child(div().text_size(11).font_semibold().text_color(pt.purple).child("● review"))
+                      .child(div().text_size(11).font_semibold().text_color(pt.red).child("● error")),
+                  ),
+              ),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .gap(8)
+              .child(
+                retroButton("app-font", `Font: ${appPrefs.fontSize}px`, (_e, cx) =>
+                  applySetting("fontSize", [12, 13, 14], cx),
+                ),
+              )
+              .child(
+                retroButton("app-spacing", `Spacing: ${appPrefs.lineSpacing}`, (_e, cx) =>
+                  applySetting("lineSpacing", ["compact", "comfortable", "relaxed"], cx),
+                ),
+              )
+              .child(
+                retroButton("app-border", `Border: ${appPrefs.borderIntensity}`, (_e, cx) =>
+                  applySetting("borderIntensity", ["subtle", "normal", "chalk"], cx),
+                ),
+              )
+              .child(
+                retroButton("app-tex", `Texture: ${Math.round((appPrefs.chalkTextureIntensity ?? 0) * 100)}%`, (_e, cx) =>
+                  applySetting("chalkTextureIntensity", [0, 0.04, 0.08], cx),
+                ),
+              )
+              .child(
+                retroButton("app-density", `Density: ${appPrefs.panelDensity}`, (_e, cx) =>
+                  applySetting("panelDensity", ["standard", "compact"], cx),
+                ),
+              ),
+          ),
       )
       .child(
         v_flex()
@@ -1751,7 +2030,7 @@ export default class ItCommandCenter extends View {
                 .items_center()
                 .bg(isSelected ? C.sage : C.card)
                 .border_1()
-                .border_color(isSelected ? C.sage : C.border)
+                .border_color(isSelected ? C.border : C.borderInner)
                 .cursor_pointer()
                 .hover((s) => s.bg(isSelected ? C.sage : C.hover))
                 .on_click(() => {
@@ -1787,15 +2066,40 @@ export default class ItCommandCenter extends View {
 
   renderRightPanel() {
     const project = resolveProject(shared("itcc.project"), DEFAULT_PROJECTS);
-    const team = getActiveProjectTeam();
     const visibleRoles = getActiveProjectRoles();
     const runtime = getLiveRuntime();
-    const aprStore = getApprovalsStore();
     const activeTab = normalizeAgentTab(shared("itcc.agent"), visibleRoles);
-    const pendingApprovals = aprStore.approvals.filter(
+    const healthSnap = getWorkspaceHealthSnapshot(project);
+    const allTasks = getTasksStore().tasks ?? [];
+    const activeTasksByAgent = new Map();
+    for (const t of allTasks) {
+      if (t.archived || t.project_id !== project) continue;
+      if ((t.status === "in_progress" || t.status === "in_review") && t.assigned_agent) {
+        if (!activeTasksByAgent.has(t.assigned_agent)) {
+          activeTasksByAgent.set(t.assigned_agent, t);
+        }
+      }
+    }
+
+    const aprStore = getApprovalsStore();
+    const pendingApprovals = (aprStore.approvals ?? []).filter(
       (a) => a.status === APPROVAL_STATES.PENDING && (!a.project_id || a.project_id === project),
     );
     const topApr = pendingApprovals[0] ?? null;
+
+    const wlStore = getEffectiveWorklogStore();
+    const recentWork = (wlStore.workItems ?? [])
+      .filter((w) => !w.project_id || w.project_id === project)
+      .filter((w) => !/^(agent_idle|agent_working)$/i.test(String(w.event_type ?? "")))
+      .slice(0, 3);
+
+    const hSum = healthSnap.summary ?? { healthy: 0, warning: 0, critical: 0 };
+    const totalAgents = healthSnap.list?.length ?? hSum.total ?? 0;
+    const healthOverall = hSum.critical > 0
+      ? { label: "critical", color: C.red }
+      : hSum.warning > 0
+        ? { label: "warning", color: C.amber }
+        : { label: "healthy", color: C.green };
 
     return v_flex()
       .id("itcc-right")
@@ -1808,7 +2112,7 @@ export default class ItCommandCenter extends View {
           .min_h(0)
           .w_full()
           .p(10)
-          .gap(10)
+          .gap(8)
           .child(
             h_flex()
               .w_full()
@@ -1830,23 +2134,23 @@ export default class ItCommandCenter extends View {
               .flex_1()
               .min_h(0)
               .w_full()
-              .gap(8)
+              .gap(6)
               .overflow_y_scrollbar()
               .children(
                 visibleRoles.map((r) => {
                   const rt = runtime[r.id] ?? { status: "offline", sessionId: null };
                   const info = STATUS_DISPLAY[rt.status] ?? STATUS_DISPLAY.unknown;
-                  const healthSnap = getWorkspaceHealthSnapshot(project);
                   const hEval = healthSnap.byRole[r.id];
                   const activeInc = hEval?.activeIncident ?? null;
                   const hStatus = hEval?.healthStatus ?? HEALTH_STATUSES.UNKNOWN;
+                  const currentTask = activeTasksByAgent.get(r.id) ?? null;
                   const statusLabel = !r.enabled
                     ? "disabled"
                     : activeInc
-                      ? `${hStatus} / ${activeInc.category}`
+                      ? `${hStatus}`
                       : rt.status === "offline"
                         ? "offline"
-                        : `${hStatus} / ${info.short}`;
+                        : `${info.short}`;
                   const statusColor = !r.enabled
                     ? C.dim
                     : hStatus === HEALTH_STATUSES.CRITICAL
@@ -1856,14 +2160,13 @@ export default class ItCommandCenter extends View {
                         : C[info.colorKey] ?? C.slate;
                   const selected = r.id === activeTab;
 
-                  return h_flex()
+                  return v_flex()
                     .id(`div-${r.id}`)
                     .w_full()
-                    .px(4)
-                    .py(3)
-                    .items_center()
-                    .justify_between()
-                    .bg(selected ? C.hover : C.panel)
+                    .px(6)
+                    .py(4)
+                    .gap(2)
+                    .bg(selected ? C.hover : C.card)
                     .cursor_pointer()
                     .hover((s) => s.bg(C.hover))
                     .on_click(() =>
@@ -1873,30 +2176,178 @@ export default class ItCommandCenter extends View {
                     )
                     .child(
                       h_flex()
+                        .w_full()
                         .items_center()
-                        .gap(8)
-                        .child(pixelAvatar(r.avatar, 22, 22))
+                        .justify_between()
+                        .gap(6)
                         .child(
-                          div()
-                            .text_size(12.5)
-                            .text_color(r.enabled ? C.text : C.dim)
-                            .child(r.name),
+                          h_flex()
+                            .flex_1()
+                            .min_w(0)
+                            .items_center()
+                            .gap(8)
+                            .child(pixelAvatar(r.avatar, 26, 26))
+                            .child(
+                              div()
+                                .flex_1()
+                                .min_w(0)
+                                .truncate()
+                                .text_size(12.5)
+                                .text_color(r.enabled ? C.text : C.dim)
+                                .child(r.name),
+                            ),
+                        )
+                        .child(
+                          h_flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(5)
+                            .child(div().text_size(12).text_color(C.muted).child(":"))
+                            .child(
+                              div()
+                                .text_size(12)
+                                .font_semibold()
+                                .text_color(statusColor)
+                                .child(statusLabel),
+                            ),
                         ),
                     )
-                    .child(
-                      h_flex()
-                        .items_center()
-                        .gap(6)
-                        .child(div().text_size(12).text_color(C.muted).child(":"))
-                        .child(
-                          div()
-                            .text_size(12)
-                            .font_semibold()
-                            .text_color(statusColor)
-                            .child(statusLabel),
-                        ),
+                    .when(Boolean(activeInc), (ai) =>
+                      ai.child(
+                        div()
+                          .pl(34)
+                          .w_full()
+                          .truncate()
+                          .text_size(10.5)
+                          .text_color(statusColor)
+                          .child(`! ${activeInc.category}`),
+                      ),
+                    )
+                    .when(Boolean(currentTask), (ct) =>
+                      ct.child(
+                        div()
+                          .pl(34)
+                          .w_full()
+                          .truncate()
+                          .text_size(10.5)
+                          .text_color(C.muted)
+                          .child(`${currentTask.task_id}: ${currentTask.title}`),
+                      ),
                     );
                 }),
+              ),
+          ),
+      )
+      .child(
+        panelBox("right-approval")
+          .flex_none()
+          .w_full()
+          .p(9)
+          .gap(6)
+          .child(
+            h_flex()
+              .w_full()
+              .items_center()
+              .justify_between()
+              .child(sectionBadge("APPROVAL"))
+              .when(pendingApprovals.length > 0, (p) =>
+                p.child(
+                  div()
+                    .text_size(10.5)
+                    .font_semibold()
+                    .text_color(C.amber)
+                    .child(`${pendingApprovals.length} pending`),
+                ),
+              ),
+          )
+          .child(
+            topApr
+              ? v_flex()
+                  .w_full()
+                  .gap(5)
+                  .child(
+                    div()
+                      .w_full()
+                      .truncate()
+                      .text_size(11.5)
+                      .text_color(C.text)
+                      .child(topApr.title ?? topApr.summary ?? topApr.approval_id),
+                  )
+                  .child(
+                    h_flex()
+                      .w_full()
+                      .justify_end()
+                      .child(
+                        retroButton(
+                          "right-apr-review",
+                          "[ REVIEW ]",
+                          () => setShared("itcc.nav", "approvals"),
+                          { size: 10.5, px: 7, py: 2 },
+                        ),
+                      ),
+                  )
+              : div()
+                  .text_size(11)
+                  .text_color(C.dim)
+                  .child("No pending approvals."),
+          ),
+      )
+      .child(
+        panelBox("right-activity")
+          .flex_none()
+          .w_full()
+          .p(9)
+          .gap(5)
+          .child(sectionBadge("ACTIVITY"))
+          .child(
+            recentWork.length > 0
+              ? v_flex()
+                  .w_full()
+                  .gap(4)
+                  .children(
+                    recentWork.map((w, idx) =>
+                      div()
+                        .id(`right-act-${idx}`)
+                        .w_full()
+                        .truncate()
+                        .text_size(10.5)
+                        .text_color(C.muted)
+                        .child(`[${formatActivityTime(w.timestamp)}] ${w.summary ?? w.event_type ?? "activity"}`),
+                    ),
+                  )
+              : div()
+                  .text_size(11)
+                  .text_color(C.dim)
+                  .child("No recent activity."),
+          ),
+      )
+      .child(
+        panelBox("right-system-health")
+          .flex_none()
+          .w_full()
+          .p(8)
+          .cursor_pointer()
+          .hover((s) => s.bg(C.hover))
+          .on_click(() => this.openRecoveryCenter())
+          .child(
+            h_flex()
+              .w_full()
+              .items_center()
+              .justify_between()
+              .gap(6)
+              .child(sectionBadge("SYSTEM HEALTH"))
+              .child(
+                h_flex()
+                  .items_center()
+                  .gap(5)
+                  .child(div().text_size(11.5).text_color(C.muted).child(":"))
+                  .child(
+                    div()
+                      .text_size(11.5)
+                      .font_semibold()
+                      .text_color(healthOverall.color)
+                      .child(`${healthOverall.label} (${hSum.healthy}/${totalAgents})`),
+                  ),
               ),
           ),
       );

@@ -74,7 +74,9 @@ export function renderWorkflowManagerModal(host, overlayId) {
                 ),
             ),
         )
-        .child(retroButton("wf-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 11 })),
+        .when(Boolean(overlayId), (el) =>
+          el.child(retroButton("wf-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 11 })),
+        ),
     )
     .child(
       h_flex()

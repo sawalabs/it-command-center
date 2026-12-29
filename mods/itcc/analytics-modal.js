@@ -77,7 +77,9 @@ export function renderAnalyticsModal(host, overlayId) {
                 { size: 10.5, px: 7, py: 2 },
               ),
             )
-            .child(retroButton("ana-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            .when(Boolean(overlayId), (el) =>
+              el.child(retroButton("ana-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            ),
         ),
     )
     .when(Boolean(host.anaBanner), (el) =>

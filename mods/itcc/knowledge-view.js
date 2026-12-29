@@ -42,12 +42,17 @@ function outcomeColor(outcome) {
   return C.green;
 }
 
-export function renderKnowledgeView(host, project) {
+export function renderKnowledgeView(host, project, opts = {}) {
   const ws = getActiveWorkspace();
   const wsId = ws?.workspace_id ?? project;
   const skillsStore = getSkillsStore();
   const learningStore = getLearningStore();
-  const tab = host.knowledgeTab ?? "memory";
+  const viewMode = opts.mode === "skills" ? "skills" : opts.mode === "memory" ? "memory" : null;
+  const tab = viewMode === "memory"
+    ? "memory"
+    : viewMode === "skills"
+      ? (host.knowledgeTab && host.knowledgeTab !== "memory" ? host.knowledgeTab : "skills")
+      : (host.knowledgeTab ?? "memory");
 
   const scopeFilter = host.skillScopeFilter ?? "all";
   const statusFilter = host.skillStatusFilter ?? "all";
@@ -88,33 +93,35 @@ export function renderKnowledgeView(host, project) {
           h_flex()
             .items_center()
             .gap(10)
-            .child(sectionBadge("KNOWLEDGE & SKILLS"))
+            .child(sectionBadge(viewMode === "memory" ? "MEMORY" : viewMode === "skills" ? "SKILLS & LEARNING" : "KNOWLEDGE & SKILLS"))
             .child(
               div()
                 .text_size(12)
                 .text_color(C.muted)
-                .child(`— ${ws?.name ?? project} • Policy: ${mode}`),
+                .child(viewMode === "memory" ? `— ${ws?.name ?? project}` : `— ${ws?.name ?? project} • Policy: ${mode}`),
             ),
         )
-        .child(
-          h_flex()
-            .items_center()
-            .gap(6)
-            .child(
-              retroButton(
-                "kn-mode",
-                `Mode: ${mode}`,
-                (_e, cx) => {
-                  const next = LEARNING_MODES[(LEARNING_MODES.indexOf(mode) + 1) % LEARNING_MODES.length];
-                  cx.spawn(async (cx) => {
-                    await setLearningModeAction(next);
-                    cx.notify();
-                  });
-                },
-                { size: 10.5, px: 7, py: 2 },
-              ),
-            )
-            .child(mockTag("PO-GATED LEARNING")),
+        .when(viewMode !== "memory", (el) =>
+          el.child(
+            h_flex()
+              .items_center()
+              .gap(6)
+              .child(
+                retroButton(
+                  "kn-mode",
+                  `Mode: ${mode}`,
+                  (_e, cx) => {
+                    const next = LEARNING_MODES[(LEARNING_MODES.indexOf(mode) + 1) % LEARNING_MODES.length];
+                    cx.spawn(async (cx) => {
+                      await setLearningModeAction(next);
+                      cx.notify();
+                    });
+                  },
+                  { size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(mockTag("PO-GATED LEARNING")),
+          ),
         ),
     )
     .when(Boolean(host.knBanner), (el) =>
@@ -132,32 +139,34 @@ export function renderKnowledgeView(host, project) {
           .child(host.knBanner.text),
       ),
     )
-    .child(
-      h_flex()
-        .w_full()
-        .flex_none()
-        .gap(6)
-        .children(
-          [
-            { id: "memory", label: "[ MEMORY ]" },
-            { id: "skills", label: `[ SKILLS (${visibleSkills.length}) ]` },
-            { id: "discover", label: "[ DISCOVER / IMPORT ]" },
-            { id: "history", label: `[ LEARNING HISTORY (${wsEvals.length}) ]` },
-            { id: "pending", label: `[ PENDING REVIEWS (${pendingSkills.length}) ]` },
-          ].map((t) =>
-            retroButton(
-              `kn-tab-${t.id}`,
-              t.label,
-              (_e, cx) => {
-                host.knowledgeTab = t.id;
-                if (t.id === "memory") host.wsTab = "memory";
-                host.knBanner = null;
-                cx.notify();
-              },
-              { active: tab === t.id, size: 10.5, px: 7, py: 2 },
+    .when(viewMode !== "memory", (el) =>
+      el.child(
+        h_flex()
+          .w_full()
+          .flex_none()
+          .gap(6)
+          .children(
+            [
+              ...(viewMode === "skills" ? [] : [{ id: "memory", label: "[ MEMORY ]" }]),
+              { id: "skills", label: `[ SKILLS (${visibleSkills.length}) ]` },
+              { id: "discover", label: "[ DISCOVER / IMPORT ]" },
+              { id: "history", label: `[ LEARNING HISTORY (${wsEvals.length}) ]` },
+              { id: "pending", label: `[ PENDING REVIEWS (${pendingSkills.length}) ]` },
+            ].map((t) =>
+              retroButton(
+                `kn-tab-${t.id}`,
+                t.label,
+                (_e, cx) => {
+                  host.knowledgeTab = t.id;
+                  if (t.id === "memory") host.wsTab = "memory";
+                  host.knBanner = null;
+                  cx.notify();
+                },
+                { active: tab === t.id, size: 10.5, px: 7, py: 2 },
+              ),
             ),
           ),
-        ),
+      ),
     )
     .when(tab === "memory", (el) => {
       host.wsTab = "memory";

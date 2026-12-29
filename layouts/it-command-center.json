@@ -3,37 +3,37 @@
   "type": "column",
   "title": "IT Command Center",
   "preview": "layouts/it-command-center.svg",
-  "theme": "graphite",
+  "theme": "slate-terminal",
   "font": "JetBrains Mono",
   "ui_font": "JetBrains Mono",
   "font_size": 13,
-  "terminal_padding": [8, 12],
+  "terminal_padding": [10, 14],
   "colors": {
-    "background": "#202321",
-    "canvas": "#1c1e1d",
-    "chrome": "#1c1e1d",
-    "surface": "#232624",
-    "popover": "#262a27",
-    "raised": "#2c312d",
-    "hover": "#2c312d",
-    "selected": "#3c443c",
-    "border": "#525951",
-    "input": "#636b61",
-    "foreground": "#d9d8ce",
-    "muted": "#a4a89e",
-    "dim": "#7f857c",
-    "accent": "#7b9a72",
-    "accent_foreground": "#1c1e1d",
-    "solid": "#7b9a72",
-    "solid_foreground": "#1c1e1d",
-    "selection": "#3c443c",
-    "working": "#94b982",
-    "blocked": "#d2b172",
-    "done": "#7daea3",
-    "idle": "#9ca39e",
-    "unknown": "#7f857c"
+    "background": "#20252B",
+    "canvas": "#20252B",
+    "chrome": "#20252B",
+    "surface": "#262C32",
+    "popover": "#262C32",
+    "raised": "#303943",
+    "hover": "#303943",
+    "selected": "#35444B",
+    "border": "#3C454E",
+    "input": "#3C454E",
+    "foreground": "#CCD4DC",
+    "muted": "#99A6B2",
+    "dim": "#7B8793",
+    "accent": "#35444B",
+    "accent_foreground": "#CCD4DC",
+    "solid": "#35444B",
+    "solid_foreground": "#CCD4DC",
+    "selection": "#35444B",
+    "working": "#81B6AA",
+    "blocked": "#D1AB77",
+    "done": "#81B6AA",
+    "idle": "#99A6B2",
+    "unknown": "#7B8793"
   },
-  "background": "#1c1e1d",
+  "background": "#20252B",
   "padding": 8,
   "gap": 8,
   "resizable": false,
@@ -81,11 +81,12 @@
             "weight": 1
           },
           "gap": 8,
+          "resizable": true,
           "divider": {
             "width": 1,
-            "color": "#1c1e1d",
-            "hover": "#7b9a72",
-            "active": "#7b9a72"
+            "color": "#3C454E",
+            "hover": "#81B6AA",
+            "active": "#81B6AA"
           },
           "children": [
             {
@@ -94,7 +95,7 @@
               "size": {
                 "weight": 1
               },
-              "min": 240,
+              "min": 220,
               "content": {
                 "mod": "itcc",
                 "props": {
@@ -108,13 +109,13 @@
               "size": {
                 "px": 250
               },
-              "min": 160,
-              "background": "#202321",
+              "min": 140,
+              "background": "#20252B",
               "border": {
                 "width": 1,
-                "color": "#525951"
+                "color": "#3C454E"
               },
-              "resizable": false,
+              "resizable": true,
               "children": [
                 {
                   "id": "term-tabs",
@@ -135,19 +136,19 @@
                   "size": {
                     "weight": 1
                   },
-                  "background": "#202321",
+                  "background": "#20252B",
                   "content": {
                     "tab": "active",
                     "pane": {
                       "gap": 1,
-                      "background": "#202321",
+                      "background": "#20252B",
                       "border": {
                         "width": 1,
-                        "color": "#444b43"
+                        "color": "#303943"
                       },
                       "focus": {
                         "width": 1,
-                        "color": "#7b9a72"
+                        "color": "#81B6AA"
                       },
                       "focus_lone": false,
                       "lone": false
