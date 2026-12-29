@@ -992,6 +992,20 @@ async function saveApprovals(nextAprStore) {
   return nextAprStore;
 }
 
+async function readLatestTerminalOutput(sessionId) {
+  if (!sessionId) return "";
+  try {
+    const res = await exec("hc", ["read", sessionId]);
+    if (res?.code === 0 && typeof res.stdout === "string" && res.stdout.trim()) {
+      const lines = res.stdout
+        .split(/\r?\n/)
+        .map((l) => l.trimEnd())
+        .filter((l) => l.trim().length > 0 && !/^[─━═]{4,}$/.test(l.trim()));
+      return lines.slice(-60).join("\n").slice(-2500);
+    }
+  } catch {}
+  return readTerminalSnippet(sessionId);
+}
 function readTerminalSnippet(sessionId) {
   if (!sessionId) return "";
   try {
@@ -1087,7 +1101,7 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         description: scopedEvt.description,
         source_reference: scopedEvt.source_reference,
       });
-      const errSnippet = scopedEvt.session_id ? readTerminalSnippet(scopedEvt.session_id) : "";
+      const errSnippet = scopedEvt.session_id ? await readLatestTerminalOutput(scopedEvt.session_id) : "";
       await triggerAutomaticLearningAction({
         trigger: LEARNING_TRIGGERS.TASK_FAILED,
         projectId: eventProject,
@@ -1095,8 +1109,8 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         observations: [scopedEvt.description, errSnippet].filter(Boolean),
         verified: true,
       });
-    } else if (scopedEvt.event_type === "agent_completed") {
-      const doneSnippet = scopedEvt.session_id ? readTerminalSnippet(scopedEvt.session_id) : "";
+    } else if (scopedEvt.event_type === "agent_completed" || scopedEvt.event_type === "agent_stopped") {
+      const doneSnippet = scopedEvt.session_id ? await readLatestTerminalOutput(scopedEvt.session_id) : "";
       await triggerAutomaticLearningAction({
         trigger: LEARNING_TRIGGERS.SESSION_COMPLETED,
         projectId: eventProject,

@@ -206,7 +206,10 @@ export function detectRuntimeTransitions(prevSnapshot, nextSnapshot, projectId) 
           ? "error_occurred"
           : next.status === RUNTIME_STATUSES.AWAITING_INPUT
             ? "approval_requested"
-            : "status_changed";
+            : next.status === RUNTIME_STATUSES.COMPLETED ||
+                (prev.status === RUNTIME_STATUSES.WORKING && next.status === RUNTIME_STATUSES.IDLE)
+              ? "agent_completed"
+              : "status_changed";
       emitted.push({
         project_id: projectId,
         agent_id: roleId,

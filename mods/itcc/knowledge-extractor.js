@@ -37,11 +37,11 @@ export const LEARNING_TRIGGERS = {
 const DIR_STRUCTURE_RX =
   /(?:\b(?:docs|layouts|mods|tests|src|app|components|services)\/|\b(?:struktur\s+folder|directory\s+structure|project\s+structure|direktori\s+utama|folder\s+project)\b)/i;
 const PROJECT_CONV_RX =
-  /\b(convention|aturan\s+folder|project\s+rule|naming\s+rule|must\s+live\s+in|store\s+under|coding\s+standard)\b/i;
+  /\b(convention|aturan\s+folder|project\s+rule|naming\s+rule|must\s+live\s+in|store\s+under|coding\s+standard|format\s+id|teamsByProject)\b/i;
 const USER_PREF_RX =
-  /\b(prefer|preference|preferensi|selalu\s+gunakan|jangan\s+ubah|always\s+use|never\s+use|do\s+not\s+use)\b/i;
+  /\b(prefer|preference|preferensi|selalu\s+gunakan|jangan\s+ubah|jangan\s+dihapus|pisahin|always\s+use|never\s+use|do\s+not\s+use|ingat|simpan\s+di\s+memory)\b/i;
 const SEMANTIC_RX =
-  /\b(architecture|contract|schema|endpoint|persists?\s+in|uses\s+port|depends\s+on|fakta\s+teknis)\b/i;
+  /\b(architecture|contract|schema|endpoint|persists?\s+in|uses\s+port|depends\s+on|fakta\s+teknis|root\s+cause|penyebab|diperbaiki|implemented|verified|lulus|passed)\b/i;
 const TRIVIAL_SEG_RX =
   /^(?:agent\s+)?(?:menghitung|calculated?|computed?)\b|\b\d+\s*[-+*/]\s*\d+\b/i;
 
