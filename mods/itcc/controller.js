@@ -1210,7 +1210,8 @@ export async function copyRoleFromWorkspaceAction(sourceWorkspaceId, sourceRoleI
   const workspaces = wsStore.workspaces ?? [];
   const sourceWs = workspaces.find((w) => w.workspace_id === sourceWorkspaceId || w.name === sourceWorkspaceId);
   if (!sourceWs) return { ok: false, error: "Source workspace not found." };
-  const sourceRole = (sourceWs.team?.roles ?? []).find((r) => r.id === sourceRoleId);
+  const sourceTeam = getActiveProjectTeam(sourceWs.name);
+  const sourceRole = (sourceTeam?.roles ?? []).find((r) => r.id === sourceRoleId);
   if (!sourceRole) return { ok: false, error: "Source role not found." };
 
   const targetWs = targetProject

@@ -824,7 +824,8 @@ export function renderTeamManagementModal(view, project, overlayId) {
       )
       .children(
         otherWorkspaces.map((ws) => {
-          const srcRoles = (ws.team?.roles ?? []).filter((r) => !r.archived);
+          const srcTeam = getActiveProjectTeam(ws.name);
+          const srcRoles = (srcTeam?.roles ?? []).filter((r) => !r.archived);
           return v_flex()
             .id(`tm-imp-ws-${ws.workspace_id}`)
             .w_full()
