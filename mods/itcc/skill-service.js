@@ -6,11 +6,15 @@ import { SCHEMA_VERSION } from "./storage.js";
 
 export const SKILL_OWNERSHIP_SCOPES = ["global", "workspace", "component"];
 export const SKILL_STATUSES = [
+  "candidate",
+  "validated",
+  "experimental",
   "draft",
   "pending_review",
   "active",
   "disabled",
   "rejected",
+  "quarantined",
   "deprecated",
   "archived",
 ];
@@ -138,7 +142,7 @@ export const STARTER_SKILL_TEMPLATES = [
   },
 ];
 
-export function createDefaultSkillsStore({ includeTemplates = true } = {}) {
+export function createDefaultSkillsStore({ includeTemplates = false } = {}) {
   const now = new Date().toISOString();
   const initialSkills = includeTemplates
     ? STARTER_SKILL_TEMPLATES.map((tpl) =>
@@ -162,7 +166,7 @@ export function createDefaultSkillsStore({ includeTemplates = true } = {}) {
 }
 
 export function migrateSkillsStore(raw) {
-  const defaults = createDefaultSkillsStore({ includeTemplates: true });
+  const defaults = createDefaultSkillsStore({ includeTemplates: false });
   if (!raw || typeof raw !== "object") return defaults;
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -628,7 +632,17 @@ export function exportSkillToMarkdown(skill) {
   ].join("\n");
 }
 
-export function importSkillFromMarkdown(store, markdownText, { workspaceId = null } = {}) {
+export function importSkillFromMarkdown(
+  store,
+  markdownText,
+  {
+    workspaceId = null,
+    scope = null,
+    explicitUserApproval = false,
+    sourceReference = null,
+    activate = false,
+  } = {},
+) {
   const text = String(markdownText ?? "");
   const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
   const meta = {};
@@ -642,17 +656,25 @@ export function importSkillFromMarkdown(store, markdownText, { workspaceId = nul
     }
   }
 
-  const scope = meta.ownership_scope === "global" ? "workspace" : meta.ownership_scope || "workspace";
+  const resolvedScope =
+    scope && VALID_SCOPES.has(scope)
+      ? scope
+      : meta.ownership_scope === "global" && explicitUserApproval
+        ? "global"
+        : meta.ownership_scope && VALID_SCOPES.has(meta.ownership_scope) && meta.ownership_scope !== "global"
+          ? meta.ownership_scope
+          : "workspace";
   const candidate = normalizeSkillRecord({
     name: meta.name || "Imported Skill",
     slug: meta.slug || slugifySkill(meta.name || "imported-skill"),
     description: meta.description || "Imported portable skill",
     category: meta.category || "procedure",
-    ownership_scope: scope,
-    workspace_id: workspaceId,
+    ownership_scope: resolvedScope,
+    workspace_id: resolvedScope === "global" ? null : workspaceId,
     instructions: body,
     source_kind: "imported",
-    status: "pending_review", // Imported skills ALWAYS start inactive/pending_review!
+    source_references: sourceReference ? [sourceReference] : [],
+    status: activate ? "active" : "pending_review",
   });
 
   const check = validateSkillRecord(candidate);
@@ -666,5 +688,9 @@ export function importSkillFromMarkdown(store, markdownText, { workspaceId = nul
     };
   }
 
-  return createSkillRecord(store, { ...candidate, status: "pending_review" });
+  return createSkillRecord(
+    store,
+    { ...candidate, status: activate ? "active" : "pending_review", explicitUserApproval },
+    { allowGlobalAuto: Boolean(explicitUserApproval) },
+  );
 }

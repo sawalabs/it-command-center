@@ -1,14 +1,12 @@
 {
   "layout:it-command-center": {
     "alt-shift-1": "itcc.nav-overview",
-    "alt-shift-2": "itcc.nav-workspaces",
     "alt-shift-3": "itcc.nav-agents",
     "alt-shift-4": "itcc.nav-kanban",
     "alt-shift-5": "itcc.nav-inbox",
     "alt-shift-6": "itcc.nav-approvals",
-    "alt-shift-7": "itcc.nav-changes",
     "alt-shift-8": "itcc.nav-memory",
-    "alt-shift-9": "itcc.nav-build-test",
+    "alt-shift-9": "itcc.nav-security",
     "alt-shift-0": "itcc.nav-settings"
   }
 }

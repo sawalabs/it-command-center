@@ -6,16 +6,28 @@ import {
   AVAILABLE_AVATARS,
   ACTIVATION_POLICIES,
   createDefaultTeamTemplate,
+  createMinimalTeamTemplate,
 } from "./roles.js";
 import { validateAgentConfig, sanitizeEnvForPersistence, redactSensitive } from "./security.js";
 
-function slugifyId(text) {
+function slugifyId(text, maxLen = 48) {
   return String(text ?? "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 32);
+    .slice(0, maxLen);
+}
+
+export function buildWorkspacePrefixedRoleId(workspaceName, roleInput) {
+  const roleSlug = slugifyId(roleInput, 36);
+  const wsSlug = slugifyId(workspaceName, 20);
+  if (!wsSlug) return roleSlug;
+  if (!roleSlug) return wsSlug;
+  if (roleSlug === wsSlug || roleSlug.startsWith(`${wsSlug}-`)) {
+    return roleSlug.slice(0, 48);
+  }
+  return `${wsSlug}-${roleSlug}`.slice(0, 48).replace(/-+$/, "");
 }
 
 function normalizeList(val) {
@@ -108,9 +120,13 @@ export function setPrimaryCoordinator(team, roleId) {
   };
 }
 
-export function addCustomRole(team, input) {
+export function addCustomRole(team, input, { workspaceName = null } = {}) {
   const existing = team?.roles ?? [];
-  const rec = normalizeRoleRecord(input, existing.length);
+  const rawId = input?.id || input?.name || `role-${existing.length + 1}`;
+  const prefixedId = workspaceName
+    ? buildWorkspacePrefixedRoleId(workspaceName, rawId)
+    : slugifyId(rawId);
+  const rec = normalizeRoleRecord({ ...input, id: prefixedId }, existing.length);
   const check = validateAgentConfig(rec);
   if (!check.valid) return { ok: false, error: check.errors.join(" "), team };
   if (existing.some((r) => r.id === rec.id)) {
@@ -245,6 +261,88 @@ export function archiveRoleInTeam(team, roleId, { activeTasks = [], confirmed = 
 }
 
 /**
+ * Restores an archived role back to enabled status.
+ */
+export function unarchiveRoleInTeam(team, roleId) {
+  const existing = team?.roles ?? [];
+  const target = existing.find((r) => r.id === roleId);
+  if (!target) return { ok: false, error: `Role "${roleId}" not found.`, team };
+  if (!target.archived) return { ok: true, role: target, team };
+
+  const nextRoles = existing.map((r) =>
+    r.id === roleId ? { ...r, archived: false, enabled: true } : r,
+  );
+  const nextPrimary = team.primary_coordinator_id || roleId;
+  return {
+    ok: true,
+    role: nextRoles.find((r) => r.id === roleId),
+    team: { ...team, primary_coordinator_id: nextPrimary, roles: nextRoles },
+  };
+}
+
+/**
+ * Permanently deletes a role from the project team.
+ * Requires confirmation and reassignment target if the role still has active Kanban tasks.
+ */
+export function deleteRolePermanentlyInTeam(
+  team,
+  roleId,
+  { activeTasks = [], confirmed = false, reassignTo = null } = {},
+) {
+  const existing = team?.roles ?? [];
+  const target = existing.find((r) => r.id === roleId);
+  if (!target) return { ok: false, error: `Role "${roleId}" not found.`, team };
+
+  const activeForRole = (activeTasks ?? []).filter(
+    (t) =>
+      !t.archived &&
+      t.assigned_agent === roleId &&
+      t.status !== "done" &&
+      t.status !== "cancelled",
+  );
+
+  if (activeForRole.length > 0 && (!confirmed || reassignTo === null)) {
+    return {
+      ok: false,
+      needsConfirmation: true,
+      activeTaskCount: activeForRole.length,
+      error: `Role "${target.name}" has ${activeForRole.length} active task(s). Confirm permanent delete and reassignment target.`,
+      team,
+    };
+  }
+
+  if (reassignTo && reassignTo !== "unassigned") {
+    const dest = existing.find(
+      (r) => r.id === reassignTo && !r.archived && r.enabled && r.id !== roleId,
+    );
+    if (!dest) {
+      return {
+        ok: false,
+        error: `Reassignment target "${reassignTo}" must be an active enabled role.`,
+        team,
+      };
+    }
+  }
+
+  const nextRoles = existing
+    .filter((r) => r.id !== roleId)
+    .map((r, idx) => ({ ...r, order: idx }));
+  let nextPrimary = team.primary_coordinator_id;
+  if (nextPrimary === roleId) {
+    const fallback = nextRoles.find((r) => !r.archived && r.enabled) ?? nextRoles[0];
+    nextPrimary = fallback?.id ?? null;
+  }
+
+  return {
+    ok: true,
+    deletedRoleId: roleId,
+    reassignedTaskIds: activeForRole.map((t) => t.task_id),
+    reassignTo: reassignTo === "unassigned" ? null : reassignTo,
+    team: { ...team, primary_coordinator_id: nextPrimary, roles: nextRoles },
+  };
+}
+
+/**
  * Validates whether a delegation target role exists, is enabled & non-archived,
  * and is within its `max_concurrent_instances` limit.
  */
@@ -351,12 +449,5 @@ export function ensureProjectTeam(configStore, projectId) {
   if (teams[key] && Array.isArray(teams[key].roles)) {
     return teams[key];
   }
-  // Seed from legacy flat roles if present, else default template.
-  if (Array.isArray(configStore?.roles) && configStore.roles.length > 0) {
-    return {
-      primary_coordinator_id: configStore.primary_coordinator_id ?? "tech-leader",
-      roles: configStore.roles.map((r, i) => normalizeRoleRecord(r, i)),
-    };
-  }
-  return createDefaultTeamTemplate();
+  return createMinimalTeamTemplate();
 }

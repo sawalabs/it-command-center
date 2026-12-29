@@ -87,6 +87,10 @@ export function normalizeMemoryRecord(input) {
     category,
     source_reference: input?.source_reference ? redactSensitive(input.source_reference) : null,
     evidence_type: evidence,
+    knowledge_type: input?.knowledge_type ? String(input.knowledge_type) : null,
+    stale: Boolean(input?.stale),
+    invalidated_reason: input?.invalidated_reason ? redactSensitive(input.invalidated_reason) : null,
+    verified_at: input?.verified_at ?? (evidence === MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION ? now : null),
     created_at: input?.created_at ?? now,
     updated_at: input?.updated_at ?? now,
     version: Number.isFinite(input?.version) ? Math.max(1, input.version) : 1,
@@ -141,6 +145,78 @@ export function createMemoryRecord(store, input) {
       records: [record, ...existing],
     },
   };
+}
+
+/**
+ * Idempotent upsert:
+ * - If identical title + content exists in same scope/workspace/component, returns duplicate: true.
+ * - If same title (or source_reference) exists with updated content, increments version and refreshes timestamps.
+ * - Otherwise creates a new record.
+ */
+export function upsertMemoryRecord(store, input) {
+  const existing = store?.records ?? [];
+  const normTitle = String(input?.title ?? "").trim().toLowerCase();
+  const normContent = redactSensitive(String(input?.content ?? "")).trim();
+  const scope = VALID_SCOPES.has(input?.scope) ? input.scope : "workspace";
+  const wsId = scope === "global" ? null : input?.workspace_id ?? null;
+
+  const match = existing.find(
+    (r) =>
+      !r.archived &&
+      r.scope === scope &&
+      r.workspace_id === wsId &&
+      (r.component_id ?? null) === (input?.component_id ?? null) &&
+      (r.title.trim().toLowerCase() === normTitle ||
+        (input?.source_reference && r.source_reference === input.source_reference && r.knowledge_type === input?.knowledge_type)),
+  );
+
+  if (!match) {
+    return createMemoryRecord(store, input);
+  }
+
+  if (match.content.trim() === normContent) {
+    return { ok: true, duplicate: true, updated: false, record: match, store };
+  }
+
+  const now = new Date().toISOString();
+  const updatedRecord = normalizeMemoryRecord({
+    ...match,
+    ...input,
+    memory_id: match.memory_id,
+    created_at: match.created_at,
+    updated_at: now,
+    verified_at: now,
+    stale: false,
+    invalidated_reason: null,
+    version: (match.version ?? 1) + 1,
+  });
+
+  return {
+    ok: true,
+    duplicate: false,
+    updated: true,
+    record: updatedRecord,
+    store: {
+      ...store,
+      updatedAt: now,
+      records: existing.map((r) => (r.memory_id === match.memory_id ? updatedRecord : r)),
+    },
+  };
+}
+
+export function markStaleMemoryRecords(store, { workspaceId = null, sourcePattern = null, reason = "Source changed" } = {}) {
+  const now = new Date().toISOString();
+  let count = 0;
+  const records = (store?.records ?? []).map((r) => {
+    if (r.archived || r.stale) return r;
+    if (workspaceId && r.workspace_id !== workspaceId) return r;
+    if (sourcePattern && !String(r.source_reference ?? "").includes(sourcePattern) && !r.content.includes(sourcePattern)) {
+      return r;
+    }
+    count += 1;
+    return { ...r, stale: true, invalidated_reason: redactSensitive(reason), updated_at: now };
+  });
+  return { ok: true, invalidatedCount: count, store: count > 0 ? { ...store, updatedAt: now, records } : store };
 }
 
 export function editMemoryRecord(store, memoryId, patch) {

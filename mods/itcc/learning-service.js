@@ -10,9 +10,18 @@ import {
 } from "./memory-service.js";
 import {
   createSkillRecord,
-  findEquivalentSkill,
+  updateSkillWithNewVersion,
   recordSkillUsage,
 } from "./skill-service.js";
+import {
+  SKILL_DECISIONS,
+  runAutoSkillPipeline,
+} from "./autoskill-pipeline.js";
+import {
+  LEARNING_TRIGGERS,
+  extractMultiItemKnowledge,
+  retrieveRelevantProjectKnowledge,
+} from "./knowledge-extractor.js";
 
 export const BUG_RESOLUTION_STATES = [
   "reported",
@@ -62,6 +71,20 @@ export function createManifestId(ts = Date.now()) {
   return `cmf-${ts.toString(36)}-${String(manSeq).padStart(5, "0")}`;
 }
 
+export function createDefaultMetrics() {
+  return {
+    totalEvents: 0,
+    classifications: {},
+    createdSkills: 0,
+    updatedSkills: 0,
+    rejectedCandidates: 0,
+    quarantinedCandidates: 0,
+    duplicateDetections: 0,
+    qualityScores: [],
+    rejectionReasons: [],
+  };
+}
+
 export function createDefaultLearningStore() {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -73,6 +96,8 @@ export function createDefaultLearningStore() {
     evaluations: [],
     rejections: [],
     manifests: [],
+    traces: [],
+    metrics: createDefaultMetrics(),
   };
 }
 
@@ -89,6 +114,11 @@ export function migrateLearningStore(raw) {
     evaluations: Array.isArray(raw.evaluations) ? raw.evaluations : [],
     rejections: Array.isArray(raw.rejections) ? raw.rejections : [],
     manifests: Array.isArray(raw.manifests) ? raw.manifests : [],
+    traces: Array.isArray(raw.traces) ? raw.traces.slice(0, 100) : [],
+    metrics: {
+      ...createDefaultMetrics(),
+      ...(raw.metrics && typeof raw.metrics === "object" ? raw.metrics : {}),
+    },
   };
 }
 
@@ -284,125 +314,153 @@ export function evaluateAcceptedTaskForLearning({
   }
 
   const mode = learningStore?.policy?.mode ?? "automatic";
-  const combinedText = [
-    task.title,
-    task.description,
-    task.execution_result,
-    task.review_result,
-    task.bug_resolution?.root_cause_verified,
-    workRecord?.final_result,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const isTrivial =
-    TRIVIAL_TASK_RX.test(combinedText) &&
-    !HIGH_VALUE_SKILL_RX.test(combinedText) &&
-    task.task_type !== "bug";
-
-  const isHighValueSkill =
-    !isTrivial &&
-    (HIGH_VALUE_SKILL_RX.test(combinedText) ||
-      (task.task_type === "bug" && Boolean(task.bug_resolution?.root_cause_verified)));
-
-  const hasReusableFact =
-    !isTrivial &&
-    Boolean(
-      task.bug_resolution?.root_cause_verified ||
-        (workRecord?.decisions?.length ?? 0) > 0 ||
-        /contract|architecture|convention|decision|schema/i.test(combinedText),
-    );
-
   let outcome = LEARNING_OUTCOMES.NO_LEARNING_REQUIRED;
   let reason = "Routine/trivial task with no transferable reusable knowledge.";
   const generatedMemoryIds = [];
   const generatedSkillIds = [];
   let nextMemStore = memoryStore;
   let nextSkillsStore = skillsStore;
+  let pipelineResult = null;
 
   if (mode === "manual") {
     outcome = LEARNING_OUTCOMES.NO_LEARNING_REQUIRED;
     reason = "Learning policy is set to Manual; automatic extraction skipped.";
-  } else if (!isTrivial && (hasReusableFact || isHighValueSkill)) {
-    // 1. Create Memory if verified architectural fact / decision / root cause exists
-    if (hasReusableFact && nextMemStore) {
+  } else {
+    pipelineResult = runAutoSkillPipeline({
+      task,
+      workRecord,
+      verified: true,
+      workspaceId,
+      componentId,
+      skillsStore: nextSkillsStore,
+    });
+
+    if (pipelineResult.decision === SKILL_DECISIONS.CREATE_MEMORY && nextMemStore && pipelineResult.memoryCandidate) {
       const memRes = createMemoryRecord(nextMemStore, {
-        scope: componentId ? "component" : "workspace",
-        workspace_id: workspaceId,
-        component_id: componentId,
-        title: `Accepted: ${task.title}`,
-        content: redactSensitive(
-          task.bug_resolution?.root_cause_verified ||
-            task.execution_result ||
-            task.review_result ||
-            task.title,
-        ),
-        category: task.task_type === "bug" ? "issue" : "decision",
+        ...pipelineResult.memoryCandidate,
         source_reference: `task:${task.task_id}@rev${gate.revision}`,
         evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
       });
       if (memRes.ok && !memRes.duplicate) {
         nextMemStore = memRes.store;
         generatedMemoryIds.push(memRes.record.memory_id);
+        outcome = LEARNING_OUTCOMES.CREATE_MEMORY;
+        reason = `Classified as ${pipelineResult.classification}; saved to scoped Memory.`;
       }
-    }
-
-    // 2. Create Skill Draft ONLY if high-value procedural criteria are met AND no equivalent skill exists
-    if (isHighValueSkill && nextSkillsStore) {
-      const candidateSkill = {
-        name: `Procedure: ${task.title}`,
-        description: redactSensitive(`Verified reusable procedure derived from accepted task ${task.task_id}.`),
-        category: task.task_type === "bug" ? "debugging" : "procedure",
-        tags: [task.task_type, "learned"],
-        ownership_scope: componentId ? "component" : "workspace",
-        workspace_id: workspaceId,
-        component_id: componentId,
+    } else if (pipelineResult.decision === SKILL_DECISIONS.CREATE_SKILL && nextSkillsStore && pipelineResult.skillCandidate) {
+      const skRes = createSkillRecord(nextSkillsStore, {
+        ...pipelineResult.skillCandidate,
         role_assignments: [task.assigned_agent ?? "programmer", task.reviewer ?? "qa-reviewer"].filter(Boolean),
-        trigger_conditions: [`Similar ${task.task_type} in ${workspaceId}`],
-        instructions: [
-          `1. Objective: ${task.description || task.title}`,
-          task.bug_resolution?.root_cause_verified
-            ? `2. Verified Root Cause: ${task.bug_resolution.root_cause_verified}`
-            : `2. Verified Approach: ${task.execution_result || "Follow accepted implementation pattern."}`,
-          `3. Validation: ${task.review_result || "Verify against all acceptance criteria."}`,
-        ].join("\n"),
-        expected_outputs: task.execution_result || "Verified implementation matching acceptance criteria.",
-        validation_criteria: (task.acceptance_criteria ?? []).join("; ") || "Pass targeted tests and QA review.",
         source_references: [`task:${task.task_id}@rev${gate.revision}`],
         source_task_id: task.task_id,
         source_revision: gate.revision,
-        created_by: "learning-engine",
-        status: "pending_review",
-      };
-
-      const existing = findEquivalentSkill(nextSkillsStore, candidateSkill);
-      if (existing) {
-        reason = `Existing equivalent skill "${existing.name}" (${existing.skill_id}) reused; no duplicate created.`;
-      } else {
-        const skRes = createSkillRecord(nextSkillsStore, candidateSkill);
-        if (skRes.ok && !skRes.duplicate) {
-          nextSkillsStore = skRes.store;
-          generatedSkillIds.push(skRes.skill.skill_id);
-        }
+        created_by: "autoskill-pipeline",
+        status: "candidate",
+      });
+      if (skRes.ok && !skRes.duplicate) {
+        nextSkillsStore = skRes.store;
+        generatedSkillIds.push(skRes.skill.skill_id);
+        outcome = LEARNING_OUTCOMES.CREATE_SKILL_DRAFT;
+        reason = `AutoSkill candidate created (score ${pipelineResult.quality?.score ?? 0}/100).`;
       }
-    }
-
-    if (generatedMemoryIds.length > 0 && generatedSkillIds.length > 0) {
-      outcome = LEARNING_OUTCOMES.CREATE_MEMORY_AND_SKILL;
-      reason = "Verified high-value knowledge extracted to Memory and Skill Draft (pending review).";
-    } else if (generatedSkillIds.length > 0) {
-      outcome = LEARNING_OUTCOMES.CREATE_SKILL_DRAFT;
-      reason = "Verified reusable procedure captured as Skill Draft (pending review).";
-    } else if (generatedMemoryIds.length > 0) {
-      outcome = LEARNING_OUTCOMES.CREATE_MEMORY;
-      reason = "Verified project knowledge saved to scoped Memory.";
+    } else if (
+      pipelineResult.decision === SKILL_DECISIONS.UPDATE_SKILL &&
+      nextSkillsStore &&
+      pipelineResult.discovery?.existingSkill &&
+      pipelineResult.skillCandidate
+    ) {
+      const existing = pipelineResult.discovery.existingSkill;
+      const upd = updateSkillWithNewVersion(nextSkillsStore, existing.skill_id, {
+        instructions: pipelineResult.skillCandidate.instructions,
+        change_reason: `Consolidated verified improvement from ${task.task_id} (score ${pipelineResult.quality?.score ?? 0}/100).`,
+        source_evidence: `task:${task.task_id}@rev${gate.revision}`,
+        author: "autoskill-pipeline",
+        activate: false,
+      });
+      if (upd.ok) {
+        nextSkillsStore = upd.store;
+        generatedSkillIds.push(existing.skill_id);
+        outcome = LEARNING_OUTCOMES.UPDATE_SKILL_DRAFT;
+        reason = `Updated existing skill "${existing.name}" (${existing.skill_id}) with verified improvement.`;
+      }
+    } else if (pipelineResult.decision === SKILL_DECISIONS.REVIEW) {
+      outcome = LEARNING_OUTCOMES.CONFLICT_REQUIRES_REVIEW;
+      reason = pipelineResult.quality?.reasons?.[0] || "Conflicts with existing skill; requires review.";
     } else {
       outcome = LEARNING_OUTCOMES.NO_LEARNING_REQUIRED;
-      if (reason.startsWith("Routine/trivial")) {
-        reason = "Equivalent knowledge already exists; no duplicate record created.";
+      reason = pipelineResult.quality?.reasons?.[0] || `Classified as ${pipelineResult.classification}; discarded.`;
+    }
+
+    // Multi-item extraction for non-skill knowledge (PROJECT_KNOWLEDGE, EPISODIC_MEMORY, etc.)
+    if (nextMemStore) {
+      const multi = extractMultiItemKnowledge({
+        trigger: LEARNING_TRIGGERS.TASK_COMPLETED,
+        task,
+        observations: workRecord?.actions?.map((a) => a.description) ?? [],
+        rawText: workRecord?.final_result ?? "",
+        verified: true,
+      });
+      for (const item of multi.items) {
+        const scope =
+          item.classification === "EPISODIC_MEMORY" && task?.task_id
+            ? "task"
+            : componentId
+              ? "component"
+              : "workspace";
+        const memRes = createMemoryRecord(nextMemStore, {
+          scope,
+          workspace_id: workspaceId,
+          component_id: scope === "component" || scope === "task" ? componentId : null,
+          agent_id: scope === "task" ? task.assigned_agent ?? null : null,
+          task_id: scope === "task" ? task.task_id : null,
+          title: item.title,
+          content: item.content,
+          category: item.category,
+          knowledge_type: item.classification,
+          source_reference: `task:${task.task_id}@rev${gate.revision}`,
+          evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
+        });
+        if (memRes.ok && !memRes.duplicate) {
+          nextMemStore = memRes.store;
+          generatedMemoryIds.push(memRes.record.memory_id);
+        }
+      }
+      if (generatedMemoryIds.length > 0 && outcome === LEARNING_OUTCOMES.NO_LEARNING_REQUIRED) {
+        outcome = LEARNING_OUTCOMES.CREATE_MEMORY;
+        reason = "Extracted verified project/episodic knowledge to scoped Memory.";
       }
     }
   }
+
+  const prevMetrics = learningStore?.metrics ?? createDefaultMetrics();
+  const clsKey = pipelineResult?.classification ?? "MANUAL_SKIPPED";
+  const nextMetrics = {
+    ...prevMetrics,
+    totalEvents: (prevMetrics.totalEvents ?? 0) + 1,
+    classifications: {
+      ...(prevMetrics.classifications ?? {}),
+      [clsKey]: (prevMetrics.classifications?.[clsKey] ?? 0) + 1,
+    },
+    createdSkills:
+      (prevMetrics.createdSkills ?? 0) + (outcome === LEARNING_OUTCOMES.CREATE_SKILL_DRAFT ? 1 : 0),
+    updatedSkills:
+      (prevMetrics.updatedSkills ?? 0) + (outcome === LEARNING_OUTCOMES.UPDATE_SKILL_DRAFT ? 1 : 0),
+    rejectedCandidates:
+      (prevMetrics.rejectedCandidates ?? 0) + (pipelineResult?.decision === SKILL_DECISIONS.REJECT ? 1 : 0),
+    quarantinedCandidates:
+      (prevMetrics.quarantinedCandidates ?? 0) + (pipelineResult?.decision === SKILL_DECISIONS.QUARANTINE ? 1 : 0),
+    duplicateDetections:
+      (prevMetrics.duplicateDetections ?? 0) +
+      (pipelineResult?.discovery?.matchType === "exact" || pipelineResult?.discovery?.matchType === "semantic" ? 1 : 0),
+    qualityScores:
+      typeof pipelineResult?.quality?.score === "number"
+        ? [pipelineResult.quality.score, ...(prevMetrics.qualityScores ?? [])].slice(0, 50)
+        : prevMetrics.qualityScores ?? [],
+    rejectionReasons:
+      pipelineResult?.decision === SKILL_DECISIONS.REJECT || pipelineResult?.decision === SKILL_DECISIONS.QUARANTINE
+        ? [redactSensitive(reason), ...(prevMetrics.rejectionReasons ?? [])].slice(0, 30)
+        : prevMetrics.rejectionReasons ?? [],
+  };
 
   const evaluation = {
     learning_id: createLearningId(),
@@ -429,7 +487,9 @@ export function evaluateAcceptedTaskForLearning({
     evaluation,
     learningStore: {
       ...learningStore,
+      updatedAt: new Date().toISOString(),
       evaluations: [evaluation, ...(learningStore?.evaluations ?? [])],
+      metrics: nextMetrics,
     },
     memoryStore: nextMemStore,
     skillsStore: nextSkillsStore,
@@ -464,8 +524,8 @@ export function resolveExecutionContextWithSkills({
   const compIds = new Set(components.map((c) => c.component_id));
   const roleId = role?.id ?? null;
 
-  // 1. Retrieve budgeted scoped Memory
-  const memCtx = buildAgentExecutionContext({
+  // 1. Retrieve budgeted, non-stale scoped Memory
+  const memCtx = retrieveRelevantProjectKnowledge({
     memoryStore,
     workspace,
     components,

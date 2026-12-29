@@ -1,6 +1,6 @@
 # Herdr IT Command Center (`herdr-it-command-center`)
 
-**Version:** `0.1.0` | **Target Platform:** Windows 10/11 + Herdr Desktop `>= 0.1.20` (`herdr-app 0.1.21`, `hc 0.1.23`)
+**Version:** `0.2.0` | **Target Platform:** Windows 10/11 + Herdr Desktop `>= 0.1.20` (`herdr-app 0.1.21`, `hc 0.1.23`)
 
 A local-first, Soft Retro Terminal AI Software Development Management Platform built as a portable Herdr Desktop layout & JavaScript mod extension.
 
@@ -10,7 +10,7 @@ A local-first, Soft Retro Terminal AI Software Development Management Platform b
 
 ## Quick Start (Portable ZIP Installation)
 
-1. Extract `herdr-it-command-center-v0.1.0.zip` to any folder on your Windows laptop.
+1. Extract `herdr-it-command-center-v0.2.0.zip` to any folder on your Windows laptop.
 2. Run the installer in PowerShell:
    ```powershell
    .\install.ps1
@@ -36,12 +36,10 @@ A local-first, Soft Retro Terminal AI Software Development Management Platform b
 | Shortcut | View |
 |---|---|
 | `Alt+Shift+1` | Overview |
-| `Alt+Shift+2` | Workspaces |
 | `Alt+Shift+3` | Agents |
 | `Alt+Shift+4` | Kanban |
 | `Alt+Shift+5` | Inbox |
 | `Alt+Shift+6` | Approvals |
-| `Alt+Shift+7` | Changes |
 | `Alt+Shift+8` | Memory & Skills |
-| `Alt+Shift+9` | Build & Test |
+| `Alt+Shift+9` | Security & Risk Center |
 | `Alt+Shift+0` | Settings |

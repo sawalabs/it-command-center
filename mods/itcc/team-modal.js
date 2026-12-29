@@ -18,11 +18,12 @@ import {
   getActiveProjectTeam,
   getTasksStore,
   addCustomRoleAction,
+  saveRoleConfiguration,
   duplicateRoleAction,
   reorderRoleAction,
   toggleRoleEnabled,
   setPrimaryCoordinatorAction,
-  archiveRoleAction,
+  deleteRolePermanentlyAction,
 } from "./controller.js";
 
 export function renderTeamManagementModal(view, project, overlayId) {
@@ -55,6 +56,51 @@ export function renderTeamManagementModal(view, project, overlayId) {
     view.roleDraft = { ...draft, [key]: values[(idx + 1) % values.length] };
   };
 
+  const resetRoleForm = () => {
+    const defaultProv = PROVIDERS[0];
+    view.editingRoleId = null;
+    view.roleDraft = {
+      provider: defaultProv.id,
+      avatar: "security-engineer",
+      activation_policy: "on_demand",
+      max_concurrent_instances: 1,
+      reports_to: team.primary_coordinator_id ?? "product-owner",
+    };
+    view.rmNameInput.set_value("");
+    view.rmIdInput.set_value("");
+    view.rmDescInput.set_value("");
+    view.rmCapsInput.set_value("");
+    view.rmRespInput.set_value("");
+    view.rmInstInput.set_value("");
+    view.rmCmdInput?.set_value?.(defaultProv.defaultCommand || "agy");
+    view.rmArgsInput?.set_value?.((defaultProv.defaultArgs ?? []).join(" "));
+    view.rmModelInput?.set_value?.("default");
+    view.rmCwdInput?.set_value?.("");
+  };
+
+  const loadRoleIntoForm = (role) => {
+    view.editingRoleId = role.id;
+    view.teamBanner = null;
+    view.roleDraft = {
+      provider: role.provider ?? "agy",
+      avatar: role.avatar ?? "programmer",
+      activation_policy: role.activation_policy ?? "on_demand",
+      max_concurrent_instances: role.max_concurrent_instances ?? 1,
+      reports_to: role.reports_to ?? "product-owner",
+    };
+    view.rmNameInput.set_value(role.name ?? "");
+    view.rmIdInput.set_value(role.id ?? "");
+    view.rmDescInput.set_value(role.description ?? "");
+    view.rmCapsInput.set_value((role.capabilities ?? []).join(", "));
+    view.rmRespInput.set_value((role.responsibilities ?? []).join("; "));
+    view.rmInstInput.set_value(role.instructions ?? "");
+    view.rmCmdInput?.set_value?.(role.command ?? "agy");
+    view.rmArgsInput?.set_value?.((role.args ?? []).join(" "));
+    view.rmModelInput?.set_value?.(role.model ?? "default");
+    view.rmCwdInput?.set_value?.(role.cwd ?? "");
+    view.teamTab = "edit";
+  };
+
   const renderRosterTab = () =>
     v_flex()
       .flex_1()
@@ -67,6 +113,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           const isCoord = r.id === team.primary_coordinator_id;
           const activeCount = activeTasks.filter((t) => t.assigned_agent === r.id).length;
           const confirming = view.archiveConfirmRole === r.id;
+          const confirmingDel = view.deleteConfirmRole === r.id;
 
           return v_flex()
             .id(`tm-role-${r.id}`)
@@ -96,6 +143,9 @@ export function renderTeamManagementModal(view, project, overlayId) {
                         .gap(1)
                         .child(
                           h_flex()
+                            .w_full()
+                            .min_w(0)
+                            .flex_wrap()
                             .items_center()
                             .gap(6)
                             .child(
@@ -126,7 +176,8 @@ export function renderTeamManagementModal(view, project, overlayId) {
                         )
                         .child(
                           div()
-                            .truncate()
+                            .w_full()
+                            .min_w(0)
                             .text_size(10.5)
                             .text_color(C.muted)
                             .child(
@@ -187,6 +238,17 @@ export function renderTeamManagementModal(view, project, overlayId) {
                     )
                     .child(
                       retroButton(
+                        `tm-edit-${r.id}`,
+                        "[ EDIT ]",
+                        (_e, cx) => {
+                          loadRoleIntoForm(r);
+                          cx.notify();
+                        },
+                        { size: 10, px: 6, py: 2 },
+                      ),
+                    )
+                    .child(
+                      retroButton(
                         `tm-dup-${r.id}`,
                         "[ DUP ]",
                         (_e, cx) => {
@@ -203,58 +265,60 @@ export function renderTeamManagementModal(view, project, overlayId) {
                       ),
                     )
                     .when(!r.archived, (b) =>
-                      b
-                        .child(
-                          retroButton(
-                            `tm-en-${r.id}`,
-                            r.enabled ? "[ ON ]" : "[ OFF ]",
-                            (_e, cx) => {
-                              cx.spawn(async (cx) => {
-                                await toggleRoleEnabled(r.id);
-                                cx.notify();
-                              });
-                            },
-                            { size: 10, px: 6, py: 2, active: r.enabled },
-                          ),
-                        )
-                        .child(
-                          retroButton(
-                            `tm-arch-${r.id}`,
-                            confirming ? "[ CONFIRM ]" : "[ ARCHIVE ]",
-                            (_e, cx) => {
-                              if (activeCount > 0 && !confirming) {
-                                view.archiveConfirmRole = r.id;
-                                view.archiveReassignTo =
-                                  enabledRoles.find((x) => x.id !== r.id)?.id ?? "unassigned";
-                                setBanner(
-                                  `${r.name} has ${activeCount} active task(s). Confirm archive & reassignment below.`,
-                                  true,
-                                );
-                                cx.notify();
-                                return;
-                              }
-                              view.archiveConfirmRole = null;
-                              cx.spawn(async (cx) => {
-                                const res = await archiveRoleAction(r.id, {
-                                  confirmed: true,
-                                  reassignTo: view.archiveReassignTo ?? "unassigned",
-                                });
-                                setBanner(
-                                  res.ok
-                                    ? `Archived ${r.name} (history preserved).`
-                                    : res.error,
-                                  !res.ok,
-                                );
-                                cx.notify();
-                              });
-                            },
-                            { size: 10, px: 6, py: 2, danger: confirming },
-                          ),
+                      b.child(
+                        retroButton(
+                          `tm-en-${r.id}`,
+                          r.enabled ? "[ ON ]" : "[ OFF ]",
+                          (_e, cx) => {
+                            cx.spawn(async (cx) => {
+                              await toggleRoleEnabled(r.id);
+                              cx.notify();
+                            });
+                          },
+                          { size: 10, px: 6, py: 2, active: r.enabled },
                         ),
+                      ),
+                    )
+                    .child(
+                      retroButton(
+                        `tm-del-${r.id}`,
+                        confirmingDel ? "[ CONFIRM DEL ]" : "[ DEL ]",
+                        (_e, cx) => {
+                          if (!confirmingDel) {
+                            view.deleteConfirmRole = r.id;
+                            view.archiveConfirmRole = null;
+                            if (activeCount > 0) {
+                              view.archiveReassignTo =
+                                enabledRoles.find((x) => x.id !== r.id)?.id ?? "unassigned";
+                            }
+                            setBanner(
+                              activeCount > 0
+                                ? `Permanently delete ${r.name} and reassign ${activeCount} active task(s)? Click [ CONFIRM DEL ] to proceed.`
+                                : `Permanently delete ${r.name} (${r.id})? Click [ CONFIRM DEL ] to proceed.`,
+                              true,
+                            );
+                            cx.notify();
+                            return;
+                          }
+                          view.deleteConfirmRole = null;
+                          cx.spawn(async (cx) => {
+                            const res = await deleteRolePermanentlyAction(r.id, {
+                              confirmed: true,
+                              reassignTo: view.archiveReassignTo ?? "unassigned",
+                            });
+                            setBanner(
+                              res.ok ? `Permanently deleted ${r.name} (${r.id}).` : res.error,
+                              !res.ok,
+                            );
+                            cx.notify();
+                          });
+                        },
+                        { size: 10, px: 6, py: 2, danger: true },
+                      ),
                     ),
                 ),
             )
-            .when(confirming && activeCount > 0, (c) =>
+            .when((confirming || confirmingDel) && activeCount > 0, (c) =>
               c.child(
                 h_flex()
                   .w_full()
@@ -288,8 +352,32 @@ export function renderTeamManagementModal(view, project, overlayId) {
         }),
       );
 
-  const renderAddRoleTab = () => {
+  const renderRoleFormTab = (isEdit) => {
     const prov = PROVIDERS.find((p) => p.id === draft.provider) ?? PROVIDERS[0];
+    const editingRole = isEdit
+      ? (team?.roles ?? []).find((r) => r.id === view.editingRoleId) ?? null
+      : null;
+
+    if (isEdit && !editingRole) {
+      return v_flex()
+        .flex_1()
+        .p(12)
+        .gap(8)
+        .child(div().text_size(12).text_color(C.red).child("Selected agent role was not found."))
+        .child(
+          retroButton(
+            "rm-edit-back",
+            "[ BACK TO ROSTER ]",
+            (_e, cx) => {
+              resetRoleForm();
+              view.teamTab = "roster";
+              cx.notify();
+            },
+            { size: 11 },
+          ),
+        );
+    }
+
     return v_flex()
       .flex_1()
       .min_h(0)
@@ -320,16 +408,37 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("Stable Role ID (optional slug)"))
               .child(
-                Input.new(view.rmIdInput)
-                  .h(28)
-                  .px(8)
-                  .bg(C.card)
-                  .border_1()
-                  .border_color(C.border)
-                  .text_size(12)
-                  .text_color(C.text),
+                div()
+                  .text_size(10.5)
+                  .text_color(C.muted)
+                  .child(
+                    isEdit
+                      ? "Role ID (immutable)"
+                      : "Role ID (auto-prefixed with workspace, e.g. <ws>-frontend-developer)",
+                  ),
+              )
+              .child(
+                isEdit
+                  ? div()
+                      .h(28)
+                      .px(8)
+                      .flex()
+                      .items_center()
+                      .bg(C.bg)
+                      .border_1()
+                      .border_color(C.borderInner)
+                      .text_size(12)
+                      .text_color(C.dim)
+                      .child(editingRole.id)
+                  : Input.new(view.rmIdInput)
+                      .h(28)
+                      .px(8)
+                      .bg(C.card)
+                      .border_1()
+                      .border_color(C.border)
+                      .text_size(12)
+                      .text_color(C.text),
               ),
           ),
       )
@@ -381,13 +490,94 @@ export function renderTeamManagementModal(view, project, overlayId) {
         h_flex()
           .w_full()
           .gap(8)
+          .child(
+            v_flex()
+              .flex_1()
+              .gap(3)
+              .child(div().text_size(10.5).text_color(C.muted).child("Command *"))
+              .child(
+                Input.new(view.rmCmdInput)
+                  .h(28)
+                  .px(8)
+                  .bg(C.card)
+                  .border_1()
+                  .border_color(C.border)
+                  .text_size(12)
+                  .text_color(C.text),
+              ),
+          )
+          .child(
+            v_flex()
+              .flex_1()
+              .gap(3)
+              .child(div().text_size(10.5).text_color(C.muted).child("CLI Args (space-separated)"))
+              .child(
+                Input.new(view.rmArgsInput)
+                  .h(28)
+                  .px(8)
+                  .bg(C.card)
+                  .border_1()
+                  .border_color(C.border)
+                  .text_size(12)
+                  .text_color(C.text),
+              ),
+          ),
+      )
+      .child(
+        h_flex()
+          .w_full()
+          .gap(8)
+          .child(
+            v_flex()
+              .flex_1()
+              .gap(3)
+              .child(div().text_size(10.5).text_color(C.muted).child("Model"))
+              .child(
+                Input.new(view.rmModelInput)
+                  .h(28)
+                  .px(8)
+                  .bg(C.card)
+                  .border_1()
+                  .border_color(C.border)
+                  .text_size(12)
+                  .text_color(C.text),
+              ),
+          )
+          .child(
+            v_flex()
+              .flex_1()
+              .gap(3)
+              .child(div().text_size(10.5).text_color(C.muted).child("Working Directory (optional)"))
+              .child(
+                Input.new(view.rmCwdInput)
+                  .h(28)
+                  .px(8)
+                  .bg(C.card)
+                  .border_1()
+                  .border_color(C.border)
+                  .text_size(12)
+                  .text_color(C.text),
+              ),
+          ),
+      )
+      .child(
+        h_flex()
+          .w_full()
+          .gap(8)
           .items_center()
           .child(
             retroButton(
               "rm-prov",
               `Provider: ${prov.label}`,
               (_e, cx) => {
+                const prevProv = prov;
                 cycleDraft("provider", PROVIDERS.map((p) => p.id));
+                const nextProv = PROVIDERS.find((p) => p.id === view.roleDraft.provider) ?? PROVIDERS[0];
+                const curCmd = (view.rmCmdInput?.value?.() ?? "").trim();
+                if (!curCmd || curCmd === (prevProv.defaultCommand || "")) {
+                  view.rmCmdInput?.set_value?.(nextProv.defaultCommand || "");
+                  view.rmArgsInput?.set_value?.((nextProv.defaultArgs ?? []).join(" "));
+                }
                 cx.notify();
               },
               { size: 10.5 },
@@ -415,7 +605,10 @@ export function renderTeamManagementModal(view, project, overlayId) {
               "rm-reports",
               `Reports to: ${draft.reports_to}`,
               (_e, cx) => {
-                cycleDraft("reports_to", ["product-owner", ...enabledRoles.map((r) => r.id)]);
+                cycleDraft("reports_to", [
+                  "product-owner",
+                  ...enabledRoles.filter((r) => !isEdit || r.id !== editingRole.id).map((r) => r.id),
+                ]);
                 cx.notify();
               },
               { size: 10.5 },
@@ -448,11 +641,26 @@ export function renderTeamManagementModal(view, project, overlayId) {
         h_flex()
           .w_full()
           .pt(6)
+          .gap(8)
           .justify_end()
+          .when(isEdit, (el) =>
+            el.child(
+              retroButton(
+                "rm-cancel-edit-btn",
+                "[ CANCEL ]",
+                (_e, cx) => {
+                  resetRoleForm();
+                  view.teamTab = "roster";
+                  cx.notify();
+                },
+                { size: 11 },
+              ),
+            ),
+          )
           .child(
             retroButton(
-              "rm-create-btn",
-              "[ + ADD CUSTOM ROLE ]",
+              isEdit ? "rm-save-btn" : "rm-create-btn",
+              isEdit ? "[ SAVE CHANGES ]" : "[ + ADD CUSTOM ROLE ]",
               (_e, cx) => {
                 const name = (view.rmNameInput.value() ?? "").trim();
                 const id = (view.rmIdInput.value() ?? "").trim();
@@ -460,37 +668,69 @@ export function renderTeamManagementModal(view, project, overlayId) {
                 const capabilities = (view.rmCapsInput.value() ?? "").trim();
                 const responsibilities = (view.rmRespInput.value() ?? "").trim();
                 const instructions = (view.rmInstInput.value() ?? "").trim();
+                const command = (view.rmCmdInput?.value?.() ?? "").trim() || prov.defaultCommand || "agy";
+                const argsRaw = (view.rmArgsInput?.value?.() ?? "").trim();
+                const args = argsRaw ? argsRaw.split(/\s+/).filter(Boolean) : [];
+                const model = (view.rmModelInput?.value?.() ?? "").trim() || "default";
+                const cwd = (view.rmCwdInput?.value?.() ?? "").trim();
 
                 cx.spawn(async (cx) => {
-                  const res = await addCustomRoleAction({
-                    id: id || name,
-                    name,
-                    description,
-                    capabilities,
-                    responsibilities,
-                    instructions:
-                      instructions ||
-                      `You are ${name} in the AI IT Division. Follow assigned scope and report results to ${draft.reports_to}.`,
-                    provider: draft.provider,
-                    command: prov.defaultCommand || "agy",
-                    args: [...prov.defaultArgs],
-                    model: "default",
-                    avatar: draft.avatar,
-                    reports_to: draft.reports_to,
-                    max_concurrent_instances: draft.max_concurrent_instances,
-                    activation_policy: draft.activation_policy,
-                  });
-                  if (res.ok) {
-                    view.rmNameInput.set_value("");
-                    view.rmIdInput.set_value("");
-                    view.rmDescInput.set_value("");
-                    view.rmCapsInput.set_value("");
-                    view.rmRespInput.set_value("");
-                    view.rmInstInput.set_value("");
-                    view.teamTab = "roster";
-                    setBanner(`Added custom role "${res.role.name}" (${res.role.id}).`);
+                  if (isEdit) {
+                    const nameChanged = name && name !== editingRole.name;
+                    const res = await saveRoleConfiguration({
+                      ...editingRole,
+                      name,
+                      shortName: nameChanged ? undefined : editingRole.shortName,
+                      tabLabel: nameChanged ? undefined : editingRole.tabLabel,
+                      role: nameChanged ? name : editingRole.role,
+                      description,
+                      capabilities,
+                      responsibilities,
+                      instructions,
+                      provider: draft.provider,
+                      command,
+                      args,
+                      model,
+                      cwd,
+                      avatar: draft.avatar,
+                      reports_to: draft.reports_to,
+                      max_concurrent_instances: draft.max_concurrent_instances,
+                      activation_policy: draft.activation_policy,
+                    });
+                    if (res.ok) {
+                      resetRoleForm();
+                      view.teamTab = "roster";
+                      setBanner(`Updated role "${res.role.name}" (${res.role.id}).`);
+                    } else {
+                      setBanner(res.error, true);
+                    }
                   } else {
-                    setBanner(res.error, true);
+                    const res = await addCustomRoleAction({
+                      id: id || name,
+                      name,
+                      description,
+                      capabilities,
+                      responsibilities,
+                      instructions:
+                        instructions ||
+                        `You are ${name} in the AI IT Division. Follow assigned scope and report results to ${draft.reports_to}.`,
+                      provider: draft.provider,
+                      command,
+                      args,
+                      model,
+                      cwd,
+                      avatar: draft.avatar,
+                      reports_to: draft.reports_to,
+                      max_concurrent_instances: draft.max_concurrent_instances,
+                      activation_policy: draft.activation_policy,
+                    });
+                    if (res.ok) {
+                      resetRoleForm();
+                      view.teamTab = "roster";
+                      setBanner(`Added custom role "${res.role.name}" (${res.role.id}).`);
+                    } else {
+                      setBanner(res.error, true);
+                    }
                   }
                   cx.notify();
                 });
@@ -546,29 +786,33 @@ export function renderTeamManagementModal(view, project, overlayId) {
                 "tmtab-add",
                 "[ + ADD CUSTOM ROLE ]",
                 (_e, cx) => {
+                  resetRoleForm();
                   view.teamTab = "add";
                   cx.notify();
                 },
                 { active: tab === "add", size: 11 },
               ),
+            )
+            .when(tab === "edit" && Boolean(view.editingRoleId), (el) =>
+              el.child(
+                retroButton(
+                  "tmtab-edit",
+                  `[ EDIT: ${view.editingRoleId} ]`,
+                  (_e, cx) => {
+                    view.teamTab = "edit";
+                    cx.notify();
+                  },
+                  { active: true, size: 11 },
+                ),
+              ),
             ),
-        )
-        .child(
-          retroButton(
-            "tm-show-arch",
-            view.showArchivedRoles ? "Archived: ON" : "Archived: OFF",
-            (_e, cx) => {
-              view.showArchivedRoles = !view.showArchivedRoles;
-              cx.notify();
-            },
-            { size: 10.5, px: 7, py: 2, active: Boolean(view.showArchivedRoles) },
-          ),
         ),
     )
     .when(Boolean(view.teamBanner), (el) =>
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .p(6)
           .bg(C.card)
@@ -579,5 +823,11 @@ export function renderTeamManagementModal(view, project, overlayId) {
           .child(view.teamBanner.msg),
       ),
     )
-    .child(tab === "add" ? renderAddRoleTab() : renderRosterTab());
+    .child(
+      tab === "add"
+        ? renderRoleFormTab(false)
+        : tab === "edit"
+          ? renderRoleFormTab(true)
+          : renderRosterTab(),
+    );
 }

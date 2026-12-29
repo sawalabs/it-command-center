@@ -1,9 +1,10 @@
 // Real-Time Agent Status Synchronization & Native Herdr Lifecycle Adapter.
 // Maps real Herdr terminals/agents/panes to the 5 roles without fabricating status.
 
-import { buildLaunchArgv, checkExecutableAvailable } from "./providers.js";
+import { buildLaunchArgv, checkExecutableAvailable, getProvider } from "./providers.js";
 import { validateAgentConfig, redactSensitive } from "./security.js";
 import { EVIDENCE_TYPES } from "./activity.js";
+import { scoreTerminalForWorkspace } from "./workspace-service.js";
 
 export const RUNTIME_STATUSES = {
   OFFLINE: "offline",
@@ -31,12 +32,12 @@ export const STATUS_DISPLAY = {
  * Matches a live Herdr terminal to one of the 5 division role IDs using explicit labels,
  * template name, or terminal name prefix.
  */
-export function matchTerminalRole(term, roleIds, activeWorkspaceId = null) {
+export function matchTerminalRole(term, roleIds, activeWorkspace = null) {
   if (!term) return null;
-  // Workspace isolation: if a terminal is explicitly labeled for another workspace, skip it.
-  if (activeWorkspaceId) {
-    const termWs = term.labels?.["itcc.workspace"];
-    if (termWs && termWs !== activeWorkspaceId) return null;
+  // Strict workspace isolation: only match terminals belonging to the active workspace
+  // (by itcc.workspace, itcc.project/alias, or cwd inside workspace root/component/repo).
+  if (activeWorkspace && scoreTerminalForWorkspace(term, activeWorkspace) < 2) {
+    return null;
   }
   const set = new Set(roleIds);
   const itccRole = term.labels?.["itcc.role"];
@@ -101,7 +102,9 @@ export function buildRuntimeSnapshot({
   startingRoles = new Set(),
   pendingApprovals = [],
   activeWorkspaceId = null,
+  activeWorkspace = null,
 }) {
+  const effectiveWorkspace = activeWorkspace ?? activeWorkspaceId;
   const roleIds = roles.map((r) => r.id);
   const liveTerms = (terminalsList ?? []).filter((t) => t.state === "live");
   const agentByAddr = new Map((agentsList ?? []).map((a) => [a.address, a]));
@@ -111,13 +114,19 @@ export function buildRuntimeSnapshot({
 
   const termsByRole = new Map(roleIds.map((id) => [id, []]));
   for (const term of liveTerms) {
-    const matched = matchTerminalRole(term, roleIds, activeWorkspaceId);
+    const matched = matchTerminalRole(term, roleIds, effectiveWorkspace);
     if (matched) termsByRole.get(matched).push(term);
   }
 
   const snapshot = {};
   for (const role of roles) {
-    const matchedTerms = termsByRole.get(role.id) ?? [];
+    const matchedTerms = (termsByRole.get(role.id) ?? []).sort((a, b) => {
+      const scoreDiff =
+        scoreTerminalForWorkspace(b, effectiveWorkspace) -
+        scoreTerminalForWorkspace(a, effectiveWorkspace);
+      if (scoreDiff !== 0) return scoreDiff;
+      return Number(paneByTerm.has(b.address)) - Number(paneByTerm.has(a.address));
+    });
     const primary = matchedTerms[0] ?? null;
     const agentInfo = primary ? agentByAddr.get(primary.address) ?? null : null;
     const paneInfo = primary ? paneByTerm.get(primary.address) ?? null : null;
@@ -216,6 +225,58 @@ export function detectRuntimeTransitions(prevSnapshot, nextSnapshot, projectId) 
   return emitted;
 }
 
+async function checkDirectoryExists(dirPath, execFn, platform = "windows") {
+  if (!dirPath || !execFn) return true;
+  try {
+    if (platform === "windows") {
+      const res = await execFn("powershell", [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `Test-Path -LiteralPath '${String(dirPath).replace(/'/g, "''")}' -PathType Container`,
+      ]);
+      return res?.code === 0 && String(res?.stdout ?? "").trim().toLowerCase() === "true";
+    }
+    const res = await execFn("test", ["-d", dirPath]);
+    return res?.code === 0;
+  } catch {
+    return true;
+  }
+}
+
+export function buildRoleBootstrapPrompt({
+  roleCfg,
+  projectId,
+  workspaceId = null,
+  workspaceName = null,
+  teamRoles = [],
+  initialTask = null,
+}) {
+  const wsLabel = workspaceName || projectId || "default";
+  const enabledRoster = (teamRoles ?? [])
+    .filter((r) => !r.archived && r.enabled)
+    .map((r) => `${r.id} (${r.name})`)
+    .join(", ");
+
+  const lines = [
+    `[ITCC AGENT CONTEXT — acknowledge briefly and stay ready]`,
+    `You are "${roleCfg.name}" (role: ${roleCfg.id}) in workspace "${wsLabel}" (workspace_id: ${workspaceId || "default"}, project: ${projectId}).`,
+    enabledRoster
+      ? `Workspace ITCC Division agents: ${enabledRoster}.`
+      : `Check ~/.config/herdr-app/data/itcc/config.v1.json for this workspace's configured agents.`,
+    `Do NOT confuse ITCC workspace agents with built-in CLI subagents (self/research/image-generator).`,
+    `To inspect live agents in this workspace, run: hc ls --json (check labels["itcc.workspace"] == "${workspaceId || ""}" or labels["itcc.project"] == "${projectId}").`,
+    `To start or message a workspace agent, use hc run --bg --keep --label itcc.workspace=${workspaceId || ""} --label itcc.project="${projectId}" --label itcc.role=<role_id> --name <unique_name> -- <cmd> or hc send <address> "<msg>".`,
+  ];
+  if (roleCfg.instructions) {
+    lines.push(`Role instructions: ${roleCfg.instructions}`);
+  }
+  if (initialTask) {
+    lines.push(`Initial task: ${initialTask}`);
+  }
+  return lines.join("\n");
+}
+
 /**
  * Starts a real Herdr agent session via `hc run --bg --keep`.
  * Validates role config and executable availability before launching.
@@ -226,10 +287,13 @@ export async function startAgentSession({
   currentRuntime,
   projectId,
   workspaceId = null,
+  workspaceName = null,
+  teamRoles = [],
   componentId = null,
   cwdOverride = null,
   initialTask = null,
   allowDuplicate = false,
+  takenSessionNames = [],
   execFn,
   hcFn,
   platform = "windows",
@@ -260,9 +324,15 @@ export async function startAgentSession({
     return { ok: false, error: probe.reason };
   }
 
-  const sessionName = allowDuplicate
-    ? `${roleCfg.id}-${Date.now().toString(36).slice(-4)}`
-    : roleCfg.id;
+  const baseName = String(roleCfg.id || "agent")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "-")
+    .slice(0, 24);
+  const takenSet = new Set((takenSessionNames ?? []).map((n) => String(n).toLowerCase()));
+  const needsUniqueSuffix = allowDuplicate || takenSet.has(baseName);
+  const sessionName = needsUniqueSuffix
+    ? `${baseName}-${Date.now().toString(36).slice(-4)}`.slice(0, 32)
+    : baseName;
 
   const args = [
     "run",
@@ -288,11 +358,29 @@ export async function startAgentSession({
 
   const effectiveCwd = (cwdOverride || roleCfg.cwd || "").trim();
   if (effectiveCwd) {
+    const dirExists = await checkDirectoryExists(effectiveCwd, execFn, platform);
+    if (!dirExists) {
+      return {
+        ok: false,
+        error: `Working directory does not exist: "${effectiveCwd}". Update the workspace root or role CWD.`,
+      };
+    }
     args.push("--cwd", effectiveCwd);
   }
 
   args.push("--", ...built.argv);
-  if (initialTask) {
+  const provider = getProvider(roleCfg.provider);
+  if (provider?.interactivePromptFlag) {
+    const bootstrap = buildRoleBootstrapPrompt({
+      roleCfg,
+      projectId,
+      workspaceId,
+      workspaceName,
+      teamRoles,
+      initialTask,
+    });
+    args.push(provider.interactivePromptFlag, bootstrap);
+  } else if (initialTask) {
     args.push(initialTask);
   }
 
@@ -363,9 +451,17 @@ export async function stopAgentSession({ runtime, confirmed = false, hcFn }) {
  * Uses `tab.select` + `pane.focus` when it already has a pane, or `terminal.keep`
  * to attach a background `hc` worker as a tab instead of opening a floating peek dialog.
  */
-export function focusAgentSession(runtime, runFn) {
+export function focusAgentSession(runtime, runFn, spacesList = null) {
   if (!runtime?.sessionId || !runFn) return false;
   if (runtime.hasPane) {
+    if (runtime.tabId && Array.isArray(spacesList)) {
+      const ownerSpace = spacesList.find((s) =>
+        (s.tabs ?? []).some((t) => t.id === runtime.tabId),
+      );
+      if (ownerSpace && !ownerSpace.active) {
+        runFn("space.select", { id: ownerSpace.id });
+      }
+    }
     if (runtime.tabId) {
       runFn("tab.select", { id: runtime.tabId });
     }

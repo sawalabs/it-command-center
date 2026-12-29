@@ -7,6 +7,7 @@ export const PROVIDERS = [
     defaultCommand: "agy",
     defaultArgs: [],
     modelFlag: null,
+    interactivePromptFlag: "-i",
     suggestedModels: ["default"],
     notes: "Interactive Antigravity CLI with native OSC 7501 status reporting.",
   },

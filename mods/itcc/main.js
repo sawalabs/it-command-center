@@ -65,7 +65,14 @@ import {
   focusRole,
   toggleRoleEnabled,
   decideApproval,
+  getWorkspaceHealthSnapshot,
+  getHealthStore,
+  getSchedulerStore,
+  refreshAgentHealthAction,
+  executeIncidentRecoveryAction,
+  toggleAgentMonitoringAction,
 } from "./controller.js";
+import { summarizeScheduler } from "./scheduler-service.js";
 import { getUnreadMessageCount } from "./message-service.js";
 import { getUnreadNotificationCount } from "./notification-service.js";
 import { getPendingApprovalCount, APPROVAL_STATES } from "./approval-service.js";
@@ -86,9 +93,14 @@ import { renderApprovalsView as renderLiveApprovalsView } from "./approvals-view
 import { renderPullRequestsView as renderLivePrView } from "./pr-view.js";
 import { renderCicdView as renderLiveCicdView } from "./cicd-view.js";
 import { renderWorkspaceManagerModal } from "./workspace-modal.js";
-import { renderChangesView } from "./changes-view.js";
-import { renderBuildTestView } from "./build-test-view.js";
 import { renderKnowledgeView } from "./knowledge-view.js";
+import { renderSecurityView } from "./security-view.js";
+import { renderIncidentDetailModal } from "./incident-modal.js";
+import { renderWorkflowManagerModal } from "./workflow-modal.js";
+import { renderCodeIntelModal } from "./code-intel-modal.js";
+import { renderAnalyticsModal } from "./analytics-modal.js";
+import { renderRecoveryCenterModal } from "./recovery-modal.js";
+import { HEALTH_STATUSES, ACTIVE_INCIDENT_STATES } from "./health-service.js";
 import {
   renderSkillDetailModal,
   renderMemoryDetailModal,
@@ -163,6 +175,7 @@ export default class ItCommandCenter extends View {
       const team = getActiveProjectTeam(props()?.project ?? null);
       this.teamTab = "roster";
       this.teamBanner = null;
+      this.editingRoleId = null;
       this.showArchivedRoles = false;
       this.archiveConfirmRole = null;
       this.archiveReassignTo = null;
@@ -179,6 +192,10 @@ export default class ItCommandCenter extends View {
       this.rmCapsInput = InputState.new({ value: "", placeholder: "security, audit, owasp" });
       this.rmRespInput = InputState.new({ value: "", placeholder: "Threat modeling; Security review" });
       this.rmInstInput = InputState.new({ value: "", placeholder: "Custom role instructions..." });
+      this.rmCmdInput = InputState.new({ value: "agy", placeholder: "e.g. agy, claude, gemini" });
+      this.rmArgsInput = InputState.new({ value: "", placeholder: "e.g. --no-daemon" });
+      this.rmModelInput = InputState.new({ value: "default", placeholder: "e.g. default, sonnet" });
+      this.rmCwdInput = InputState.new({ value: "", placeholder: "Optional working directory..." });
       return;
     }
 
@@ -192,6 +209,29 @@ export default class ItCommandCenter extends View {
     if (part === "notifications") {
       this.notifTab = props()?.tab ?? "list";
       this.notifFilters = { project_id: "all", severity: "all", unreadOnly: false };
+      return;
+    }
+
+    if (part === "workflow-mgr") {
+      this.wfTab = props()?.tab ?? "workflows";
+      this.wfBanner = null;
+      return;
+    }
+    if (part === "code-intel") {
+      this.ciBanner = null;
+      this.ciSelectedFile = null;
+      this.ciSearchInput = InputState.new({ value: "", placeholder: "Search files, symbols, or API endpoints..." });
+      this.ciSearchInput.on("change", (_e, cx) => cx.notify());
+      return;
+    }
+    if (part === "analytics") {
+      this.anaTab = "agents";
+      this.anaBanner = null;
+      return;
+    }
+    if (part === "recovery-center") {
+      this.rcBanner = null;
+      this.selectedCheckpointId = null;
       return;
     }
 
@@ -337,22 +377,13 @@ export default class ItCommandCenter extends View {
       this.newBranchInput = InputState.new({ value: "", placeholder: "feature/my-branch" });
       this.prTitleInput = InputState.new({ value: "", placeholder: "Pull request title..." });
 
-      // MVP 6.1 inline Changes, Build & Test, and Workspace/Memory inputs
+      // MVP 6.1 inline Changes and Workspace/Memory inputs
       this.changesTab = "all";
       this.changesBanner = null;
       this.diffSearchInput = InputState.new({ value: "", placeholder: "Search diff..." });
       this.diffSearchInput.on("change", (_e, cx) => cx.notify());
       this.findingFileInput = InputState.new({ value: "", placeholder: "file path" });
       this.findingDescInput = InputState.new({ value: "", placeholder: "Review finding description..." });
-
-      this.btComponentFilter = "all";
-      this.btStatusFilter = "all";
-      this.btNewOpType = "unit_test";
-      this.btBanner = null;
-      this.selectedExecId = null;
-      this.btNameInput = InputState.new({ value: "", placeholder: "Name (e.g. Unit Tests)" });
-      this.btExeInput = InputState.new({ value: "", placeholder: "exe (e.g. node)" });
-      this.btArgsInput = InputState.new({ value: "", placeholder: "args (e.g. --test tests/mvp5.test.mjs)" });
 
       this.wsBanner = null;
       this.showArchivedWs = false;
@@ -380,6 +411,19 @@ export default class ItCommandCenter extends View {
       this.skillSearchInput.on("change", (_e, cx) => cx.notify());
       this.skillNameInput = InputState.new({ value: "", placeholder: "Skill name" });
       this.skillInstInput = InputState.new({ value: "", placeholder: "Step-by-step reusable procedure..." });
+      this.skillDiscoverQueryInput = InputState.new({
+        value: "",
+        placeholder: "Search GitHub (e.g. code review, react) or owner/repo / git URL...",
+      });
+      this.skillDiscoverState = {
+        loading: false,
+        mode: "local",
+        localItems: [],
+        repos: [],
+        repoFiles: [],
+        selectedRepo: null,
+      };
+      this.incBanner = null;
     }
 
     if (checking()) return;
@@ -466,6 +510,10 @@ export default class ItCommandCenter extends View {
     this.rmCapsInput?.release?.();
     this.rmRespInput?.release?.();
     this.rmInstInput?.release?.();
+    this.rmCmdInput?.release?.();
+    this.rmArgsInput?.release?.();
+    this.rmModelInput?.release?.();
+    this.rmCwdInput?.release?.();
     this.inboxSearchInput?.release?.();
     this.inboxComposeInput?.release?.();
     this.inboxReplyInput?.release?.();
@@ -483,12 +531,11 @@ export default class ItCommandCenter extends View {
     this.diffSearchInput?.release?.();
     this.findingFileInput?.release?.();
     this.findingDescInput?.release?.();
-    this.btNameInput?.release?.();
-    this.btExeInput?.release?.();
-    this.btArgsInput?.release?.();
     this.skillSearchInput?.release?.();
     this.skillNameInput?.release?.();
     this.skillInstInput?.release?.();
+    this.skillDiscoverQueryInput?.release?.();
+    this.ciSearchInput?.release?.();
     this.skEditNameInput?.release?.();
     this.skEditDescInput?.release?.();
     this.skEditRolesInput?.release?.();
@@ -570,6 +617,56 @@ export default class ItCommandCenter extends View {
     });
   }
 
+  openIncidentDetail(incidentId) {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "incident-detail", incidentId },
+      kind: "dialog",
+      width: 700,
+      height: 520,
+    });
+  }
+
+  openWorkflowManager(tab = "workflows") {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "workflow-mgr", tab },
+      kind: "dialog",
+      width: 900,
+      height: 640,
+    });
+  }
+
+  openCodeIntel() {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "code-intel" },
+      kind: "dialog",
+      width: 900,
+      height: 640,
+    });
+  }
+
+  openAnalytics() {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "analytics" },
+      kind: "dialog",
+      width: 880,
+      height: 600,
+    });
+  }
+
+  openRecoveryCenter() {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "recovery-center" },
+      kind: "dialog",
+      width: 880,
+      height: 600,
+    });
+  }
+
   openTeamManagement() {
     openOverlay({
       mod: "itcc",
@@ -631,6 +728,29 @@ export default class ItCommandCenter extends View {
     if (part === "workspace-mgmt") {
       return renderWorkspaceManagerModal(this, props()?.overlay);
     }
+    if (part === "workflow-mgr") {
+      this.wfTab = props()?.tab ?? "workflows";
+      this.wfBanner = null;
+      return;
+    }
+    if (part === "code-intel") {
+      this.ciBanner = null;
+      this.ciSelectedFile = null;
+      this.ciSearchInput = InputState.new({ value: "", placeholder: "Search files, symbols, or API endpoints..." });
+      this.ciSearchInput.on("change", (_e, cx) => cx.notify());
+      return;
+    }
+    if (part === "analytics") {
+      this.anaTab = "agents";
+      this.anaBanner = null;
+      return;
+    }
+    if (part === "recovery-center") {
+      this.rcBanner = null;
+      this.selectedCheckpointId = null;
+      return;
+    }
+
     if (part === "skill-detail") {
       return renderSkillDetailModal(this, props()?.skillId, props()?.overlay);
     }
@@ -642,6 +762,21 @@ export default class ItCommandCenter extends View {
     }
     if (part === "memory-create") {
       return renderMemoryCreateModal(this, props()?.overlay);
+    }
+    if (part === "incident-detail") {
+      return renderIncidentDetailModal(this, props()?.incidentId, props()?.overlay);
+    }
+    if (part === "workflow-mgr") {
+      return renderWorkflowManagerModal(this, props()?.overlay);
+    }
+    if (part === "code-intel") {
+      return renderCodeIntelModal(this, props()?.overlay);
+    }
+    if (part === "analytics") {
+      return renderAnalyticsModal(this, props()?.overlay);
+    }
+    if (part === "recovery-center") {
+      return renderRecoveryCenterModal(this, props()?.overlay);
     }
     if (part === "topbar") return this.renderTopBar();
     if (part === "sidebar") return this.renderSidebar();
@@ -713,11 +848,6 @@ export default class ItCommandCenter extends View {
               .py(3)
               .gap(5)
               .items_center()
-              .cursor_pointer()
-              .hover((s) => s.bg(C.hover))
-              .on_click(() => {
-                setShared("itcc.nav", "changes");
-              })
               .child(div().text_size(12.5).text_color(C.muted).child("Branch:"))
               .child(div().text_size(12.5).text_color(gitSnap?.isRepo ? C.green : C.muted).child(branch)),
           ),
@@ -809,16 +939,11 @@ export default class ItCommandCenter extends View {
     const notice = shared("itcc.notice");
 
     if (activeNav === "overview") return this.renderOverview(project);
-    if (activeNav === "workspaces") {
-      this.wsTab = this.wsTab === "memory" ? "workspaces" : (this.wsTab ?? "workspaces");
-      return renderWorkspaceManagerModal(this, null);
-    }
     if (activeNav === "agents") return this.renderAgentsView(project);
     if (activeNav === "inbox") return renderLiveInboxView(this, project);
     if (activeNav === "approvals") return renderLiveApprovalsView(this, project);
-    if (activeNav === "changes") return renderChangesView(this, project);
     if (activeNav === "memory") return renderKnowledgeView(this, project);
-    if (activeNav === "build-test") return renderBuildTestView(this, project);
+    if (activeNav === "security") return renderSecurityView(this, project);
     if (activeNav === "settings") return this.renderSettingsView();
     return this.renderKanbanView(project, notice);
   }
@@ -845,6 +970,11 @@ export default class ItCommandCenter extends View {
     const workingCount = states.filter((s) => s.status === "working").length;
     const workCount = wlStore.workItems.length;
     const execCount = wlStore.executions.length;
+    const healthSnap = getWorkspaceHealthSnapshot(project);
+    const hSum = healthSnap.summary;
+    const recentIncidents = (getHealthStore().incidents ?? [])
+      .filter((i) => i.workspace_id === healthSnap.workspaceId && ACTIVE_INCIDENT_STATES.has(i.state))
+      .slice(0, 3);
 
     const subView = this.overviewHistoryView ?? "work";
     const f = this.globalFilters;
@@ -901,7 +1031,44 @@ export default class ItCommandCenter extends View {
               .child(sectionBadge("OVERVIEW"))
               .child(div().text_size(12.5).text_color(C.muted).child(`— Project: ${project}`)),
           )
-          .child(mockTag("LIVE WORK HISTORY")),
+          .child(
+            h_flex()
+              .items_center()
+              .gap(6)
+              .child(
+                retroButton(
+                  "ov-open-wf",
+                  `[ WORKFLOWS & QUEUE (${summarizeScheduler(getSchedulerStore()).queued}) ]`,
+                  () => this.openWorkflowManager("workflows"),
+                  { size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "ov-open-ci",
+                  "[ CODE INTEL ]",
+                  () => this.openCodeIntel(),
+                  { size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "ov-open-ana",
+                  "[ ANALYTICS ]",
+                  () => this.openAnalytics(),
+                  { size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "ov-open-rec",
+                  "[ RECOVERY ]",
+                  () => this.openRecoveryCenter(),
+                  { size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(mockTag("LIVE WORK HISTORY")),
+          ),
       )
       .child(
         h_flex()
@@ -910,9 +1077,11 @@ export default class ItCommandCenter extends View {
           .gap(8)
           .children([
             { label: "ACTIVE AGENTS", value: `${activeCount} / ${activeRoles.filter((r) => r.enabled).length}`, color: C.green },
-            { label: "WORKING", value: String(workingCount), color: C.green },
-            { label: "WORK SESSIONS", value: String(workCount), color: C.amber },
-            { label: "EXECUTIONS", value: String(execCount), color: C.purple },
+            { label: "HEALTHY", value: String(hSum.healthy), color: C.green },
+            { label: "WARN / CRIT", value: `${hSum.warning} / ${hSum.critical}`, color: hSum.critical > 0 ? C.red : hSum.warning > 0 ? C.amber : C.muted },
+            { label: "RECOVERING", value: String(hSum.recovering), color: C.amber },
+            { label: "INCIDENTS", value: String(hSum.active_incidents), color: hSum.active_incidents > 0 ? C.red : C.muted },
+            { label: "WORK SESSIONS", value: String(workCount), color: C.purple },
           ].map((stat) =>
             v_flex()
               .flex_1()
@@ -924,6 +1093,30 @@ export default class ItCommandCenter extends View {
               .child(div().text_size(10.5).text_color(C.muted).child(stat.label))
               .child(div().text_size(18).font_semibold().text_color(stat.color).child(stat.value)),
           )),
+      )
+      .when(recentIncidents.length > 0, (el) =>
+        el.child(
+          h_flex()
+            .w_full()
+            .flex_none()
+            .p(7)
+            .gap(8)
+            .items_center()
+            .bg(C.card)
+            .border_1()
+            .border_color(C.amber)
+            .child(div().text_size(10.5).font_semibold().text_color(C.amber).child("ACTIVE INCIDENTS:"))
+            .children(
+              recentIncidents.map((inc) =>
+                retroButton(
+                  `ov-inc-${inc.incident_id}`,
+                  `[${inc.severity.toUpperCase()}] ${inc.agent_id}: ${inc.category}`,
+                  () => this.openIncidentDetail(inc.incident_id),
+                  { size: 10, px: 6, py: 2 },
+                ),
+              ),
+            ),
+        ),
       )
       .child(
         v_flex()
@@ -1185,6 +1378,19 @@ export default class ItCommandCenter extends View {
               const info = STATUS_DISPLAY[rt.status] ?? STATUS_DISPLAY.unknown;
               const color = C[info.colorKey] ?? C.slate;
               const isRunning = Boolean(rt.sessionId);
+              const healthSnap = getWorkspaceHealthSnapshot(project);
+              const hEval = healthSnap.byRole[role.id];
+              const hStatus = hEval?.healthStatus ?? HEALTH_STATUSES.UNKNOWN;
+              const hColor =
+                hStatus === HEALTH_STATUSES.CRITICAL
+                  ? C.red
+                  : hStatus === HEALTH_STATUSES.WARNING || hStatus === HEALTH_STATUSES.RECOVERING
+                    ? C.amber
+                    : hStatus === HEALTH_STATUSES.HEALTHY
+                      ? C.green
+                      : C.dim;
+              const activeInc = hEval?.activeIncident ?? null;
+              const durSec = Math.round((hEval?.signals?.executionDurationMs ?? 0) / 1000);
 
               return h_flex()
                 .id(`agent-row-${role.id}`)
@@ -1195,7 +1401,7 @@ export default class ItCommandCenter extends View {
                 .justify_between()
                 .bg(C.card)
                 .border_1()
-                .border_color(isRunning ? C.sage : C.borderInner)
+                .border_color(activeInc ? C.amber : isRunning ? C.sage : C.borderInner)
                 .child(
                   h_flex()
                     .flex_1()
@@ -1227,6 +1433,23 @@ export default class ItCommandCenter extends View {
                                 .text_color(color)
                                 .child(info.label),
                             )
+                            .child(
+                              div()
+                                .px(4)
+                                .bg(C.bg)
+                                .text_size(10)
+                                .font_semibold()
+                                .text_color(hColor)
+                                .child(`[${hStatus.toUpperCase()}]`),
+                            )
+                            .when(Boolean(activeInc), (incEl) =>
+                              incEl.child(
+                                div()
+                                  .text_size(10)
+                                  .text_color(C.amber)
+                                  .child(`! ${activeInc.category} (att:${activeInc.recovery_attempts ?? 0})`),
+                              ),
+                            )
                             .when(!role.enabled, (el) =>
                               el.child(
                                 div().text_size(10.5).text_color(C.dim).child("[DISABLED]"),
@@ -1239,7 +1462,7 @@ export default class ItCommandCenter extends View {
                             .text_size(11)
                             .text_color(C.muted)
                             .child(
-                              `${getProvider(role.provider).label} (${role.command}) | model: ${role.model || "default"} | session: ${rt.sessionId ?? "offline"}`,
+                              `${getProvider(role.provider).label} | prov: ${hEval?.signals?.providerState ?? "unknown"} | session: ${rt.sessionId ?? "offline"} | dur: ${durSec}s`,
                             ),
                         ),
                     ),
@@ -1248,7 +1471,58 @@ export default class ItCommandCenter extends View {
                   h_flex()
                     .flex_none()
                     .items_center()
-                    .gap(6)
+                    .gap(5)
+                    .when(Boolean(activeInc), (el) =>
+                      el
+                        .child(
+                          retroButton(
+                            `inc-${role.id}`,
+                            "[ INCIDENT ]",
+                            () => this.openIncidentDetail(activeInc.incident_id),
+                            { size: 10.5, px: 6, py: 3 },
+                          ),
+                        )
+                        .child(
+                          retroButton(
+                            `rec-${role.id}`,
+                            "[ RECOVER ]",
+                            (_e, cx) => {
+                              cx.spawn(async (cx) => {
+                                const r = await executeIncidentRecoveryAction(activeInc.incident_id, { authorized: false });
+                                setShared("itcc.agentsBanner", r.outcome || r.error || "Recovery triggered.");
+                                cx.notify();
+                              });
+                            },
+                            { active: true, size: 10.5, px: 6, py: 3 },
+                          ),
+                        ),
+                    )
+                    .child(
+                      retroButton(
+                        `ref-${role.id}`,
+                        "[ REFRESH ]",
+                        (_e, cx) => {
+                          cx.spawn(async (cx) => {
+                            await refreshAgentHealthAction(role.id);
+                            cx.notify();
+                          });
+                        },
+                        { size: 10.5, px: 6, py: 3 },
+                      ),
+                    )
+                    .child(
+                      retroButton(
+                        `mon-${role.id}`,
+                        hStatus === HEALTH_STATUSES.MONITORING_DISABLED ? "[ MON: OFF ]" : "[ MON: ON ]",
+                        (_e, cx) => {
+                          cx.spawn(async (cx) => {
+                            await toggleAgentMonitoringAction(role.id);
+                            cx.notify();
+                          });
+                        },
+                        { size: 10.5, px: 6, py: 3 },
+                      ),
+                    )
                     .when(!isRunning, (el) =>
                       el.child(
                         retroButton(
@@ -1562,8 +1836,24 @@ export default class ItCommandCenter extends View {
                 visibleRoles.map((r) => {
                   const rt = runtime[r.id] ?? { status: "offline", sessionId: null };
                   const info = STATUS_DISPLAY[rt.status] ?? STATUS_DISPLAY.unknown;
-                  const statusLabel = !r.enabled ? "disabled" : info.short;
-                  const statusColor = !r.enabled ? C.dim : C[info.colorKey] ?? C.slate;
+                  const healthSnap = getWorkspaceHealthSnapshot(project);
+                  const hEval = healthSnap.byRole[r.id];
+                  const activeInc = hEval?.activeIncident ?? null;
+                  const hStatus = hEval?.healthStatus ?? HEALTH_STATUSES.UNKNOWN;
+                  const statusLabel = !r.enabled
+                    ? "disabled"
+                    : activeInc
+                      ? `${hStatus} / ${activeInc.category}`
+                      : rt.status === "offline"
+                        ? "offline"
+                        : `${hStatus} / ${info.short}`;
+                  const statusColor = !r.enabled
+                    ? C.dim
+                    : hStatus === HEALTH_STATUSES.CRITICAL
+                      ? C.red
+                      : hStatus === HEALTH_STATUSES.WARNING || hStatus === HEALTH_STATUSES.RECOVERING
+                        ? C.amber
+                        : C[info.colorKey] ?? C.slate;
                   const selected = r.id === activeTab;
 
                   return h_flex()
@@ -1576,7 +1866,11 @@ export default class ItCommandCenter extends View {
                     .bg(selected ? C.hover : C.panel)
                     .cursor_pointer()
                     .hover((s) => s.bg(C.hover))
-                    .on_click(() => this.openDetail(r.id, "overview"))
+                    .on_click(() =>
+                      activeInc
+                        ? this.openIncidentDetail(activeInc.incident_id)
+                        : this.openDetail(r.id, "overview"),
+                    )
                     .child(
                       h_flex()
                         .items_center()
@@ -1603,124 +1897,6 @@ export default class ItCommandCenter extends View {
                         ),
                     );
                 }),
-              ),
-          ),
-      )
-      .child(
-        panelBox("right-approval")
-          .w_full()
-          .flex_none()
-          .p(10)
-          .gap(8)
-          .child(sectionBadge("APPROVAL"))
-          .child(
-            v_flex()
-              .gap(2)
-              .child(
-                div()
-                  .text_size(12)
-                  .text_color(C.text)
-                  .child(
-                    pendingApprovals.length > 0
-                      ? `${pendingApprovals.length} pending approval(s).`
-                      : "No pending approvals.",
-                  ),
-              )
-              .child(
-                div()
-                  .text_size(11.5)
-                  .text_color(topApr ? C.amber : C.muted)
-                  .child(
-                    topApr
-                      ? topApr.title
-                      : "All requests resolved.",
-                  ),
-              )
-              .when(Boolean(topApr), (mEl) =>
-                mEl
-                  .child(
-                    div()
-                      .text_size(10.5)
-                      .text_color(C.muted)
-                      .child(
-                        `Agent: ${topApr.requesting_agent_id}${topApr.task_id ? ` • Task: ${topApr.task_id}` : ""}`,
-                      ),
-                  )
-                  .child(
-                    div()
-                      .text_size(10)
-                      .text_color(C.dim)
-                      .child(`${topApr.category} • ${formatActivityTime(topApr.created_at)}`),
-                  ),
-              ),
-          )
-          .child(
-            h_flex()
-              .w_full()
-              .justify_end()
-              .pt(2)
-              .child(
-                retroButton("btn-review", "[ REVIEW ]", () => {
-                  if (topApr?.approval_id) {
-                    setShared("itcc.selectedApprovalId", topApr.approval_id);
-                  }
-                  setShared("itcc.nav", "approvals");
-                }),
-              ),
-          ),
-      )
-      .child(
-        panelBox("right-pr")
-          .w_full()
-          .flex_none()
-          .p(10)
-          .gap(8)
-          .child(sectionBadge("CHANGES SUMMARY"))
-          .child(
-            (() => {
-              const proj = resolveProject(shared("itcc.project"), DEFAULT_PROJECTS);
-              const gitSnap = getLiveGitSnapshot(proj);
-              return v_flex()
-                .gap(2)
-                .child(
-                  div()
-                    .text_size(12)
-                    .text_color(C.muted)
-                    .child(gitSnap?.isRepo ? `Branch: ${gitSnap.branch}` : "Local Directory:"),
-                )
-                .child(
-                  div()
-                    .text_size(12)
-                    .text_color(gitSnap?.isRepo && gitSnap.status.dirty ? C.amber : C.green)
-                    .child(
-                      gitSnap?.isRepo
-                        ? gitSnap.status.dirty
-                          ? `${gitSnap.status.totalChanged} file(s) changed`
-                          : "Working tree clean"
-                        : "Non-Git / unlinked",
-                    ),
-                )
-                .child(
-                  div()
-                    .text_size(11.5)
-                    .text_color(C.muted)
-                    .child(
-                      gitSnap?.isRepo
-                        ? `Staged: ${gitSnap.status.staged.length} • Mod: ${gitSnap.status.unstaged.length} • New: ${gitSnap.status.untracked.length}`
-                        : "Open Changes to link dir",
-                    ),
-                );
-            })(),
-          )
-          .child(
-            h_flex()
-              .w_full()
-              .justify_end()
-              .pt(2)
-              .child(
-                retroButton("btn-open-changes", "[ OPEN CHANGES ]", () =>
-                  setShared("itcc.nav", "changes"),
-                ),
               ),
           ),
       );

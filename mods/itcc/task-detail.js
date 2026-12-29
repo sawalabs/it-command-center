@@ -34,8 +34,7 @@ import {
   submitKanbanTaskForReviewAction,
   recordKanbanReviewAction,
   recordKanbanApprovalAction,
-  archiveKanbanTaskAction,
-  unarchiveKanbanTaskAction,
+  deleteKanbanTaskAction,
   consolidateDuplicateReviewTaskAction,
   focusRole,
 } from "./controller.js";
@@ -588,45 +587,24 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                   )
                   .child(
                     retroButton(
-                      "td-archive",
-                      view.confirmArchive ? "[ CONFIRM ARCHIVE ]" : "[ ARCHIVE ]",
+                      "td-delete",
+                      view.confirmArchive ? "[ CONFIRM DEL ]" : "[ DELETE ]",
                       (_e, cx) => {
                         if (!view.confirmArchive) {
                           view.confirmArchive = true;
-                          setBanner("Click [ CONFIRM ARCHIVE ] to archive this task.", true);
+                          setBanner("Click [ CONFIRM DEL ] to permanently delete this task.", true);
                           cx.notify();
                           return;
                         }
                         view.confirmArchive = false;
                         cx.spawn(async () => {
-                          const res = await archiveKanbanTaskAction(task.task_id, true);
+                          const res = await deleteKanbanTaskAction(task.task_id, true);
                           if (res.ok) closeOverlay(overlayId);
                         });
                       },
-                      { size: 11, danger: Boolean(view.confirmArchive) },
+                      { size: 11, danger: true },
                     ),
                   ),
-              )
-              .when(Boolean(task.archived), (archBtns) =>
-                archBtns.child(
-                  retroButton(
-                    "td-unarchive",
-                    `[ UNARCHIVE / RESTORE TO ${task.status.toUpperCase()} ]`,
-                    (_e, cx) => {
-                      cx.spawn(async (cx) => {
-                        const res = await unarchiveKanbanTaskAction(task.task_id);
-                        setBanner(
-                          res.ok
-                            ? `Restored ${task.task_id} to ${res.task.status}.`
-                            : res.error,
-                          !res.ok,
-                        );
-                        cx.notify();
-                      });
-                    },
-                    { active: true, size: 11 },
-                  ),
-                ),
               ),
           )
           .when(!doneGate.ok && task.status !== "done", (g) =>

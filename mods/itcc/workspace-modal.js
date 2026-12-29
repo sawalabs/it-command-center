@@ -25,11 +25,10 @@ import {
   getApprovalsStore,
   createWorkspaceAction,
   switchWorkspaceAction,
-  archiveWorkspaceAction,
+  deleteWorkspaceAction,
   addComponentAction,
-  archiveComponentAction,
+  deleteComponentAction,
   createMemoryAction,
-  archiveMemoryAction,
   deleteMemoryAction,
   promoteMemoryAction,
 } from "./controller.js";
@@ -72,75 +71,75 @@ export function renderWorkspaceManagerModal(host, overlayId) {
 
   return panelBox("itcc-ws-modal")
     .size_full()
-    .p(12)
+    .p(overlayId ? 12 : 0)
     .gap(8)
-    .child(
-      h_flex()
-        .w_full()
-        .flex_none()
-        .items_center()
-        .justify_between()
-        .gap(8)
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .items_center()
-            .gap(8)
-            .child(div().flex_none().child(sectionBadge("WORKSPACES & MEMORY")))
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(12)
-                .text_color(C.green)
-                .child(`— Active: ${activeWs?.name ?? "None"}`),
-            ),
-        )
-        .child(
-          h_flex()
-            .flex_none()
-            .items_center()
-            .gap(6)
-            .child(
-              retroButton(
-                "ws-tab-list",
-                "[ WORKSPACES ]",
-                (_e, cx) => {
-                  host.wsTab = "workspaces";
-                  host.wsBanner = null;
-                  cx.notify();
-                },
-                { active: activeTab === "workspaces", size: 10.5, px: 7, py: 2 },
+    .when(Boolean(overlayId), (hdrEl) =>
+      hdrEl.child(
+        h_flex()
+          .w_full()
+          .flex_none()
+          .items_center()
+          .justify_between()
+          .gap(8)
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .items_center()
+              .gap(8)
+              .child(div().flex_none().child(sectionBadge("WORKSPACES & MEMORY")))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .text_size(12)
+                  .text_color(C.green)
+                  .child(`— Active: ${activeWs?.name ?? "None"}`),
               ),
-            )
-            .child(
-              retroButton(
-                "ws-tab-comps",
-                `[ COMPONENTS (${activeWs?.components?.length ?? 0}) ]`,
-                (_e, cx) => {
-                  host.wsTab = "components";
-                  host.wsBanner = null;
-                  cx.notify();
-                },
-                { active: activeTab === "components", size: 10.5, px: 7, py: 2 },
-              ),
-            )
-            .child(
-              retroButton(
-                "ws-tab-mem",
-                `[ MEMORY (${memoryItems.length}) ]`,
-                (_e, cx) => {
-                  host.wsTab = "memory";
-                  host.wsBanner = null;
-                  cx.notify();
-                },
-                { active: activeTab === "memory", size: 10.5, px: 7, py: 2 },
-              ),
-            )
-            .when(Boolean(overlayId), (cEl) =>
-              cEl.child(
+          )
+          .child(
+            h_flex()
+              .flex_none()
+              .items_center()
+              .gap(6)
+              .child(
+                retroButton(
+                  "ws-tab-list",
+                  "[ WORKSPACES ]",
+                  (_e, cx) => {
+                    host.wsTab = "workspaces";
+                    host.wsBanner = null;
+                    cx.notify();
+                  },
+                  { active: activeTab === "workspaces", size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "ws-tab-comps",
+                  `[ COMPONENTS (${activeWs?.components?.length ?? 0}) ]`,
+                  (_e, cx) => {
+                    host.wsTab = "components";
+                    host.wsBanner = null;
+                    cx.notify();
+                  },
+                  { active: activeTab === "components", size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "ws-tab-mem",
+                  `[ MEMORY (${memoryItems.length}) ]`,
+                  (_e, cx) => {
+                    host.wsTab = "memory";
+                    host.wsBanner = null;
+                    cx.notify();
+                  },
+                  { active: activeTab === "memory", size: 10.5, px: 7, py: 2 },
+                ),
+              )
+              .child(
                 retroButton(
                   "ws-close",
                   "[ X ]",
@@ -148,13 +147,14 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   { size: 10.5, px: 7, py: 2 },
                 ),
               ),
-            ),
-        ),
+          ),
+      ),
     )
     .when(Boolean(host.wsBanner), (el) =>
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(4)
@@ -184,17 +184,6 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .border_color(C.borderInner)
                 .text_size(11)
                 .text_color(C.text),
-            )
-            .child(
-              retroButton(
-                "ws-toggle-arch",
-                host.showArchivedWs ? "[ SHOW ARCHIVED: ON ]" : "[ ARCHIVED: OFF ]",
-                (_e, cx) => {
-                  host.showArchivedWs = !host.showArchivedWs;
-                  cx.notify();
-                },
-                { active: Boolean(host.showArchivedWs), size: 10, px: 6, py: 2 },
-              ),
             )
             .child(
               Input.new(host.wsNewNameInput)
@@ -321,27 +310,35 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                           )
                           .child(
                             retroButton(
-                              `ws-ar-${ws.workspace_id}`,
-                              ws.archived ? "[ RESTORE ]" : "[ ARCHIVE ]",
+                              `ws-del-${ws.workspace_id}`,
+                              host.confirmDelWsId === ws.workspace_id ? "[ CONFIRM DEL ]" : "[ DEL ]",
                               (_e, cx) => {
+                                if (host.confirmDelWsId !== ws.workspace_id) {
+                                  host.confirmDelWsId = ws.workspace_id;
+                                  cx.notify();
+                                  return;
+                                }
+                                host.confirmDelWsId = null;
                                 cx.spawn(async (cx) => {
-                                  const r = await archiveWorkspaceAction(ws.workspace_id, !ws.archived);
+                                  const r = await deleteWorkspaceAction(ws.workspace_id);
                                   host.wsBanner = {
                                     ok: r.ok,
                                     text: r.ok
-                                      ? `${ws.archived ? "Restored" : "Archived"} workspace "${ws.name}".`
+                                      ? `Deleted workspace "${ws.name}".`
                                       : r.error,
                                   };
                                   cx.notify();
                                 });
                               },
-                              { size: 10, px: 6, py: 2 },
+                              { size: 10, px: 6, py: 2, danger: true },
                             ),
                           ),
                       ),
                   )
                   .child(
                     div()
+                      .w_full()
+                      .min_w(0)
                       .text_size(10.5)
                       .text_color(C.muted)
                       .child(
@@ -350,6 +347,8 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   )
                   .child(
                     div()
+                      .w_full()
+                      .min_w(0)
                       .text_size(10.5)
                       .text_color(ind.pendingApprovals > 0 || ind.blockedAgents > 0 ? C.amber : C.dim)
                       .child(
@@ -484,19 +483,25 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                       )
                       .child(
                         retroButton(
-                          `cmp-ar-${c.component_id}`,
-                          c.archived ? "[ RESTORE ]" : "[ ARCHIVE ]",
+                          `cmp-del-${c.component_id}`,
+                          host.confirmDelCmpId === c.component_id ? "[ CONFIRM DEL ]" : "[ DEL ]",
                           (_e, cx) => {
+                            if (host.confirmDelCmpId !== c.component_id) {
+                              host.confirmDelCmpId = c.component_id;
+                              cx.notify();
+                              return;
+                            }
+                            host.confirmDelCmpId = null;
                             cx.spawn(async (cx) => {
-                              await archiveComponentAction(activeWs.workspace_id, c.component_id, !c.archived);
+                              const r = await deleteComponentAction(activeWs.workspace_id, c.component_id);
                               host.wsBanner = {
-                                ok: true,
-                                text: `${c.archived ? "Restored" : "Archived"} component "${c.name}" (history preserved).`,
+                                ok: r.ok,
+                                text: r.ok ? `Deleted component "${c.name}".` : r.error,
                               };
                               cx.notify();
                             });
                           },
-                          { size: 10, px: 6, py: 2 },
+                          { size: 10, px: 6, py: 2, danger: true },
                         ),
                       ),
                   )
@@ -551,17 +556,6 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   cx.notify();
                 },
                 { size: 10, px: 6, py: 2 },
-              ),
-            )
-            .child(
-              retroButton(
-                "mem-f-arch",
-                host.showArchivedMem ? "[ ARCHIVED: ON ]" : "[ ACTIVE ]",
-                (_e, cx) => {
-                  host.showArchivedMem = !host.showArchivedMem;
-                  cx.notify();
-                },
-                { active: Boolean(host.showArchivedMem), size: 10, px: 6, py: 2 },
               ),
             )
             .child(div().flex_1())
@@ -649,19 +643,6 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                                 },
                                 { size: 9.5, px: 5, py: 1 },
                               ),
-                            ),
-                          )
-                          .child(
-                            retroButton(
-                              `mem-ar-${m.memory_id}`,
-                              m.archived ? "[ RESTORE ]" : "[ ARCHIVE ]",
-                              (_e, cx) => {
-                                cx.spawn(async (cx) => {
-                                  await archiveMemoryAction(m.memory_id, !m.archived);
-                                  cx.notify();
-                                });
-                              },
-                              { size: 9.5, px: 5, py: 1 },
                             ),
                           )
                           .child(

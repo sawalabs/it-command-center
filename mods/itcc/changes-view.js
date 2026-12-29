@@ -212,7 +212,7 @@ export function renderChangesView(host, project) {
                   div()
                     .text_size(11)
                     .text_color(C.amber)
-                    .child("No Git repository detected. Git diff features are unavailable; local Build & Test and checkpoints remain active."),
+                    .child("No Git repository detected. Git diff features are unavailable; local checkpoints remain active."),
                 ),
               )
               .when(activeTab === "all" && Boolean(snap?.isRepo) && liveGitFiles.length === 0, (cEl) =>

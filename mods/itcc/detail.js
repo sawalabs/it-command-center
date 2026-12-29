@@ -49,15 +49,15 @@ import {
 function infoRow(label, value, valueColor = C.text) {
   return h_flex()
     .w_full()
-    .items_center()
+    .min_w(0)
+    .items_start()
     .justify_between()
     .gap(10)
-    .child(div().text_size(11.5).text_color(C.muted).child(label))
+    .child(div().flex_none().text_size(11.5).text_color(C.muted).child(label))
     .child(
       div()
         .flex_1()
         .min_w(0)
-        .truncate()
         .text_size(12)
         .text_color(valueColor)
         .child(String(value ?? "—")),
@@ -595,7 +595,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                           .gap(8)
                           .child(div().text_size(10.5).text_color(C.dim).child(formatActivityTime(evt.timestamp)))
                           .child(evidenceBadge(evt.evidence_type))
-                          .child(div().truncate().text_size(11.5).text_color(C.muted).child(evt.description)),
+                          .child(div().flex_1().min_w(0).text_size(11.5).text_color(C.muted).child(evt.description)),
                       )
                       .child(
                         h_flex()
@@ -1013,16 +1013,20 @@ export function renderAgentDetailView(view, roleId, overlayId) {
       el.child(
         h_flex()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(5)
+          .gap(8)
           .bg(C.card)
           .border_1()
           .border_color(view.detailBanner.isErr ? C.red : C.sage)
-          .items_center()
+          .items_start()
           .justify_between()
           .child(
             div()
+              .flex_1()
+              .min_w(0)
               .text_size(11.5)
               .text_color(view.detailBanner.isErr ? C.red : C.green)
               .child(view.detailBanner.msg),
@@ -1030,6 +1034,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
           .child(
             div()
               .id("detail-dismiss-banner")
+              .flex_none()
               .text_size(11)
               .text_color(C.muted)
               .cursor_pointer()

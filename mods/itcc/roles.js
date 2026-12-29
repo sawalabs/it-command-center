@@ -232,6 +232,18 @@ export function createDefaultTeamTemplate() {
   };
 }
 
+/**
+ * Clean minimal team for newly created workspaces: only 1 orchestrator (Tech Leader),
+ * without seeding the full 5-role default/mock roster.
+ */
+export function createMinimalTeamTemplate() {
+  const leader = cloneDefaultRoles()[0];
+  return {
+    primary_coordinator_id: leader.id,
+    roles: [leader],
+  };
+}
+
 export function getRoleById(roles, id) {
   return (roles ?? DEFAULT_ROLES).find((r) => r.id === id) ?? null;
 }

@@ -94,6 +94,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(4)
@@ -364,6 +365,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(4)
@@ -546,6 +548,7 @@ export function renderSkillCreateModal(host, overlayId) {
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(4)
@@ -738,6 +741,7 @@ export function renderMemoryCreateModal(host, overlayId) {
       el.child(
         div()
           .w_full()
+          .min_w(0)
           .flex_none()
           .px(8)
           .py(4)

@@ -3,14 +3,12 @@
 
 export const NAV_ITEMS = [
   { id: "overview", label: "Overview" },
-  { id: "workspaces", label: "Workspaces" },
   { id: "agents", label: "Agents" },
   { id: "kanban", label: "Kanban" },
   { id: "inbox", label: "Inbox" },
   { id: "approvals", label: "Approvals" },
-  { id: "changes", label: "Changes" },
   { id: "memory", label: "Memory" },
-  { id: "build-test", label: "Build & Test" },
+  { id: "security", label: "Security" },
   { id: "settings", label: "Settings" },
 ];
 

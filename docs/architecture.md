@@ -42,6 +42,12 @@ root (column, 8px padding/gap, #1c1e1d bg, JetBrains Mono 13px)
 | `approval-service.js` | Central Approval System (`approvals.v1.json`), 3-layer governance, action fingerprinting, anti-replay/expiry/restart reconciliation |
 | `inbox-view.js` / `notifications-view.js` / `approvals-view.js` | Soft Retro Terminal UI views for Inbox, Notification Center overlay, and Approval Center |
 | `team-service.js` / `team-modal.js` | Dynamic project-specific IT Division team management |
+| `health-service.js` / `recovery-service.js` / `incident-modal.js` | MVP 9 Agent Health Monitor, incident deduplication, bounded recovery engine, and Incident Detail modal |
+| `workflow-service.js` / `scheduler-service.js` / `workflow-modal.js` | MVP 10 Dynamic Workflow Builder, graph validator, persistent execution queue, concurrency/locks, and scheduler |
+| `security-center-service.js` / `resource-monitor.js` / `security-view.js` | MVP 11 Security & Risk Center, static/secret scanner, command risk audit, security gates, and system resource monitor |
+| `code-intel-service.js` / `code-intel-modal.js` | MVP 12 Code Intelligence, incremental indexing, symbol search, and impact analysis |
+| `analytics-service.js` / `analytics-modal.js` | MVP 13 Agent Performance, Task Analytics, Provider Usage, and Knowledge Effectiveness |
+| `checkpoint-service.js` / `recovery-modal.js` | MVP 14 Task Checkpoints, non-destructive restore preview, agent handoff, and restart reconciliation |
 | `controller.js` | Bridges `LocalStore`, Herdr `shared()` reactive state, runtime sync, and UI actions |
 | `detail.js` | Agent Detail View overlay (`OVERVIEW`, `ACTIVITY HISTORY`, `CONFIGURATION`) |
 | `main.js` | Dispatches layout parts (`topbar`, `sidebar`, `main`, `term-tabs`, `right`, `detail`) and observes live runtime transitions |
@@ -59,4 +65,11 @@ Stored in `<appHome>/data/itcc/`:
 - `approvals.v1.json` — Central approval requests, decisions, feedback, and execution outcomes.
 - `worklog.v1.json` — Meaningful Work History, Conversation History, and Execution History.
 - `activity.v1.json` — Persistent redacted runtime activity log.
+- `health.v1.json` — Agent heartbeats, active/historical incidents, recovery logs, and recovery policies.
+- `workflows.v1.json` — Versioned workflow templates and workspace/component workflows.
+- `scheduler.v1.json` — Persistent execution queue, workflow execution instances, and logical execution locks.
+- `security.v1.json` — Security findings, command audit log, scan summaries, policies, and risk history.
+- `code-intel.v1.json` — Workspace code indexes and impact analysis reports.
+- `analytics.v1.json` — Deduplicated analytics and provider usage telemetry events.
+- `checkpoints.v1.json` — Task checkpoints and agent handoff records.
 - `orchestration.v1.json` — Legacy/auxiliary orchestration records.

@@ -42,6 +42,53 @@ export function normalizeFsPath(p) {
     .toLowerCase();
 }
 
+/**
+ * Scores how strongly a live terminal belongs to a workspace:
+ *  4 = exact `itcc.workspace` match
+ *  3 = exact `itcc.project` / legacy alias match
+ *  2 = unlabeled terminal whose cwd is inside workspace root/component/repo
+ *  0 = unlabeled terminal with no folder match
+ * -1 = explicitly labeled for a different workspace or project
+ */
+export function scoreTerminalForWorkspace(term, workspace) {
+  if (!term || !workspace) return 1;
+  const wsId = typeof workspace === "string" ? workspace : workspace.workspace_id;
+  const wsName = typeof workspace === "string" ? null : workspace.name;
+  const aliases = typeof workspace === "string" ? [] : workspace.legacy_project_aliases ?? [];
+
+  const termWs = term.labels?.["itcc.workspace"];
+  if (termWs) {
+    return termWs === wsId ? 4 : -1;
+  }
+
+  const termProj = term.labels?.["itcc.project"];
+  if (termProj) {
+    const matchesProj =
+      termProj === wsId ||
+      (wsName && termProj === wsName) ||
+      aliases.includes(termProj);
+    return matchesProj ? 3 : -1;
+  }
+
+  if (typeof workspace === "object") {
+    const termCwd = normalizeFsPath(term.foreground?.cwd ?? term.cwd ?? "");
+    if (termCwd) {
+      const roots = [
+        workspace.root_dir,
+        ...(workspace.components ?? []).map((c) => c.working_dir),
+        ...(workspace.repositories ?? []).map((r) => r.repo_root),
+      ]
+        .map(normalizeFsPath)
+        .filter(Boolean);
+      if (roots.some((root) => termCwd === root || termCwd.startsWith(`${root}/`))) {
+        return 2;
+      }
+    }
+  }
+
+  return 0;
+}
+
 export function createDefaultWorkspacesStore() {
   const now = new Date().toISOString();
   return {
@@ -457,13 +504,7 @@ export function computeWorkspaceIndicators(
 
   const wsTerms = liveTerminals.filter((t) => {
     if (t.state !== "live") return false;
-    const wsLabel = t.labels?.["itcc.workspace"] ?? t.labels?.["itcc.project"];
-    if (!wsLabel) return false;
-    return (
-      wsLabel === workspace.workspace_id ||
-      wsLabel === workspace.name ||
-      (workspace.legacy_project_aliases ?? []).includes(wsLabel)
-    );
+    return scoreTerminalForWorkspace(t, workspace) >= 2;
   });
 
   const activeAgents = wsTerms.length;

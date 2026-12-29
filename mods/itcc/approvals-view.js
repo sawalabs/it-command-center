@@ -20,7 +20,6 @@ import {
   getTasksStore,
   getWorklogStore,
   getChangesStore,
-  getBuildTestStore,
   getActiveProjectTeam,
   getLiveRuntime,
   decideCentralApprovalAction,
@@ -360,9 +359,6 @@ export function renderApprovalsView(host, project) {
               const linkedChanges = selected.task_id
                 ? (getChangesStore().changes ?? []).filter((c) => c.task_id === selected.task_id)
                 : [];
-              const linkedExecs = selected.task_id
-                ? (getBuildTestStore().executions ?? []).filter((e) => e.task_id === selected.task_id)
-                : [];
               const revisionNum =
                 selected.implementation_revision ??
                 (linkedTask ? (linkedTask.revision_history?.length ?? 0) + 1 : null);
@@ -515,7 +511,7 @@ export function renderApprovalsView(host, project) {
                           .text_size(10)
                           .text_color(C.dim)
                           .child(
-                            `Changes: ${linkedChanges.length} file(s) • Build/Test runs: ${linkedExecs.length}${linkedWork ? ` • Work History: ${linkedWork.status} (${(linkedWork.actions ?? []).length} actions)` : ""}`,
+                            `Changes: ${linkedChanges.length} file(s)${linkedWork ? ` • Work History: ${linkedWork.status} (${(linkedWork.actions ?? []).length} actions)` : ""}`,
                           ),
                       ),
                   ),
@@ -732,22 +728,6 @@ export function renderApprovalsView(host, project) {
                             "apr-open-task",
                             "[ OPEN TASK ]",
                             () => host.openTaskDetail(selected.task_id),
-                            { size: 10.5, px: 7, py: 3 },
-                          ),
-                        )
-                        .child(
-                          retroButton(
-                            "apr-view-changes",
-                            "[ VIEW CHANGES ]",
-                            () => setShared("itcc.nav", "changes"),
-                            { size: 10.5, px: 7, py: 3 },
-                          ),
-                        )
-                        .child(
-                          retroButton(
-                            "apr-view-tests",
-                            "[ VIEW TESTS ]",
-                            () => setShared("itcc.nav", "build-test"),
                             { size: 10.5, px: 7, py: 3 },
                           ),
                         ),

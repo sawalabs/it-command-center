@@ -83,6 +83,8 @@ import {
   duplicateRoleInTeam,
   reorderRoleInTeam,
   archiveRoleInTeam,
+  unarchiveRoleInTeam,
+  deleteRolePermanentlyInTeam,
   setPrimaryCoordinator,
   validateDynamicDelegationTarget,
 } from "./team-service.js";
@@ -90,6 +92,7 @@ import {
   parseStructuredReport,
   collectSessionEvidence,
 } from "./collector.js";
+import { createMinimalTeamTemplate } from "./roles.js";
 import { validateAgentConfig, sanitizeEnvForPersistence } from "./security.js";
 import { resolveProject } from "./state.js";
 import {
@@ -171,14 +174,7 @@ import {
   createLocalCheckpoint,
 } from "./changes-service.js";
 import {
-  createDefaultBuildTestStore,
-  migrateBuildTestStore,
-  addBuildCommand,
-  editBuildCommand,
-  setWorkspaceValidationPolicy,
-  runConfiguredCommand,
-} from "./build-test-service.js";
-import {
+  STARTER_SKILL_TEMPLATES,
   createDefaultSkillsStore,
   migrateSkillsStore,
   createSkillRecord,
@@ -187,6 +183,7 @@ import {
   rollbackSkillVersion,
   promoteSkillRecord,
   flagSkillsForRevalidation,
+  importSkillFromMarkdown,
 } from "./skill-service.js";
 import {
   createDefaultLearningStore,
@@ -195,6 +192,82 @@ import {
   evaluateAcceptedTaskForLearning,
   resolveExecutionContextWithSkills,
 } from "./learning-service.js";
+import {
+  LEARNING_TRIGGERS,
+  runCentralizedKnowledgeExtraction,
+} from "./knowledge-extractor.js";
+import {
+  HEALTH_STATUSES,
+  INCIDENT_CATEGORIES,
+  INCIDENT_SEVERITIES,
+  INCIDENT_STATES,
+  ACTIVE_INCIDENT_STATES,
+  createDefaultHealthStore,
+  migrateHealthStore,
+  heartbeatKey,
+  classifyProviderOutput,
+  updateHeartbeatRecord,
+  evaluateStallSignal,
+  recordOrUpdateIncident,
+  resolveIncidentsForAgent,
+  evaluateAgentHealth,
+  summarizeWorkspaceHealth,
+} from "./health-service.js";
+import {
+  createDefaultWorkflowStore,
+  migrateWorkflowStore,
+  duplicateWorkflowToWorkspace,
+  updateWorkflowInStore,
+  resolveWorkflowForTask,
+} from "./workflow-service.js";
+import {
+  createDefaultSchedulerStore,
+  migrateSchedulerStore,
+  createWorkflowExecutionInstance,
+  selectNextDispatch,
+  markQueueDispatched,
+  setSchedulerPaused,
+  setQueueEntryState,
+  setQueueEntryPriority,
+  reconcileSchedulerOnRestart,
+} from "./scheduler-service.js";
+import {
+  createDefaultSecurityStore,
+  migrateSecurityStore,
+  scanSourceContent,
+  recordSecurityFindings,
+  classifyCommandRisk,
+  recordCommandAudit,
+  transitionFindingStatus,
+  acceptFindingRisk,
+  resolveEffectiveSecurityPolicy,
+  evaluateSecurityGate,
+} from "./security-center-service.js";
+import {
+  collectSystemMetrics,
+  evaluateResourceThresholds,
+} from "./resource-monitor.js";
+import {
+  createDefaultCodeIntelStore,
+  migrateCodeIntelStore,
+  indexWorkspaceFiles,
+} from "./code-intel-service.js";
+import {
+  createDefaultAnalyticsStore,
+  migrateAnalyticsStore,
+} from "./analytics-service.js";
+import {
+  createDefaultCheckpointStore,
+  migrateCheckpointStore,
+  createTaskCheckpoint,
+} from "./checkpoint-service.js";
+import {
+  RECOVERY_MODES,
+  RECOVERY_ACTIONS,
+  planRecoveryAction,
+  recordRecoveryAttempt,
+  buildRecoveryContextBundle,
+} from "./recovery-service.js";
 
 function makeStore() {
   return new LocalStore({
@@ -468,9 +541,18 @@ export function getWorkspaceWorkingDir(ws) {
 export function syncWorkspaceSpace(ws) {
   if (checking() || !ws) return false;
   const dir = getWorkspaceWorkingDir(ws);
-  if (!dir) return false;
-  const normDir = normalizeFsPath(dir);
   const allSpaces = spaces() ?? [];
+  if (!dir) {
+    const byName = allSpaces.find(
+      (s) => s.name && ws.name && s.name.toLowerCase() === ws.name.toLowerCase(),
+    );
+    if (byName) {
+      if (!byName.active) run("space.select", { id: byName.id });
+      return true;
+    }
+    return false;
+  }
+  const normDir = normalizeFsPath(dir);
   const existing = allSpaces.find((s) => normalizeFsPath(s.folder) === normDir);
   if (existing) {
     if (!existing.active) {
@@ -482,6 +564,39 @@ export function syncWorkspaceSpace(ws) {
   return true;
 }
 
+/**
+ * Automatically focuses the active workspace's live agent terminal (or resets the selected
+ * agent tab) so switching workspaces updates the terminal pane immediately without a manual click.
+ */
+export function syncWorkspaceTerminalFocus(ws, projectAlias = null) {
+  if (!ws) return false;
+  const project = projectAlias ?? ws.legacy_project_aliases?.[0] ?? ws.name;
+  const team = getActiveProjectTeam(project);
+  const enabledRoles = getActiveProjectRoles({ projectId: project, onlyEnabled: true });
+  const runtime = getLiveRuntime();
+  const currentAgent = shared("itcc.agent");
+  const coord = getPrimaryCoordinator(team);
+
+  const preferredOrder = [
+    enabledRoles.find((r) => r.id === currentAgent),
+    coord && enabledRoles.some((r) => r.id === coord.id) ? coord : null,
+    ...enabledRoles,
+  ].filter(Boolean);
+
+  const liveTarget = preferredOrder.find((r) => Boolean(runtime[r.id]?.sessionId)) ?? null;
+  if (liveTarget) {
+    setShared("itcc.agent", liveTarget.id);
+    if (!checking()) {
+      return focusAgentSession(runtime[liveTarget.id], run, spaces());
+    }
+    return true;
+  }
+
+  const fallbackRole = coord?.id ?? enabledRoles[0]?.id ?? "tech-leader";
+  setShared("itcc.agent", fallbackRole);
+  return false;
+}
+
 export function getMemoryStore() {
   return shared("itcc.memory") ?? createDefaultMemoryStore();
 }
@@ -490,15 +605,85 @@ export function getChangesStore() {
   return shared("itcc.changes") ?? createDefaultChangesStore();
 }
 
-export function getBuildTestStore() {
-  return shared("itcc.buildTest") ?? createDefaultBuildTestStore();
-}
-
 export function getSkillsStore() {
   return shared("itcc.skills") ?? createDefaultSkillsStore();
 }
 
-export const APP_VERSION = "0.1.0";
+export function getHealthStore() {
+  return shared("itcc.health") ?? createDefaultHealthStore();
+}
+
+export function getWorkflowsStore() {
+  return shared("itcc.workflows") ?? createDefaultWorkflowStore();
+}
+
+export function getSchedulerStore() {
+  return shared("itcc.scheduler") ?? createDefaultSchedulerStore();
+}
+
+async function saveWorkflowsStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.workflows", nextStore);
+  await store.save("workflows", nextStore);
+  return nextStore;
+}
+
+async function saveSchedulerStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.scheduler", nextStore);
+  await store.save("scheduler", nextStore);
+  return nextStore;
+}
+
+export function getSecurityStore() {
+  return shared("itcc.security") ?? createDefaultSecurityStore();
+}
+
+async function saveSecurityStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.security", nextStore);
+  await store.save("security", nextStore);
+  return nextStore;
+}
+
+export function getResourceSnapshot() {
+  return shared("itcc.resources") ?? null;
+}
+
+export function getCodeIntelStore() {
+  return shared("itcc.codeIntel") ?? createDefaultCodeIntelStore();
+}
+
+async function saveCodeIntelStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.codeIntel", nextStore);
+  await store.save("code-intel", nextStore);
+  return nextStore;
+}
+
+export function getAnalyticsStore() {
+  return shared("itcc.analytics") ?? createDefaultAnalyticsStore();
+}
+
+export function getCheckpointStore() {
+  return shared("itcc.checkpoints") ?? createDefaultCheckpointStore();
+}
+
+async function saveCheckpointStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.checkpoints", nextStore);
+  await store.save("checkpoints", nextStore);
+  return nextStore;
+}
+
+async function saveHealthStore(nextStore) {
+  const store = makeStore();
+  setShared("itcc.health", nextStore);
+  await store.save("health", nextStore);
+  return nextStore;
+}
+
+export const APP_VERSION = "0.2.0";
 
 export function getInstallMeta() {
   return (
@@ -569,6 +754,7 @@ export function getLiveRuntime(startingRoles = new Set()) {
       return st === "blocked";
     })
     .map((a) => ({ ...a, agent_id: a.requesting_agent_id }));
+  const activeWs = getActiveWorkspace();
   return buildRuntimeSnapshot({
     roles: team.roles,
     terminalsList: liveTerms,
@@ -576,12 +762,13 @@ export function getLiveRuntime(startingRoles = new Set()) {
     panesList: panes(),
     startingRoles,
     pendingApprovals: activeProviderPrompts,
+    activeWorkspace: activeWs,
   });
 }
 
 export async function hydrateStores() {
   const store = makeStore();
-  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, btStore, skillsStore, learningStore, installMeta] = await Promise.all([
+  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, installMeta] = await Promise.all([
     store.load("config", migrateConfigStore),
     store.load("activity", migrateActivityStore),
     store.load("orchestration", migrateOrchestrationStore),
@@ -594,9 +781,15 @@ export async function hydrateStores() {
     store.load("workspaces", migrateWorkspacesStore),
     store.load("memory", migrateMemoryStore),
     store.load("changes", migrateChangesStore),
-    store.load("build-test", migrateBuildTestStore),
     store.load("skills", migrateSkillsStore),
     store.load("learning", migrateLearningStore),
+    store.load("health", migrateHealthStore),
+    store.load("workflows", migrateWorkflowStore),
+    store.load("scheduler", migrateSchedulerStore),
+    store.load("security", migrateSecurityStore),
+    store.load("code-intel", migrateCodeIntelStore),
+    store.load("analytics", migrateAnalyticsStore),
+    store.load("checkpoints", migrateCheckpointStore),
     store.load("install-meta", (raw) =>
       raw && typeof raw === "object"
         ? { schemaVersion: 1, version: APP_VERSION, ...raw }
@@ -640,10 +833,27 @@ export async function hydrateStores() {
   setShared("itcc.workspaces", wsStore);
   setShared("itcc.memory", memStore);
   setShared("itcc.changes", chgStore);
-  setShared("itcc.buildTest", btStore);
+  const recSch = reconcileSchedulerOnRestart(rawSchStore, liveIds);
+  const schedulerStore = recSch.store;
+  if (recSch.changed) {
+    await store.save("scheduler", schedulerStore);
+  }
+
   setShared("itcc.skills", skillsStore);
   setShared("itcc.learning", learningStore);
+  setShared("itcc.health", healthStore);
+  setShared("itcc.workflows", wfStore);
+  setShared("itcc.scheduler", schedulerStore);
+  setShared("itcc.security", secStore);
+  setShared("itcc.codeIntel", ciStore);
+  setShared("itcc.analytics", anaStore);
+  setShared("itcc.checkpoints", ckStore);
   setShared("itcc.installMeta", installMeta);
+
+  const prefSound = notifications?.preferences?.sound_enabled;
+  if (typeof prefSound === "boolean" && (herdrSettings()?.sounds?.enabled !== false) !== prefSound) {
+    await syncHerdrSoundSetting(prefSound);
+  }
 
   const platform = win()?.platform ?? "windows";
   const probes = await probeInstalledProviders(exec, platform);
@@ -856,6 +1066,23 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         description: scopedEvt.description,
         source_reference: scopedEvt.source_reference,
       });
+      const errSnippet = scopedEvt.session_id ? readTerminalSnippet(scopedEvt.session_id) : "";
+      await triggerAutomaticLearningAction({
+        trigger: LEARNING_TRIGGERS.TASK_FAILED,
+        projectId: eventProject,
+        agentId: scopedEvt.agent_id,
+        observations: [scopedEvt.description, errSnippet].filter(Boolean),
+        verified: true,
+      });
+    } else if (scopedEvt.event_type === "agent_completed") {
+      const doneSnippet = scopedEvt.session_id ? readTerminalSnippet(scopedEvt.session_id) : "";
+      await triggerAutomaticLearningAction({
+        trigger: LEARNING_TRIGGERS.SESSION_COMPLETED,
+        projectId: eventProject,
+        agentId: scopedEvt.agent_id,
+        observations: [scopedEvt.description, doneSnippet].filter(Boolean),
+        verified: true,
+      });
     } else if (scopedEvt.event_type === "approval_requested" && scopedEvt.session_id) {
       // Inspect available terminal context to distinguish Clarification Request vs Native Provider Permission.
       const snippet = readTerminalSnippet(scopedEvt.session_id);
@@ -904,6 +1131,8 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
       }
     }
   }
+
+  await runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force: emitted.length > 0 });
 }
 
 async function saveProjectTeam(nextTeam, projectId = null) {
@@ -939,7 +1168,9 @@ export async function toggleRoleEnabled(roleId) {
 
 export async function addCustomRoleAction(input) {
   const team = getActiveProjectTeam();
-  const res = addCustomRole(team, input);
+  const activeWs = getActiveWorkspace();
+  const workspaceName = activeWs?.name ?? resolveProject(shared("itcc.project"));
+  const res = addCustomRole(team, input, { workspaceName });
   if (!res.ok) return res;
   const saved = await saveProjectTeam(res.team);
   return { ok: saved.ok, error: saved.error, role: res.role };
@@ -992,6 +1223,39 @@ export async function archiveRoleAction(roleId, { confirmed = false, reassignTo 
   return { ...res, ok: saved.ok, error: saved.error };
 }
 
+export async function unarchiveRoleAction(roleId) {
+  const project = resolveProject(shared("itcc.project"));
+  const team = getActiveProjectTeam(project);
+  const res = unarchiveRoleInTeam(team, roleId);
+  if (!res.ok) return res;
+  const saved = await saveProjectTeam(res.team, project);
+  return { ...res, ok: saved.ok, error: saved.error };
+}
+
+export async function deleteRolePermanentlyAction(roleId, { confirmed = false, reassignTo = null } = {}) {
+  const project = resolveProject(shared("itcc.project"));
+  const team = getActiveProjectTeam(project);
+  const allTasks = getTasksStore().tasks;
+  const projectTasks = allTasks.filter((t) => t.project_id === project);
+
+  const res = deleteRolePermanentlyInTeam(team, roleId, {
+    activeTasks: projectTasks,
+    confirmed,
+    reassignTo,
+  });
+  if (!res.ok) return res;
+
+  if (res.reassignedTaskIds.length > 0) {
+    let nextTasks = allTasks;
+    for (const tid of res.reassignedTaskIds) {
+      nextTasks = assignKanbanTask(nextTasks, tid, res.reassignTo).tasks;
+    }
+    await saveTasks(nextTasks);
+  }
+  const saved = await saveProjectTeam(res.team, project);
+  return { ...res, ok: saved.ok, error: saved.error };
+}
+
 export async function launchRole(roleId, opts = {}) {
   const team = getActiveProjectTeam();
   const role = team.roles.find((r) => r.id === roleId);
@@ -1014,9 +1278,14 @@ export async function launchRole(roleId, opts = {}) {
     currentRuntime: runtime,
     projectId: project,
     workspaceId: activeWs?.workspace_id ?? null,
+    workspaceName: activeWs?.name ?? project,
+    teamRoles: team.roles ?? [],
     cwdOverride: effectiveCwdOverride,
     initialTask: opts.initialTask ?? null,
     allowDuplicate: allowDup,
+    takenSessionNames: (terminals() ?? [])
+      .filter((t) => t.state === "live" && t.name)
+      .map((t) => t.name),
     execFn: exec,
     hcFn: hc,
     platform,
@@ -1056,7 +1325,9 @@ export async function launchRole(roleId, opts = {}) {
 export async function stopRole(roleId, confirmed = false) {
   const project = resolveProject(shared("itcc.project"));
   const runtime = getLiveRuntime()[roleId];
+  intentionalStops.add(roleId);
   const res = await stopAgentSession({ runtime, confirmed, hcFn: hc });
+  if (!res.ok) intentionalStops.delete(roleId);
   if (res.ok) {
     await recordActivity({
       project_id: project,
@@ -1085,7 +1356,7 @@ export function focusRole(roleId) {
   const runtime = getLiveRuntime()[roleId];
   if (!runtime?.sessionId) return false;
   setShared("itcc.agent", roleId);
-  return focusAgentSession(runtime, run);
+  return focusAgentSession(runtime, run, spaces());
 }
 
 /**
@@ -1890,6 +2161,24 @@ export async function recordKanbanReviewAction(taskId, outcome, notes = "") {
     source_reference: `task:${taskId}`,
   });
   if (outcome === "passed" && res.task.status === "awaiting_approval") {
+    const secGate = evaluateSecurityGate(getSecurityStore(), {
+      workspaceId: res.task.workspace_id ?? res.task.project_id,
+      taskId,
+      componentId: res.task.component_id ?? null,
+    });
+    if (!secGate.allowed) {
+      await emitNotificationAction({
+        project_id: res.task.project_id,
+        source_agent_id: "security",
+        task_id: taskId,
+        event_type: "agent_failed",
+        severity: "critical",
+        title: `Security Gate blocked ${taskId}`,
+        description: secGate.blockers.join(" "),
+        source_reference: `task:${taskId}`,
+      });
+      return { ok: false, blockedBySecurityGate: true, error: secGate.blockers.join(" "), task: res.task };
+    }
     await createApprovalRequestAction({
       project_id: res.task.project_id,
       workspace_id: res.task.workspace_id ?? res.task.project_id,
@@ -2046,6 +2335,27 @@ export async function unarchiveKanbanTaskAction(taskId) {
   return res;
 }
 
+export async function deleteKanbanTaskAction(taskId, confirmed = false) {
+  if (!confirmed) return { ok: false, error: "Confirmation required to delete task." };
+  const cur = getTasksStore().tasks;
+  const target = cur.find((t) => t.task_id === taskId);
+  if (!target) return { ok: false, error: `Task "${taskId}" not found.` };
+  const nextTasks = cur.filter((t) => t.task_id !== taskId);
+  await saveTasks(nextTasks);
+
+  await recordActivity({
+    project_id: target.project_id,
+    agent_id: target.assigned_agent ?? "tech-leader",
+    task_id: taskId,
+    event_type: "status_changed",
+    description: `Permanently deleted task ${taskId} ("${target.title}").`,
+    execution_status: "ok",
+    source_reference: `task:${taskId}`,
+    evidence_type: EVIDENCE_TYPES.SYSTEM_ORCHESTRATION,
+  });
+  return { ok: true, task: target };
+}
+
 export async function consolidateDuplicateReviewTaskAction(duplicateTaskId, originalTaskId, confirmed = false) {
   const cur = getTasksStore().tasks;
   const res = consolidateDuplicateReviewTask(cur, duplicateTaskId, originalTaskId, confirmed);
@@ -2109,8 +2419,13 @@ async function syncHerdrSoundSetting(enabled) {
   if (checking()) return;
   const sep = appHome().includes("\\") ? "\\" : "/";
   const settingsPath = `${appHome().replace(/[\\/]+$/, "")}${sep}settings.json`;
+  let raw = null;
   try {
-    const raw = await readTextFile(settingsPath);
+    raw = await readTextFile(settingsPath);
+  } catch {
+    raw = null;
+  }
+  try {
     const parsed = raw ? JSON.parse(String(raw).replace(/^\uFEFF/, "")) : {};
     const next = {
       ...parsed,
@@ -2288,6 +2603,18 @@ export async function archiveInboxThreadAction(threadId, archive = true) {
   return { ok: true };
 }
 
+export async function deleteInboxThreadAction(threadId) {
+  const store = getMessagesStore();
+  const next = {
+    ...store,
+    updatedAt: new Date().toISOString(),
+    messages: (store.messages ?? []).filter((m) => m.thread_id !== threadId),
+    archivedThreads: (store.archivedThreads ?? []).filter((id) => id !== threadId),
+  };
+  await saveMessages(next);
+  return { ok: true };
+}
+
 export async function createApprovalRequestAction(input) {
   const project = input.project_id ?? resolveProject(shared("itcc.project"));
   const res = createApprovalRequest(getApprovalsStore(), { ...input, project_id: project });
@@ -2408,6 +2735,15 @@ export async function decideCentralApprovalAction(approvalId, { decision, feedba
         : `Product Owner rejected ${apr.title} (no reason supplied).`,
       source_reference: `approval:${apr.approval_id}`,
     });
+  }
+
+  if (
+    decision === APPROVAL_STATES.APPROVED &&
+    typeof apr.source_evidence === "string" &&
+    apr.source_evidence.startsWith("incident:")
+  ) {
+    const incId = apr.source_evidence.slice("incident:".length);
+    await executeIncidentRecoveryAction(incId, { authorized: true });
   }
 
   // Record in Work History execution evidence.
@@ -2643,7 +2979,9 @@ export async function createWorkspaceAction(input) {
   if (!res.ok) return res;
   await saveWorkspaces(res.store);
   setShared("itcc.project", res.workspace.name);
+  await saveProjectTeam(createMinimalTeamTemplate(), res.workspace.name);
   syncWorkspaceSpace(res.workspace);
+  syncWorkspaceTerminalFocus(res.workspace, res.workspace.name);
   if (res.workspace.root_dir) {
     await setProjectRepoPathAction(res.workspace.name, res.workspace.root_dir);
     await refreshGitAndCicdAction(res.workspace.name);
@@ -2659,6 +2997,7 @@ export async function switchWorkspaceAction(workspaceId) {
   const projectAlias = res.workspace.legacy_project_aliases?.[0] ?? res.workspace.name;
   setShared("itcc.project", projectAlias);
   syncWorkspaceSpace(res.workspace);
+  syncWorkspaceTerminalFocus(res.workspace, projectAlias);
   await refreshGitAndCicdAction(projectAlias);
   return res;
 }
@@ -2677,6 +3016,30 @@ export async function archiveWorkspaceAction(workspaceId, archive = true) {
   if (!res.ok) return res;
   await saveWorkspaces(res.store);
   return res;
+}
+
+export async function deleteWorkspaceAction(workspaceId) {
+  const store = getWorkspacesStore();
+  const list = store.workspaces ?? [];
+  const target = list.find((w) => w.workspace_id === workspaceId);
+  if (!target) return { ok: false, error: `Workspace "${workspaceId}" not found.` };
+  const remaining = list.filter((w) => w.workspace_id !== workspaceId);
+  if (remaining.length === 0) {
+    return { ok: false, error: "Cannot delete the last workspace." };
+  }
+  const nextActiveId =
+    store.activeWorkspaceId === workspaceId ? remaining[0].workspace_id : store.activeWorkspaceId;
+  const nextStore = {
+    ...store,
+    updatedAt: new Date().toISOString(),
+    workspaces: remaining,
+    activeWorkspaceId: nextActiveId,
+  };
+  await saveWorkspaces(nextStore);
+  if (store.activeWorkspaceId === workspaceId) {
+    setShared("itcc.project", remaining[0].name);
+  }
+  return { ok: true, workspace: target, store: nextStore };
 }
 
 export async function addComponentAction(workspaceId, input) {
@@ -2702,6 +3065,19 @@ export async function archiveComponentAction(workspaceId, componentId, archived 
   const updated = updateWorkspace(wsStore, ws.workspace_id, { components: res.workspace.components });
   await saveWorkspaces(updated.store);
   return { ok: true, component: res.component };
+}
+
+export async function deleteComponentAction(workspaceId, componentId) {
+  const wsStore = getWorkspacesStore();
+  const ws = resolveWorkspace(wsStore, workspaceId);
+  if (!ws) return { ok: false, error: `Workspace "${workspaceId}" not found.` };
+  const nextComponents = (ws.components ?? []).filter((c) => c.component_id !== componentId);
+  if (nextComponents.length === (ws.components ?? []).length) {
+    return { ok: false, error: `Component "${componentId}" not found.` };
+  }
+  const updated = updateWorkspace(wsStore, ws.workspace_id, { components: nextComponents });
+  await saveWorkspaces(updated.store);
+  return { ok: true };
 }
 
 export async function createMemoryAction(input) {
@@ -2768,120 +3144,11 @@ async function saveChanges(nextStore) {
   return nextStore;
 }
 
-async function saveBuildTest(nextStore) {
-  const store = makeStore();
-  setShared("itcc.buildTest", nextStore);
-  await store.save("build-test", nextStore);
-  return nextStore;
-}
-
-export async function createReviewFindingAction(input) {
-  const res = createReviewFinding(getChangesStore(), input);
-  if (!res.ok) return res;
-  await saveChanges(res.store);
-  return res;
-}
-
-export async function resolveReviewFindingAction(findingId, resolved = true) {
-  const res = resolveReviewFinding(getChangesStore(), findingId, resolved);
-  if (!res.ok) return res;
-  await saveChanges(res.store);
-  return res;
-}
-
 export async function createLocalCheckpointAction(input) {
   const res = createLocalCheckpoint(getChangesStore(), input);
   if (!res.ok) return res;
   await saveChanges(res.store);
   return res;
-}
-
-export async function addBuildCommandAction(input) {
-  const res = addBuildCommand(getBuildTestStore(), input);
-  if (!res.ok) return res;
-  await saveBuildTest(res.store);
-  return res;
-}
-
-export async function toggleBuildCommandAction(commandId) {
-  const cur = getBuildTestStore();
-  const target = cur.commands.find((c) => c.command_id === commandId);
-  if (!target) return { ok: false, error: "Command not found." };
-  const res = editBuildCommand(cur, commandId, { enabled: !target.enabled });
-  if (!res.ok) return res;
-  await saveBuildTest(res.store);
-  return res;
-}
-
-export async function setValidationPolicyAction(workspaceId, policy) {
-  const res = setWorkspaceValidationPolicy(getBuildTestStore(), workspaceId, policy);
-  if (!res.ok) return res;
-  await saveBuildTest(res.store);
-  return res;
-}
-
-export async function runBuildCommandAction(commandId, { taskId = null } = {}) {
-  const ws = getActiveWorkspace();
-  const project = resolveProject(shared("itcc.project"));
-  const cwdFallback = ws?.root_dir || detectRepoPathForProject(project) || undefined;
-
-  const res = await runConfiguredCommand({
-    store: getBuildTestStore(),
-    commandId,
-    execFn: exec,
-    taskId,
-    initiatedBy: "product-owner",
-    cwdFallback,
-  });
-
-  if (res.execution) {
-    await saveBuildTest(res.store);
-    const wl = getWorklogStore();
-    const nextExecs = appendExecutionRecord(wl.executions, {
-      project_id: project,
-      agent_id: "product-owner",
-      task_id: taskId,
-      kind: "test_run",
-      summary: `${res.execution.command_name}: ${res.execution.status.toUpperCase()} (exit ${res.execution.exit_code ?? "?"}, ${res.execution.duration_ms}ms)`,
-      status: res.execution.status,
-      source_reference: `bex:${res.execution.execution_id}`,
-      evidence_type: EVIDENCE_TYPES.VERIFIED_RUNTIME,
-    }).executions;
-    await saveWorklog({ ...wl, executions: nextExecs });
-
-    if (res.execution.status === "failed" || res.execution.status === "timed_out") {
-      await emitNotificationAction({
-        project_id: project,
-        source_agent_id: "system",
-        task_id: taskId,
-        event_type: "execution_error",
-        severity: "critical",
-        title: `Build/Test failed: ${res.execution.command_name}`,
-        description: res.execution.error_summary || `Exited with code ${res.execution.exit_code}`,
-        source_reference: `bex:${res.execution.execution_id}`,
-      });
-    }
-  }
-  return res;
-}
-
-export async function requestFailureInvestigationAction(executionId) {
-  const bt = getBuildTestStore();
-  const ex = bt.executions.find((e) => e.execution_id === executionId);
-  if (!ex) return { ok: false, error: `Execution ${executionId} not found.` };
-  const project = resolveProject(shared("itcc.project"));
-  const team = getActiveProjectTeam(project);
-  const coord = getPrimaryCoordinator(team);
-
-  return sendInboxMessageAction({
-    projectId: project,
-    senderId: "product-owner",
-    recipientId: coord?.id ?? "tech-leader",
-    taskId: ex.task_id,
-    messageType: "blocker_report",
-    content: `Investigate failed local validation "${ex.command_name}" ($ ${ex.command_display}, exit ${ex.exit_code ?? "?"}): ${ex.error_summary || ex.output.slice(0, 200)}`,
-    deliverNow: true,
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2890,9 +3157,12 @@ export async function requestFailureInvestigationAction(executionId) {
 
 async function saveSkills(nextStore) {
   const store = makeStore();
+  const res = await store.save("skills", nextStore);
+  if (!res?.ok) {
+    return { ok: false, error: res?.error ?? "Failed to save skills store." };
+  }
   setShared("itcc.skills", nextStore);
-  await store.save("skills", nextStore);
-  return nextStore;
+  return { ok: true, store: nextStore };
 }
 
 async function saveLearning(nextStore) {
@@ -2990,4 +3260,1194 @@ export async function resolveContextAndManifestAction(roleId, taskId = null) {
   await saveSkills(res.skillsStore);
   await saveLearning(res.learningStore);
   return res;
+}
+
+// ---------------------------------------------------------------------------
+// Skill Discovery & Import (Starter Templates, Local CLI Skills, Git/GitHub)
+// ---------------------------------------------------------------------------
+
+function isWinPlatform() {
+  return (win()?.platform ?? "windows") === "windows";
+}
+
+function parseSkillMarkdownMeta(markdown, fallbackName = "Skill") {
+  const text = String(markdown ?? "");
+  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+  const meta = {};
+  if (fmMatch) {
+    for (const line of fmMatch[1].split(/\r?\n/)) {
+      const idx = line.indexOf(":");
+      if (idx > 0) {
+        meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
+    }
+  }
+  return {
+    name: meta.name || fallbackName,
+    description: meta.description || "",
+  };
+}
+
+function parseGitHubRepoSlug(input) {
+  const raw = String(input ?? "").trim();
+  if (!raw) return null;
+  const ghUrl = raw.match(/^https?:\/\/github\.com\/([^/\s]+\/[^/\s#?]+?)(?:\.git)?(?:\/.*)?$/i);
+  if (ghUrl) return ghUrl[1];
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw)) return raw;
+  return null;
+}
+
+export async function loadStarterSkillsAction() {
+  let store = getSkillsStore();
+  let added = 0;
+  for (const tpl of STARTER_SKILL_TEMPLATES) {
+    const res = createSkillRecord(
+      store,
+      {
+        ...tpl,
+        status: "active",
+        is_template: true,
+        source_kind: "template",
+        explicitUserApproval: true,
+      },
+      { allowGlobalAuto: true },
+    );
+    if (res.ok && !res.duplicate) {
+      store = res.store;
+      added += 1;
+    }
+  }
+  if (added > 0) await saveSkills(store);
+  return { ok: true, added, total: (store.skills ?? []).length };
+}
+
+export async function scanLocalGlobalSkillsAction() {
+  if (checking()) return { ok: false, items: [], error: "Unavailable in check mode." };
+  const psScript = [
+    "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$roots=@(",
+    "  (Join-Path $HOME '.gemini\\antigravity-cli\\skills'),",
+    "  (Join-Path $HOME '.gemini\\antigravity-cli\\builtin\\skills'),",
+    "  (Join-Path $HOME '.claude\\skills'),",
+    "  (Join-Path $HOME '.codex\\skills'),",
+    "  (Join-Path $HOME '.agents\\skills')",
+    ")",
+    "$out=@()",
+    "foreach($r in $roots){",
+    "  if(Test-Path $r){",
+    "    Get-ChildItem -Path $r -Filter 'SKILL.md' -Recurse -File | ForEach-Object {",
+    "      $dirName = Split-Path -Leaf $_.DirectoryName",
+    "      $lines = Get-Content $_.FullName -TotalCount 20 -Encoding UTF8",
+    "      $sname = $dirName; $sdesc = ''",
+    "      foreach($ln in $lines){",
+    "        if($ln -match '^name:\\s*(.+)$'){ $sname = $Matches[1].Trim() }",
+    "        elseif($ln -match '^description:\\s*(.+)$'){ $sdesc = $Matches[1].Trim() }",
+    "      }",
+    "      if($sdesc.Length -gt 120){ $sdesc = $sdesc.Substring(0,120) + '...' }",
+    "      $out += [pscustomobject]@{ name=$sname; description=$sdesc; path=$_.FullName }",
+    "    }",
+    "  }",
+    "}",
+    "if($out.Count -eq 0){ '[]' } else { ConvertTo-Json -InputObject @($out) -Compress -Depth 3 }",
+  ].join("\n");
+
+  const res = isWinPlatform()
+    ? await exec("pwsh", ["-NoProfile", "-Command", psScript], { timeout: 15000 })
+    : await exec("sh", ["-c", "python3 -c 'import os,json,glob,re; roots=[os.path.expanduser(p) for p in [\"~/.gemini/antigravity-cli/skills\",\"~/.gemini/antigravity-cli/builtin/skills\",\"~/.claude/skills\",\"~/.codex/skills\",\"~/.agents/skills\"]]; out=[];\nfor r in roots:\n if os.path.isdir(r):\n  for f in glob.glob(r+\"/**/SKILL.md\",recursive=True):\n   txt=\"\".join(open(f,encoding=\"utf-8\",errors=\"ignore\").readlines()[:20])\n   nm=re.search(r\"^name:\\s*(.+)$\",txt,re.M); ds=re.search(r\"^description:\\s*(.+)$\",txt,re.M)\n   out.append({\"name\":(nm.group(1).strip() if nm else os.path.basename(os.path.dirname(f))),\"description\":((ds.group(1).strip()[:120]) if ds else \"\"),\"path\":f})\nprint(json.dumps(out))'"], { timeout: 15000 });
+
+  if (!res?.ok) {
+    return { ok: false, items: [], error: res?.stderr || "Failed to scan local skills." };
+  }
+  try {
+    const parsed = JSON.parse((res.stdout || "[]").trim() || "[]");
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    const items = arr.filter(Boolean).map((it) => ({
+      name: it.name || "Local Skill",
+      description: it.description || "",
+      path: it.path,
+      source: "local",
+    }));
+    return { ok: true, items };
+  } catch (err) {
+    return { ok: false, items: [], error: `Parse error: ${err?.message ?? err}` };
+  }
+}
+
+export async function searchGitHubSkillReposAction(query) {
+  if (checking()) return { ok: false, repos: [], error: "Unavailable in check mode." };
+  const q = String(query ?? "").trim();
+  const fullQuery = q ? `${q} skill OR SKILL.md` : "SKILL.md agent skills";
+  const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(fullQuery)}&sort=stars&order=desc&per_page=10`;
+
+  const psScript = `$ErrorActionPreference='Stop'; $h=@{'User-Agent'='herdr-itcc';'Accept'='application/vnd.github+json'}; $r=Invoke-RestMethod -Uri '${url}' -Headers $h -TimeoutSec 15; $items=@($r.items | ForEach-Object { [pscustomobject]@{ full_name=$_.full_name; description=$_.description; stars=$_.stargazers_count; default_branch=$_.default_branch; html_url=$_.html_url } }); if($items.Count -eq 0){'[]'}else{$items | ConvertTo-Json -Compress -Depth 4}`;
+  const res = isWinPlatform()
+    ? await exec("pwsh", ["-NoProfile", "-Command", psScript], { timeout: 20000 })
+    : await exec("curl", ["-fsSL", "-H", "User-Agent: herdr-itcc", "-H", "Accept: application/vnd.github+json", url], { timeout: 20000 });
+
+  if (!res?.ok) {
+    return { ok: false, repos: [], error: res?.stderr || "GitHub search failed (check internet or rate limit)." };
+  }
+  try {
+    const parsed = JSON.parse((res.stdout || "[]").trim() || "[]");
+    const rawItems = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : [parsed];
+    const repos = rawItems.filter(Boolean).map((r) => ({
+      full_name: r.full_name,
+      description: r.description || "",
+      stars: r.stars ?? r.stargazers_count ?? 0,
+      default_branch: r.default_branch || "main",
+      html_url: r.html_url || `https://github.com/${r.full_name}`,
+    }));
+    return { ok: true, repos };
+  } catch (err) {
+    return { ok: false, repos: [], error: `Parse error: ${err?.message ?? err}` };
+  }
+}
+
+export async function fetchGitRepoSkillsAction(repoOrUrl) {
+  if (checking()) return { ok: false, files: [], error: "Unavailable in check mode." };
+  const input = String(repoOrUrl ?? "").trim();
+  if (!input) return { ok: false, files: [], error: "Enter an owner/repo or Git URL." };
+
+  const ghSlug = parseGitHubRepoSlug(input);
+  if (ghSlug) {
+    const treeUrl = `https://api.github.com/repos/${ghSlug}/git/trees/HEAD?recursive=1`;
+    const psScript = `$ErrorActionPreference='Stop'; $h=@{'User-Agent'='herdr-itcc';'Accept'='application/vnd.github+json'}; $r=Invoke-RestMethod -Uri '${treeUrl}' -Headers $h -TimeoutSec 15; $files=@($r.tree | Where-Object { $_.type -eq 'blob' -and $_.path -match '(^|/)SKILL\\.md$' } | Select-Object -First 40 | ForEach-Object { [pscustomobject]@{ path=$_.path; raw_url=('https://raw.githubusercontent.com/${ghSlug}/HEAD/' + $_.path) } }); if($files.Count -eq 0){'[]'}else{$files | ConvertTo-Json -Compress -Depth 4}`;
+    const res = isWinPlatform()
+      ? await exec("pwsh", ["-NoProfile", "-Command", psScript], { timeout: 20000 })
+      : await exec("curl", ["-fsSL", "-H", "User-Agent: herdr-itcc", "-H", "Accept: application/vnd.github+json", treeUrl], { timeout: 20000 });
+
+    if (!res?.ok) {
+      return { ok: false, files: [], error: res?.stderr || `Failed to inspect ${ghSlug}.` };
+    }
+    try {
+      const parsed = JSON.parse((res.stdout || "[]").trim() || "[]");
+      const arr = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.tree)
+          ? parsed.tree
+              .filter((x) => x.type === "blob" && /(^|\/)SKILL\.md$/.test(x.path))
+              .slice(0, 40)
+              .map((x) => ({ path: x.path, raw_url: `https://raw.githubusercontent.com/${ghSlug}/HEAD/${x.path}` }))
+          : [parsed];
+      const files = arr.filter(Boolean).map((f) => {
+        const parts = String(f.path).split("/");
+        const name = parts.length >= 2 ? parts[parts.length - 2] : ghSlug;
+        return { name, path: f.path, rawUrl: f.raw_url, repo: ghSlug };
+      });
+      return { ok: true, repo: ghSlug, files };
+    } catch (err) {
+      return { ok: false, files: [], error: `Parse error: ${err?.message ?? err}` };
+    }
+  }
+
+  // Fallback for arbitrary Git URLs via shallow clone
+  if (/[;&|`$<>]/.test(input)) {
+    return { ok: false, files: [], error: "Invalid characters in Git URL." };
+  }
+  const psClone = `$ErrorActionPreference='Stop'; $tmp=Join-Path ([System.IO.Path]::GetTempPath()) ('itcc-sk-' + [guid]::NewGuid().ToString('N').Substring(0,8)); try { git clone --depth 1 --quiet '${input.replace(/'/g, "''")}' $tmp; $out=@(Get-ChildItem -Path $tmp -Filter 'SKILL.md' -Recurse -File | Select-Object -First 40 | ForEach-Object { [pscustomobject]@{ name=(Split-Path -Leaf $_.DirectoryName); path=$_.FullName.Substring($tmp.Length+1).Replace('\\','/'); markdown=(Get-Content $_.FullName -Raw) } }); if($out.Count -eq 0){'[]'}else{$out | ConvertTo-Json -Compress -Depth 4} } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }`;
+  const res = isWinPlatform()
+    ? await exec("pwsh", ["-NoProfile", "-Command", psClone], { timeout: 30000 })
+    : await exec("sh", ["-c", `tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT && git clone --depth 1 --quiet '${input.replace(/'/g, "'\\''")}' "$tmp" && python3 -c 'import os,json,glob,sys; d=sys.argv[1]; out=[{"name":os.path.basename(os.path.dirname(f)),"path":os.path.relpath(f,d),"markdown":open(f,encoding="utf-8",errors="ignore").read()} for f in glob.glob(d+"/**/SKILL.md",recursive=True)[:40]]; print(json.dumps(out))' "$tmp"`], { timeout: 30000 });
+
+  if (!res?.ok) {
+    return { ok: false, files: [], error: res?.stderr || "Git clone failed." };
+  }
+  try {
+    const parsed = JSON.parse((res.stdout || "[]").trim() || "[]");
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    const files = arr.filter(Boolean).map((f) => {
+      const meta = parseSkillMarkdownMeta(f.markdown, f.name);
+      return { name: meta.name, description: meta.description, path: f.path, markdown: f.markdown, repo: input };
+    });
+    return { ok: true, repo: input, files };
+  } catch (err) {
+    return { ok: false, files: [], error: `Parse error: ${err?.message ?? err}` };
+  }
+}
+
+export async function importDiscoveredSkillAction({
+  markdown = null,
+  rawUrl = null,
+  localPath = null,
+  scope = "workspace",
+  sourceReference = null,
+  activate = true,
+}) {
+  let md = markdown;
+  if (!md && localPath) {
+    try {
+      md = await readTextFile(localPath);
+    } catch (err) {
+      return { ok: false, error: `Failed to read ${localPath}: ${err?.message ?? err}` };
+    }
+  }
+  if (!md && rawUrl) {
+    const psFetch = `$ErrorActionPreference='Stop'; (Invoke-WebRequest -Uri '${String(rawUrl).replace(/'/g, "''")}' -Headers @{'User-Agent'='herdr-itcc'} -TimeoutSec 15).Content`;
+    const res = isWinPlatform()
+      ? await exec("pwsh", ["-NoProfile", "-Command", psFetch], { timeout: 20000 })
+      : await exec("curl", ["-fsSL", "-H", "User-Agent: herdr-itcc", rawUrl], { timeout: 20000 });
+    if (!res?.ok || !res.stdout) {
+      return { ok: false, error: res?.stderr || "Failed to download SKILL.md." };
+    }
+    md = res.stdout;
+  }
+  if (!md) return { ok: false, error: "No SKILL.md content to import." };
+
+  const ws = getActiveWorkspace();
+  const project = resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+
+  const res = importSkillFromMarkdown(getSkillsStore(), md, {
+    workspaceId: wsId,
+    scope,
+    explicitUserApproval: scope === "global",
+    sourceReference: sourceReference || rawUrl || null,
+    activate,
+  });
+  if (!res.ok) return res;
+  if (!res.duplicate) await saveSkills(res.store);
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// MVP 9 — Agent Health Monitoring & Automated Recovery Controller Actions
+// ---------------------------------------------------------------------------
+
+let lastHealthPollMs = 0;
+const intentionalStops = new Set();
+
+export function getWorkspaceHealthSnapshot(projectId = null) {
+  const ws = projectId
+    ? getWorkspacesStore().workspaces.find((w) => w.name === projectId || w.workspace_id === projectId)
+    : getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const roles = getActiveProjectRoles({ projectId: project }).filter((r) => r.enabled && !r.archived);
+  const runtime = getLiveRuntime();
+  const healthStore = getHealthStore();
+  const probes = shared("itcc.providers") ?? {};
+  const tasks = getTasksStore().tasks ?? [];
+
+  const byRole = {};
+  const list = [];
+  for (const role of roles) {
+    const rt = runtime[role.id] ?? { status: "offline", sessionId: null };
+    const activeTask =
+      tasks.find(
+        (t) =>
+          t.project_id === project &&
+          !t.archived &&
+          t.status === "in_progress" &&
+          (t.assigned_agent === role.id || t.current_executing_agent === role.id),
+      ) ?? null;
+    const ev = evaluateAgentHealth({
+      workspaceId: wsId,
+      role,
+      runtimeSnapshot: rt,
+      activeTask,
+      healthStore,
+      providerProbe: probes[role.provider] ?? null,
+    });
+    byRole[role.id] = ev;
+    list.push({ role, runtime: rt, activeTask, ...ev });
+  }
+
+  const summary = summarizeWorkspaceHealth(list, healthStore.incidents, wsId);
+  return { workspaceId: wsId, project, byRole, list, summary };
+}
+
+export async function runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force = false } = {}) {
+  if (checking()) return { ok: false, skipped: true };
+  let hStore = getHealthStore();
+  const pollMs = hStore.config?.pollIntervalMs ?? 5000;
+  const nowMs = Date.now();
+  if (!force && nowMs - lastHealthPollMs < pollMs) {
+    return { ok: true, throttled: true };
+  }
+  lastHealthPollMs = nowMs;
+
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const team = getActiveProjectTeam(project);
+  const coord = getPrimaryCoordinator(team);
+  const roles = getActiveProjectRoles({ projectId: project }).filter((r) => r.enabled && !r.archived);
+  const tasks = getTasksStore().tasks ?? [];
+
+  let changed = false;
+  const nextHeartbeats = { ...(hStore.heartbeats ?? {}) };
+  const pendingNotify = [];
+
+  for (const role of roles) {
+    const key = heartbeatKey(wsId, role.id);
+    if (hStore.config?.disabledAgents?.[key]) continue;
+
+    const rt = nextSnapshot?.[role.id] ?? { status: "offline", sessionId: null };
+    const prevRt = prevSnapshot?.[role.id] ?? { status: "offline", sessionId: null };
+    const activeTask =
+      tasks.find(
+        (t) =>
+          t.project_id === project &&
+          !t.archived &&
+          t.status === "in_progress" &&
+          (t.assigned_agent === role.id || t.current_executing_agent === role.id),
+      ) ?? null;
+
+    const prevBeat = nextHeartbeats[key];
+    let updatedBeat = updateHeartbeatRecord(prevBeat, {
+      runtimeSnapshot: rt,
+      activeTask,
+      nowMs,
+      monitoringSource: "herdr_runtime_poll",
+      pollSucceeded: true,
+    });
+
+    // Resolve active incidents when agent has a live session in healthy working/completed/idle state
+    if (
+      rt.sessionId &&
+      (rt.status === "working" || rt.status === "completed" || rt.status === "idle") &&
+      (hStore.incidents ?? []).some(
+        (i) =>
+          ACTIVE_INCIDENT_STATES.has(i.state) &&
+          i.state !== INCIDENT_STATES.ESCALATED &&
+          i.workspace_id === wsId &&
+          i.agent_id === role.id,
+      )
+    ) {
+      hStore = resolveIncidentsForAgent(hStore, wsId, role.id, `Agent ${role.id} is live and ${rt.status}.`);
+      changed = true;
+    }
+
+    // 1. Unexpected exit: any live session disappearing unexpectedly (not completed, not intentional stop)
+    if (rt.status === "offline" && intentionalStops.has(role.id)) {
+      intentionalStops.delete(role.id);
+    } else if (
+      prevRt.sessionId &&
+      !rt.sessionId &&
+      prevRt.status !== "completed" &&
+      !intentionalStops.has(role.id)
+    ) {
+      const wasActive = prevRt.status === "working" || prevRt.status === "starting" || Boolean(activeTask);
+      const rec = recordOrUpdateIncident(
+        hStore,
+        {
+          workspace_id: wsId,
+          component_id: activeTask?.component_id ?? null,
+          agent_id: role.id,
+          session_id: prevRt.sessionId,
+          task_id: activeTask?.task_id ?? null,
+          category: INCIDENT_CATEGORIES.UNEXPECTED_EXIT,
+          severity: wasActive ? INCIDENT_SEVERITIES.HIGH : INCIDENT_SEVERITIES.WARNING,
+          confidence: "confirmed",
+          description: activeTask
+            ? `Agent ${role.name} exited unexpectedly while working on ${activeTask.task_id}.`
+            : `Agent ${role.name} session ${prevRt.sessionId} exited unexpectedly (was ${prevRt.status}).`,
+          supporting_evidence: [
+            `Transition: ${prevRt.status} (${prevRt.sessionId}) -> offline`,
+            ...(activeTask ? [`Task: ${activeTask.task_id}`] : []),
+          ],
+          probable_cause: "Agent terminal process terminated unexpectedly.",
+          recommended_action: RECOVERY_ACTIONS.RESTART_AGENT,
+          assigned_coordinator: coord?.id ?? null,
+        },
+        { nowMs, cooldownMs: hStore.config?.notificationCooldownMs ?? 60_000 },
+      );
+      hStore = rec.store;
+      changed = true;
+      if (rec.shouldNotify) pendingNotify.push(rec.incident);
+    }
+
+    // 2. Runtime error + terminal output classification
+    if (rt.status === "error") {
+      const snippet = rt.sessionId ? readTerminalSnippet(rt.sessionId) : "";
+      const classified = classifyProviderOutput(snippet);
+      const rec = recordOrUpdateIncident(
+        hStore,
+        {
+          workspace_id: wsId,
+          component_id: activeTask?.component_id ?? null,
+          agent_id: role.id,
+          session_id: rt.sessionId ?? null,
+          task_id: activeTask?.task_id ?? null,
+          category: classified?.category ?? INCIDENT_CATEGORIES.EXPLICIT_COMMAND_FAILURE,
+          severity: classified?.severity ?? INCIDENT_SEVERITIES.HIGH,
+          confidence: "confirmed",
+          description: classified?.probableCause ?? `Agent ${role.name} reported runtime error.`,
+          supporting_evidence: snippet ? [snippet.slice(0, 200)] : ["Runtime status: error"],
+          probable_cause: classified?.probableCause ?? "Agent reported error status.",
+          recommended_action:
+            classified?.category === INCIDENT_CATEGORIES.AUTH_FAILURE ||
+            classified?.category === INCIDENT_CATEGORIES.RATE_LIMIT
+              ? RECOVERY_ACTIONS.ESCALATE
+              : RECOVERY_ACTIONS.RECONCILE_SESSION,
+          assigned_coordinator: coord?.id ?? null,
+        },
+        { nowMs, cooldownMs: hStore.config?.notificationCooldownMs ?? 60_000 },
+      );
+      hStore = rec.store;
+      changed = true;
+      if (rec.shouldNotify) pendingNotify.push(rec.incident);
+    }
+
+    // 3. Evidence-based stall evaluation
+    const stall = evaluateStallSignal({
+      runtimeSnapshot: rt,
+      heartbeat: updatedBeat,
+      activeTask,
+      config: hStore.config,
+      nowMs,
+    });
+    if (stall.observationIncrement) {
+      updatedBeat = { ...updatedBeat, stall_observations: (updatedBeat.stall_observations ?? 0) + 1 };
+    }
+    if (stall.possibleStall) {
+      const rec = recordOrUpdateIncident(
+        hStore,
+        {
+          workspace_id: wsId,
+          component_id: activeTask?.component_id ?? null,
+          agent_id: role.id,
+          session_id: rt.sessionId ?? null,
+          task_id: activeTask?.task_id ?? null,
+          category: INCIDENT_CATEGORIES.POSSIBLE_STALL,
+          severity: INCIDENT_SEVERITIES.WARNING,
+          confidence: "suspected",
+          description: `Agent ${role.name} has no progress update for ${Math.round(stall.sinceProgressMs / 1000)}s (threshold: ${Math.round(stall.thresholdMs / 1000)}s).`,
+          supporting_evidence: [
+            `Elapsed: ${Math.round(stall.elapsedMs / 1000)}s`,
+            `Observations: ${stall.observations}`,
+          ],
+          probable_cause: "Possible stall or long-running operation with low observable output.",
+          recommended_action: RECOVERY_ACTIONS.REQUEST_CLARIFICATION,
+          assigned_coordinator: coord?.id ?? null,
+        },
+        { nowMs, cooldownMs: hStore.config?.notificationCooldownMs ?? 60_000 },
+      );
+      hStore = rec.store;
+      changed = true;
+      if (rec.shouldNotify) pendingNotify.push(rec.incident);
+    }
+
+    if (JSON.stringify(prevBeat) !== JSON.stringify(updatedBeat)) {
+      changed = true;
+    }
+    nextHeartbeats[key] = updatedBeat;
+  }
+
+  hStore = { ...hStore, heartbeats: nextHeartbeats };
+  if (changed) {
+    await saveHealthStore(hStore);
+  }
+
+  for (const inc of pendingNotify) {
+    await emitNotificationAction({
+      project_id: project,
+      source_agent_id: inc.agent_id,
+      task_id: inc.task_id,
+      event_type: inc.category === INCIDENT_CATEGORIES.POSSIBLE_STALL ? "agent_stalled" : "agent_failed",
+      severity: inc.severity === INCIDENT_SEVERITIES.CRITICAL ? "critical" : "warning",
+      title: `Health Incident (${inc.severity.toUpperCase()}): ${inc.agent_id}`,
+      description: inc.description,
+      source_reference: `inc:${inc.incident_id}`,
+    });
+
+    if (coord && coord.id !== inc.agent_id) {
+      await sendInboxMessageAction({
+        projectId: project,
+        senderId: "system",
+        recipientId: coord.id,
+        taskId: inc.task_id,
+        messageType: "blocker_report",
+        content: `[Health Monitor] ${inc.category} on ${inc.agent_id} (${inc.confidence}): ${inc.description}`,
+        deliverNow: false,
+      });
+    }
+
+    // Evaluate automated safe recovery
+    const plan = planRecoveryAction(inc, hStore, { nowMs });
+    if (plan.action !== RECOVERY_ACTIONS.NONE && !plan.requiresApproval) {
+      await executeIncidentRecoveryAction(inc.incident_id, { authorized: false });
+    } else if (plan.requiresApproval && plan.action !== RECOVERY_ACTIONS.NONE) {
+      await createApprovalRequestAction({
+        project_id: project,
+        task_id: inc.task_id,
+        requesting_agent_id: inc.agent_id,
+        session_id: inc.session_id,
+        category: "sensitive_command",
+        governance_type: GOVERNANCE_TYPES.PLATFORM_WORKFLOW,
+        title: `Authorize Recovery (${plan.action}): ${inc.agent_id}`,
+        description: `${inc.description} — Proposed recovery: ${plan.action}.`,
+        requested_action: `Execute ${plan.action} for incident ${inc.incident_id}`,
+        requested_scope: project,
+        risk_level: "medium",
+        source_evidence: `incident:${inc.incident_id}`,
+      });
+    }
+  }
+
+  return { ok: true, changed, notified: pendingNotify.length };
+}
+
+export async function refreshAgentHealthAction(agentId) {
+  const nextRuntime = getLiveRuntime();
+  await runHealthMonitorCycle(nextRuntime, nextRuntime, { force: true });
+  return { ok: true, agentId };
+}
+
+export async function executeIncidentRecoveryAction(incidentId, { authorized = false } = {}) {
+  let hStore = getHealthStore();
+  const inc = (hStore.incidents ?? []).find((i) => i.incident_id === incidentId);
+  if (!inc) return { ok: false, error: `Incident ${incidentId} not found.` };
+
+  const plan = planRecoveryAction(inc, hStore, { isAuthorized: authorized });
+  if (plan.action === RECOVERY_ACTIONS.NONE) {
+    return { ok: false, error: plan.reason, plan };
+  }
+  if (plan.requiresApproval && !authorized) {
+    const project = resolveProject(shared("itcc.project"));
+    await createApprovalRequestAction({
+      project_id: project,
+      task_id: inc.task_id,
+      requesting_agent_id: inc.agent_id,
+      session_id: inc.session_id,
+      category: "sensitive_command",
+      governance_type: GOVERNANCE_TYPES.PLATFORM_WORKFLOW,
+      title: `Authorize Recovery (${plan.action}): ${inc.agent_id}`,
+      description: `${inc.description} — Proposed recovery: ${plan.action}.`,
+      requested_action: `Execute ${plan.action} for incident ${inc.incident_id}`,
+      requested_scope: project,
+      risk_level: "medium",
+      source_evidence: `incident:${inc.incident_id}`,
+    });
+    return { ok: false, pendingApproval: true, error: plan.reason, plan };
+  }
+
+  const ws = getWorkspacesStore().workspaces.find((w) => w.workspace_id === inc.workspace_id) ?? getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  let succeeded = false;
+  let outcome = "";
+  let isRestart = false;
+
+  if (plan.action === RECOVERY_ACTIONS.REFRESH_STATUS || plan.action === RECOVERY_ACTIONS.RECONCILE_SESSION) {
+    const rt = getLiveRuntime();
+    succeeded = Boolean(rt[inc.agent_id]?.sessionId);
+    outcome = succeeded
+      ? `Reconciled live session ${rt[inc.agent_id].sessionId}.`
+      : "No live session found during reconciliation.";
+  } else if (plan.action === RECOVERY_ACTIONS.REQUEST_CLARIFICATION) {
+    await sendInboxMessageAction({
+      projectId: project,
+      senderId: "system",
+      recipientId: inc.agent_id,
+      taskId: inc.task_id,
+      messageType: "clarification_request",
+      content: `[Health Monitor] Please report current progress on ${inc.task_id ?? "your current task"}.`,
+      deliverNow: true,
+    });
+    succeeded = false;
+    outcome = "Sent progress clarification request to agent.";
+  } else if (plan.action === RECOVERY_ACTIONS.RESTART_AGENT) {
+    isRestart = true;
+    const task = inc.task_id ? getTasksStore().tasks.find((t) => t.task_id === inc.task_id) ?? null : null;
+    const mems = (getMemoryStore().memory ?? []).filter((m) => !m.archived && m.workspace_id === inc.workspace_id);
+    const skills = (getSkillsStore().skills ?? []).filter((s) => s.status === "active");
+    const bundle = buildRecoveryContextBundle({
+      task,
+      incident: inc,
+      originalAssignee: inc.agent_id,
+      recoveryAssignee: inc.agent_id,
+      approvedMemory: mems,
+      applicableSkills: skills,
+    });
+    const launchRes = await launchRole(inc.agent_id);
+    succeeded = Boolean(launchRes?.ok);
+    outcome = succeeded
+      ? `Safe restart succeeded (task ${bundle.original_task_id ?? "none"} context preserved).`
+      : `Safe restart failed: ${launchRes?.error ?? "unknown error"}`;
+  } else if (plan.action === RECOVERY_ACTIONS.ESCALATE) {
+    succeeded = false;
+    outcome = plan.reason;
+  } else {
+    outcome = `Executed ${plan.action}.`;
+  }
+
+  const recRes = recordRecoveryAttempt(hStore, incidentId, {
+    action: plan.action,
+    succeeded,
+    outcome,
+    isRestart,
+  });
+  await saveHealthStore(recRes.store);
+
+  await recordActivity({
+    project_id: project,
+    agent_id: inc.agent_id,
+    task_id: inc.task_id,
+    event_type: "status_changed",
+    description: `Recovery (${plan.action}) for ${inc.incident_id}: ${outcome}`,
+    execution_status: succeeded ? "ok" : "error",
+    source_reference: `inc:${inc.incident_id}`,
+    evidence_type: EVIDENCE_TYPES.SYSTEM_ORCHESTRATION,
+  });
+
+  return { ok: true, succeeded, outcome, incident: recRes.incident };
+}
+
+export async function escalateIncidentAction(incidentId) {
+  const hStore = getHealthStore();
+  const nowIso = new Date().toISOString();
+  let target = null;
+  const incidents = (hStore.incidents ?? []).map((inc) => {
+    if (inc.incident_id !== incidentId) return inc;
+    target = { ...inc, state: INCIDENT_STATES.ESCALATED, last_observed_at: nowIso };
+    return target;
+  });
+  if (!target) return { ok: false, error: "Incident not found." };
+  await saveHealthStore({ ...hStore, updatedAt: nowIso, incidents });
+  await emitNotificationAction({
+    project_id: resolveProject(shared("itcc.project")),
+    source_agent_id: target.agent_id,
+    task_id: target.task_id,
+    event_type: "agent_failed",
+    severity: "critical",
+    title: `Escalated Incident: ${target.agent_id}`,
+    description: target.description,
+    source_reference: `inc:${target.incident_id}`,
+  });
+  return { ok: true, incident: target };
+}
+
+export async function toggleAgentMonitoringAction(agentId) {
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const key = heartbeatKey(wsId, agentId);
+  const hStore = getHealthStore();
+  const curDisabled = Boolean(hStore.config?.disabledAgents?.[key]);
+  const nextDisabled = { ...(hStore.config?.disabledAgents ?? {}) };
+  if (curDisabled) delete nextDisabled[key];
+  else nextDisabled[key] = true;
+  await saveHealthStore({
+    ...hStore,
+    updatedAt: new Date().toISOString(),
+    config: { ...hStore.config, disabledAgents: nextDisabled },
+  });
+  return { ok: true, enabled: curDisabled };
+}
+
+export async function setRecoveryModeAction(mode) {
+  const hStore = getHealthStore();
+  await saveHealthStore({
+    ...hStore,
+    updatedAt: new Date().toISOString(),
+    policies: { ...hStore.policies, globalMode: mode },
+  });
+  return { ok: true, mode };
+}
+
+// ---------------------------------------------------------------------------
+// Centralized Automatic Knowledge Extraction Trigger
+// ---------------------------------------------------------------------------
+
+const recentLearningFingerprints = new Map();
+
+export async function triggerAutomaticLearningAction({
+  trigger = LEARNING_TRIGGERS.SESSION_COMPLETED,
+  projectId = null,
+  agentId = null,
+  task = null,
+  workRecord = null,
+  observations = [],
+  toolResults = [],
+  errors = [],
+  attemptedSolutions = [],
+  successfulSolutions = [],
+  constraints = [],
+  userFeedback = "",
+  rawText = "",
+  verified = true,
+  saveSkillsFn = null,
+} = {}) {
+  try {
+    const ws = projectId
+      ? getWorkspacesStore().workspaces.find((w) => w.name === projectId || w.workspace_id === projectId)
+      : getActiveWorkspace();
+    const project = ws?.name ?? resolveProject(shared("itcc.project"));
+    const wsId = ws?.workspace_id ?? project;
+
+    // Attach active or latest task / workRecord for this agent if not explicitly supplied
+    const resolvedTask =
+      task ??
+      (agentId
+        ? getTasksStore().tasks.find(
+            (t) =>
+              t.project_id === project &&
+              !t.archived &&
+              (t.assigned_agent === agentId || t.current_executing_agent === agentId),
+          ) ?? null
+        : null);
+    const resolvedWork =
+      workRecord ??
+      (resolvedTask
+        ? getWorklogStore().workItems.find((w) => w.task_id === resolvedTask.task_id) ?? null
+        : null);
+
+    const fp = `${trigger}::${wsId}::${resolvedTask?.task_id ?? agentId ?? "sys"}::${String(rawText || observations[0] || successfulSolutions[0] || userFeedback).slice(0, 60)}`;
+    const now = Date.now();
+    if (recentLearningFingerprints.has(fp) && now - recentLearningFingerprints.get(fp) < 30_000) {
+      return { ok: true, duplicate: true };
+    }
+    recentLearningFingerprints.set(fp, now);
+
+    const curLearning = getLearningStore();
+    const curMem = getMemoryStore();
+    const curSkills = getSkillsStore();
+
+    const res = runCentralizedKnowledgeExtraction({
+      trigger,
+      workspaceId: wsId,
+      componentId: resolvedTask?.component_id ?? null,
+      agentId,
+      task: resolvedTask,
+      workRecord: resolvedWork,
+      observations,
+      toolResults,
+      errors,
+      attemptedSolutions,
+      successfulSolutions,
+      constraints,
+      userFeedback,
+      rawText,
+      verified,
+      learningStore: curLearning,
+      memoryStore: curMem,
+      skillsStore: curSkills,
+    });
+
+    let trace = res.trace;
+    if (res.ok && !res.skipped) {
+      if (res.memoryStore !== curMem) {
+        await saveMemory(res.memoryStore);
+      }
+
+      if (res.persistedSkillIds.length > 0 && res.skillsStore !== curSkills) {
+        const persistFn = saveSkillsFn ?? saveSkills;
+        let savedOk = false;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const sr = await persistFn(res.skillsStore);
+            if (sr && sr.ok === false) {
+              lastErr = sr.error ?? "Persistence returned ok:false";
+            } else {
+              savedOk = true;
+              break;
+            }
+          } catch (err) {
+            lastErr = err?.message ?? String(err);
+          }
+        }
+
+        if (!savedOk) {
+          trace = {
+            ...trace,
+            decision: "LEARNING_FAILED",
+            persistence_status: "failed",
+            registry_status: "not_persisted",
+            error_details: redactSensitive(lastErr || "Unknown persistence failure"),
+          };
+          const failedLrn = {
+            ...curLearning,
+            updatedAt: new Date().toISOString(),
+            traces: [trace, ...(curLearning.traces ?? [])].slice(0, 100),
+          };
+          await saveLearning(failedLrn);
+          return { ok: false, error: trace.error_details, trace };
+        }
+
+        // Verify skill is discoverable in registry
+        const verifiedInRegistry = res.persistedSkillIds.every((id) =>
+          (getSkillsStore().skills ?? []).some((s) => s.skill_id === id),
+        );
+        trace = {
+          ...trace,
+          persistence_status: "persisted",
+          registry_status: verifiedInRegistry ? "verified_in_registry" : "registry_mismatch",
+        };
+
+        await recordActivity({
+          project_id: project,
+          agent_id: agentId ?? "system",
+          task_id: resolvedTask?.task_id ?? null,
+          event_type: "status_changed",
+          description: `AutoSkill (${trace.decision}): persisted ${res.persistedSkillIds.join(", ")} (${trace.skill_candidate}).`,
+          execution_status: "ok",
+          source_reference: `lex:${trace.learning_execution_id}`,
+          evidence_type: EVIDENCE_TYPES.SYSTEM_ORCHESTRATION,
+        });
+      }
+    }
+
+    if (trace) {
+      const nextLrn = {
+        ...curLearning,
+        updatedAt: new Date().toISOString(),
+        traces: [trace, ...(curLearning.traces ?? [])].slice(0, 100),
+      };
+      await saveLearning(nextLrn);
+    }
+
+    return { ...res, trace };
+  } catch (err) {
+    return { ok: false, error: redactSensitive(err?.message ?? String(err)) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MVP 10 — Workflow Builder & Task Scheduler Controller Actions
+// ---------------------------------------------------------------------------
+
+export async function duplicateWorkflowToWorkspaceAction(sourceWorkflowId) {
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const res = duplicateWorkflowToWorkspace(getWorkflowsStore(), sourceWorkflowId, wsId);
+  if (!res.ok) return res;
+  await saveWorkflowsStore(res.store);
+  return res;
+}
+
+export async function toggleWorkflowEnabledAction(workflowId) {
+  const wf = (getWorkflowsStore().workflows ?? []).find((w) => w.workflow_id === workflowId);
+  if (!wf) return { ok: false, error: "Workflow not found." };
+  const res = updateWorkflowInStore(getWorkflowsStore(), workflowId, { enabled: !wf.enabled });
+  if (!res.ok) return res;
+  await saveWorkflowsStore(res.store);
+  return res;
+}
+
+export async function reorderWorkflowStageAction(workflowId, stageId, direction) {
+  const wf = (getWorkflowsStore().workflows ?? []).find((w) => w.workflow_id === workflowId);
+  if (!wf) return { ok: false, error: "Workflow not found." };
+  const stages = [...wf.stages];
+  const idx = stages.findIndex((s) => s.stage_id === stageId);
+  const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= stages.length) return { ok: false, error: "Cannot move stage." };
+  [stages[idx], stages[swapIdx]] = [stages[swapIdx], stages[idx]];
+  const res = updateWorkflowInStore(getWorkflowsStore(), workflowId, { stages });
+  if (!res.ok) return res;
+  await saveWorkflowsStore(res.store);
+  return res;
+}
+
+export async function addWorkflowStageAction(workflowId, stageInput) {
+  const wf = (getWorkflowsStore().workflows ?? []).find((w) => w.workflow_id === workflowId);
+  if (!wf) return { ok: false, error: "Workflow not found." };
+  const stages = [...wf.stages, { ...stageInput, stage_id: `stg-${Date.now().toString(36)}` }];
+  const res = updateWorkflowInStore(getWorkflowsStore(), workflowId, { stages });
+  if (!res.ok) return res;
+  await saveWorkflowsStore(res.store);
+  return res;
+}
+
+export async function enqueueTaskWorkflowAction(task, explicitWorkflowId = null) {
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const resolved = resolveWorkflowForTask(getWorkflowsStore(), {
+    workspaceId: wsId,
+    componentId: task.component_id ?? null,
+    taskType: task.task_type ?? "feature",
+    explicitWorkflowId,
+  });
+  if (!resolved.ok) return resolved;
+  const enq = createWorkflowExecutionInstance(getSchedulerStore(), {
+    workflow: resolved.workflow,
+    task,
+    workspaceId: wsId,
+    componentId: task.component_id ?? null,
+  });
+  if (!enq.duplicate) await saveSchedulerStore(enq.store);
+  return enq;
+}
+
+export async function toggleSchedulerPausedAction() {
+  const cur = getSchedulerStore();
+  await saveSchedulerStore(setSchedulerPaused(cur, !cur.config?.paused));
+  return { ok: true, paused: !cur.config?.paused };
+}
+
+export async function setSchedulerModeAction(mode) {
+  const cur = getSchedulerStore();
+  await saveSchedulerStore({
+    ...cur,
+    updatedAt: new Date().toISOString(),
+    config: { ...cur.config, mode },
+  });
+  return { ok: true, mode };
+}
+
+export async function updateQueueEntryStateAction(queueEntryId, nextState, reason = null) {
+  const next = setQueueEntryState(getSchedulerStore(), queueEntryId, nextState, reason);
+  await saveSchedulerStore(next);
+  return { ok: true };
+}
+
+export async function setQueueEntryPriorityAction(queueEntryId, priority) {
+  const next = setQueueEntryPriority(getSchedulerStore(), queueEntryId, priority);
+  await saveSchedulerStore(next);
+  return { ok: true };
+}
+
+export async function dispatchSchedulerTickAction() {
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+
+  const secPolicy = resolveEffectiveSecurityPolicy(getSecurityStore(), { workspaceId: wsId });
+  const resCheck = evaluateResourceThresholds(getResourceSnapshot(), secPolicy.resource_thresholds, resourceBreachState);
+  if (resCheck.shouldDeferScheduler) {
+    return { ok: false, reason: `Scheduler deferred by resource policy: ${resCheck.alerts.map((a) => a.message).join(" ")}` };
+  }
+
+  const roles = getActiveProjectRoles({ projectId: project });
+  const runtime = getLiveRuntime();
+  const healthSnap = getWorkspaceHealthSnapshot(project);
+
+  const pick = selectNextDispatch(getSchedulerStore(), {
+    rolesByWorkspace: { [wsId]: roles },
+    runtimeByWorkspace: { [wsId]: runtime },
+    healthByWorkspace: { [wsId]: healthSnap.byRole },
+    providerProbes: shared("itcc.providers") ?? {},
+    workingDirByWorkspace: { [wsId]: ws?.root_dir ?? null },
+  });
+  if (!pick.ok) return pick;
+
+  const disp = markQueueDispatched(getSchedulerStore(), pick.entry.queue_entry_id, {
+    agentId: pick.agent.id,
+    sessionId: pick.sessionId,
+    workingDir: ws?.root_dir ?? null,
+  });
+  if (disp.ok) await saveSchedulerStore(disp.store);
+  return { ok: true, entry: pick.entry, agent: pick.agent };
+}
+
+// ---------------------------------------------------------------------------
+// MVP 11 — Security & Risk Center Controller Actions
+// ---------------------------------------------------------------------------
+
+let resourceBreachState = {};
+
+export async function sampleSystemResourcesAction() {
+  if (checking()) return { ok: false };
+  const platform = win()?.platform ?? "windows";
+  const snap = await collectSystemMetrics(exec, platform);
+  setShared("itcc.resources", snap);
+
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const policy = resolveEffectiveSecurityPolicy(getSecurityStore(), { workspaceId: wsId });
+  const check = evaluateResourceThresholds(snap, policy.resource_thresholds, resourceBreachState);
+  resourceBreachState = check.breachState;
+
+  for (const alert of check.alerts) {
+    await emitNotificationAction({
+      project_id: project,
+      source_agent_id: "system",
+      event_type: "execution_error",
+      severity: alert.severity === "critical" ? "critical" : "warning",
+      title: `Resource Alert (${alert.metric.toUpperCase()})`,
+      description: alert.message,
+      source_reference: `res:${alert.metric}`,
+    });
+  }
+  return { ok: true, snapshot: snap, alerts: check.alerts };
+}
+
+export async function runSecurityScanAction() {
+  if (checking()) return { ok: false, error: "Unavailable in check mode." };
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const root = ws?.root_dir || detectRepoPathForProject(project);
+  if (!root) return { ok: false, error: "No workspace directory configured." };
+
+  const ps = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    `$files = Get-ChildItem -Path '${root.replace(/'/g, "''")}' -Recurse -File -Include *.js,*.mjs,*.ts,*.tsx,*.py,*.json | Where-Object { $_.FullName -notmatch 'node_modules|\\\\.git|backups|dist' } | Select-Object -First 40`,
+    "$out = @($files | ForEach-Object { [pscustomobject]@{ file=$_.FullName.Substring(" + root.length + ").TrimStart('\\','/'); content=(Get-Content $_.FullName -Raw) } })",
+    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 3}",
+  ].join("\n");
+
+  const execRes = await exec("pwsh", ["-NoProfile", "-Command", ps], { timeout: 15000 });
+  if (!execRes?.ok) return { ok: false, error: execRes?.stderr || "Security scan failed." };
+
+  let files = [];
+  try {
+    const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
+    files = Array.isArray(parsed) ? parsed : [parsed];
+  } catch (err) {
+    return { ok: false, error: `Scan output parse error: ${err?.message ?? err}` };
+  }
+
+  const allFindings = [];
+  for (const f of files) {
+    if (!f?.file || !f?.content) continue;
+    allFindings.push(...scanSourceContent({ workspaceId: wsId, file: f.file, content: f.content }));
+  }
+
+  const rec = recordSecurityFindings(getSecurityStore(), allFindings, {
+    scanMeta: {
+      workspace_id: wsId,
+      tool_used: "static+secret-scanner",
+      coverage: `${files.length} file(s) scanned`,
+      finding_count: allFindings.length,
+    },
+  });
+  await saveSecurityStore(rec.store);
+
+  const critOrHigh = allFindings.filter((f) => f.severity === "critical" || f.severity === "high").length;
+  if (rec.addedCount > 0 && critOrHigh > 0) {
+    await emitNotificationAction({
+      project_id: project,
+      source_agent_id: "security",
+      event_type: "agent_failed",
+      severity: "critical",
+      title: `Security Scan: ${rec.addedCount} new finding(s)`,
+      description: `Detected ${critOrHigh} critical/high finding(s) across ${files.length} scanned files.`,
+      source_reference: `scan:${wsId}`,
+    });
+  }
+
+  return { ok: true, scannedFiles: files.length, addedCount: rec.addedCount, reopenedCount: rec.reopenedCount };
+}
+
+export async function transitionFindingStatusAction(findingId, nextStatus, opts = {}) {
+  const res = transitionFindingStatus(getSecurityStore(), findingId, nextStatus, opts);
+  if (!res.ok) return res;
+  await saveSecurityStore(res.store);
+  return res;
+}
+
+export async function acceptFindingRiskAction(findingId, reason) {
+  const res = acceptFindingRisk(getSecurityStore(), findingId, {
+    actor: "product-owner",
+    reason,
+  });
+  if (!res.ok) return res;
+  await saveSecurityStore(res.store);
+  return res;
+}
+
+export async function toggleSecurityPolicyFlagAction(flagKey) {
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const cur = getSecurityStore();
+  const curWsPol = cur.policies?.byWorkspace?.[wsId] ?? {};
+  const eff = resolveEffectiveSecurityPolicy(cur, { workspaceId: wsId });
+  const nextVal = !eff[flagKey];
+  const nextStore = {
+    ...cur,
+    updatedAt: new Date().toISOString(),
+    policies: {
+      ...cur.policies,
+      byWorkspace: {
+        ...cur.policies.byWorkspace,
+        [wsId]: { ...curWsPol, [flagKey]: nextVal },
+      },
+    },
+    riskHistory: [
+      {
+        event_id: `rh-${Date.now().toString(36)}`,
+        finding_id: null,
+        workspace_id: wsId,
+        action: `policy:${flagKey}`,
+        actor: "product-owner",
+        detail: `Set ${flagKey}=${nextVal}`,
+        timestamp: new Date().toISOString(),
+      },
+      ...(cur.riskHistory ?? []),
+    ].slice(0, 300),
+  };
+  await saveSecurityStore(nextStore);
+  return { ok: true, value: nextVal };
+}
+
+export async function auditCommandAction(command, { agentId = null, taskId = null, approved = false } = {}) {
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const cls = classifyCommandRisk(command, { workspaceRoot: ws?.root_dir ?? null });
+  const rec = recordCommandAudit(getSecurityStore(), {
+    workspaceId: wsId,
+    agentId,
+    taskId,
+    classification: cls,
+    approved,
+  });
+  await saveSecurityStore(rec.store);
+  return { ...rec.entry, requires_approval: cls.requires_approval };
+}
+
+// ---------------------------------------------------------------------------
+// MVP 12 & 14 — Code Intelligence Indexing & Task Checkpoint Actions
+// ---------------------------------------------------------------------------
+
+export async function reindexWorkspaceCodeAction() {
+  if (checking()) return { ok: false, error: "Unavailable in check mode." };
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const root = ws?.root_dir || detectRepoPathForProject(project);
+  if (!root) return { ok: false, error: "No workspace directory configured." };
+
+  const ps = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    `$files = Get-ChildItem -Path '${root.replace(/'/g, "''")}' -Recurse -File | Where-Object { $_.FullName -notmatch 'node_modules|\\\\.git|backups|dist' } | Select-Object -First 60`,
+    "$out = @($files | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring(" + root.length + ").TrimStart('\\','/'); mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds); content=(Get-Content $_.FullName -Raw) } })",
+    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 3}",
+  ].join("\n");
+
+  const execRes = await exec("pwsh", ["-NoProfile", "-Command", ps], { timeout: 15000 });
+  if (!execRes?.ok) return { ok: false, error: execRes?.stderr || "Indexing failed." };
+
+  let files = [];
+  try {
+    const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
+    files = Array.isArray(parsed) ? parsed : [parsed];
+  } catch (err) {
+    return { ok: false, error: `Index parse error: ${err?.message ?? err}` };
+  }
+
+  const res = indexWorkspaceFiles(getCodeIntelStore(), wsId, files);
+  await saveCodeIntelStore(res.store);
+  return res;
+}
+
+export async function createCheckpointForTaskAction(taskId, eventType = "significant_work") {
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const task = getTasksStore().tasks.find((t) => t.task_id === taskId);
+  if (!task) return { ok: false, error: "Task not found." };
+
+  const gitSnap = getLiveGitSnapshot(project);
+  const changedFiles = [
+    ...(gitSnap?.status?.staged ?? []),
+    ...(gitSnap?.status?.unstaged ?? []),
+    ...(gitSnap?.status?.untracked ?? []),
+  ];
+
+  const ckRes = createTaskCheckpoint(getCheckpointStore(), {
+    event_type: eventType,
+    workspace_id: wsId,
+    component_id: task.component_id ?? null,
+    task_id: task.task_id,
+    agent_id: task.assigned_agent ?? null,
+    objective: task.title,
+    completed_work: task.execution_result ?? "",
+    pending_work: task.description ?? "",
+    changed_files: changedFiles,
+    runtime_state: task.status,
+  });
+  await saveCheckpointStore(ckRes.store);
+  return ckRes;
 }

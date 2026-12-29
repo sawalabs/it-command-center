@@ -4,8 +4,6 @@ import { NAV_ITEMS, DEFAULT_PROJECTS } from "./nav.js";
 import { ROLE_ORDER } from "./roles.js";
 
 export function normalizeNav(id) {
-  if (id === "pull-requests") return "changes";
-  if (id === "cicd") return "build-test";
   return NAV_ITEMS.some((item) => item.id === id) ? id : "kanban";
 }
 
@@ -46,16 +44,12 @@ export function resolveBranch(current, branches = []) {
 export function commandToNav(cmd) {
   const map = {
     "nav-overview": "overview",
-    "nav-workspaces": "workspaces",
     "nav-agents": "agents",
     "nav-kanban": "kanban",
     "nav-inbox": "inbox",
     "nav-approvals": "approvals",
-    "nav-changes": "changes",
-    "nav-prs": "changes",
     "nav-memory": "memory",
-    "nav-build-test": "build-test",
-    "nav-cicd": "build-test",
+    "nav-security": "security",
     "nav-settings": "settings",
   };
   return map[cmd] ?? null;

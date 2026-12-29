@@ -291,17 +291,6 @@ export function renderKanbanBoard(view, project, notice) {
             },
             { size: 10.5, px: 7, py: 2 },
           ),
-        )
-        .child(
-          retroButton(
-            "kf-arch",
-            kf.includeArchived ? "Archived: ON" : "Archived: OFF",
-            (_e, cx) => {
-              view.kanbanFilters = { ...kf, includeArchived: !kf.includeArchived };
-              cx.notify();
-            },
-            { size: 10.5, px: 7, py: 2, active: kf.includeArchived },
-          ),
         ),
     )
     .when(Boolean(notice), (el) =>

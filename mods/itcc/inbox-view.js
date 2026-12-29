@@ -24,7 +24,7 @@ import {
   retryInboxMessageAction,
   cancelInboxMessageAction,
   markInboxThreadReadAction,
-  archiveInboxThreadAction,
+  deleteInboxThreadAction,
   focusRole,
 } from "./controller.js";
 
@@ -254,17 +254,6 @@ export function renderInboxView(host, project) {
                   cx.notify();
                 },
                 { size: 10.5, px: 7, py: 2 },
-              ),
-            )
-            .child(
-              retroButton(
-                "inf-arch",
-                f.includeArchived ? "[ ARCHIVED ]" : "[ ACTIVE ]",
-                (_e, cx) => {
-                  host.inboxFilters = { ...f, includeArchived: !f.includeArchived };
-                  cx.notify();
-                },
-                { active: Boolean(f.includeArchived), size: 10.5, px: 7, py: 2 },
               ),
             ),
         ),
@@ -583,18 +572,24 @@ export function renderInboxView(host, project) {
                         )
                         .child(
                           retroButton(
-                            "thr-archive",
-                            selectedThread.archived ? "[ RESTORE ]" : "[ ARCHIVE ]",
+                            "thr-delete",
+                            host.confirmDelThreadId === selectedThread.thread_id
+                              ? "[ CONFIRM DEL ]"
+                              : "[ DELETE ]",
                             (_e, cx) => {
+                              if (host.confirmDelThreadId !== selectedThread.thread_id) {
+                                host.confirmDelThreadId = selectedThread.thread_id;
+                                cx.notify();
+                                return;
+                              }
+                              host.confirmDelThreadId = null;
                               cx.spawn(async (cx) => {
-                                await archiveInboxThreadAction(
-                                  selectedThread.thread_id,
-                                  !selectedThread.archived,
-                                );
+                                await deleteInboxThreadAction(selectedThread.thread_id);
+                                host.selectedThreadId = null;
                                 cx.notify();
                               });
                             },
-                            { size: 10.5, px: 6, py: 2 },
+                            { size: 10.5, px: 6, py: 2, danger: true },
                           ),
                         ),
                     ),
