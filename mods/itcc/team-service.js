@@ -460,3 +460,37 @@ export function ensureProjectTeam(configStore, projectId) {
   }
   return createMinimalTeamTemplate();
 }
+
+export function buildWorkspaceScopedRoleId(targetWorkspaceName, sourceRoleId, existingRoles = []) {
+  const wsSlug = slugifyId(targetWorkspaceName || "workspace") || "workspace";
+  let baseSlug = slugifyId(sourceRoleId || "agent") || "agent";
+  if (baseSlug.startsWith(`${wsSlug}-`) && baseSlug.length > wsSlug.length + 1) {
+    baseSlug = baseSlug.slice(wsSlug.length + 1);
+  }
+  const baseId = `${wsSlug}-${baseSlug}`;
+  const used = new Set((existingRoles ?? []).map((r) => r.id));
+  if (!used.has(baseId)) return baseId;
+  let n = 2;
+  while (used.has(`${baseId}-${n}`)) n++;
+  return `${baseId}-${n}`;
+}
+
+export function copyRoleFromWorkspace(targetTeam, sourceRole, targetWorkspaceName) {
+  if (!sourceRole || typeof sourceRole !== "object") {
+    return { ok: false, error: "Source role not found." };
+  }
+  const newId = buildWorkspaceScopedRoleId(targetWorkspaceName, sourceRole.id, targetTeam?.roles ?? []);
+  const coordinatorId = targetTeam?.primary_coordinator_id || "product-owner";
+  return addCustomRole(
+    targetTeam,
+    {
+      ...sourceRole,
+      id: newId,
+      cwd: "",
+      reports_to: coordinatorId === newId ? "product-owner" : coordinatorId,
+      enabled: true,
+      archived: false,
+    },
+    { workspaceName: targetWorkspaceName },
+  );
+}

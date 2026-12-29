@@ -81,6 +81,7 @@ import {
   addCustomRole,
   editRoleInTeam,
   duplicateRoleInTeam,
+  copyRoleFromWorkspace,
   reorderRoleInTeam,
   archiveRoleInTeam,
   unarchiveRoleInTeam,
@@ -1201,6 +1202,25 @@ export async function duplicateRoleAction(roleId) {
   const res = duplicateRoleInTeam(team, roleId);
   if (!res.ok) return res;
   const saved = await saveProjectTeam(res.team);
+  return { ok: saved.ok, error: saved.error, role: res.role };
+}
+
+export async function copyRoleFromWorkspaceAction(sourceWorkspaceId, sourceRoleId, targetProject = null) {
+  const wsStore = getWorkspacesStore();
+  const workspaces = wsStore.workspaces ?? [];
+  const sourceWs = workspaces.find((w) => w.workspace_id === sourceWorkspaceId || w.name === sourceWorkspaceId);
+  if (!sourceWs) return { ok: false, error: "Source workspace not found." };
+  const sourceRole = (sourceWs.team?.roles ?? []).find((r) => r.id === sourceRoleId);
+  if (!sourceRole) return { ok: false, error: "Source role not found." };
+
+  const targetWs = targetProject
+    ? workspaces.find((w) => w.name === targetProject || w.workspace_id === targetProject) ?? getActiveWorkspace()
+    : getActiveWorkspace();
+  const targetName = targetWs?.name ?? targetProject ?? "workspace";
+  const team = getActiveProjectTeam(targetName);
+  const res = copyRoleFromWorkspace(team, sourceRole, targetName);
+  if (!res.ok) return res;
+  const saved = await saveProjectTeam(res.team, targetName);
   return { ok: saved.ok, error: saved.error, role: res.role };
 }
 

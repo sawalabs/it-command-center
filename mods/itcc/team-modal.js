@@ -13,13 +13,16 @@ import {
 } from "./ui.js";
 import { AVAILABLE_AVATARS, ACTIVATION_POLICIES } from "./roles.js";
 import { PROVIDERS } from "./providers.js";
-import { getSortedRoles } from "./team-service.js";
+import { getSortedRoles, buildWorkspaceScopedRoleId } from "./team-service.js";
 import {
+  getActiveWorkspace,
+  getWorkspacesStore,
   getActiveProjectTeam,
   getTasksStore,
   addCustomRoleAction,
   saveRoleConfiguration,
   duplicateRoleAction,
+  copyRoleFromWorkspaceAction,
   reorderRoleAction,
   toggleRoleEnabled,
   setPrimaryCoordinatorAction,
@@ -794,6 +797,123 @@ export function renderTeamManagementModal(view, project, overlayId) {
       );
   };
 
+  const renderImportTab = () => {
+    const activeWs = getActiveWorkspace();
+    const targetName = activeWs?.name ?? project;
+    const otherWorkspaces = (getWorkspacesStore().workspaces ?? []).filter(
+      (w) => w.workspace_id !== activeWs?.workspace_id && w.name !== targetName,
+    );
+
+    return v_flex()
+      .flex_1()
+      .min_h(0)
+      .w_full()
+      .gap(8)
+      .overflow_y_scrollbar()
+      .when(otherWorkspaces.length === 0, (el) =>
+        el.child(
+          div()
+            .p(12)
+            .bg(C.card)
+            .border_1()
+            .border_color(C.borderInner)
+            .text_size(11.5)
+            .text_color(C.muted)
+            .child("No other workspaces found. Create another workspace to import/copy roles from it."),
+        ),
+      )
+      .children(
+        otherWorkspaces.map((ws) => {
+          const srcRoles = (ws.team?.roles ?? []).filter((r) => !r.archived);
+          return v_flex()
+            .id(`tm-imp-ws-${ws.workspace_id}`)
+            .w_full()
+            .p(10)
+            .gap(6)
+            .bg(C.card)
+            .border_1()
+            .border_color(C.border)
+            .child(
+              h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(sectionBadge(ws.name))
+                .child(
+                  div()
+                    .text_size(10.5)
+                    .text_color(C.muted)
+                    .child(`${srcRoles.length} role(s) • ${ws.root_dir || "no root"}`),
+                ),
+            )
+            .when(srcRoles.length === 0, (el) =>
+              el.child(div().text_size(11).text_color(C.dim).child("No active roles in this workspace.")),
+            )
+            .children(
+              srcRoles.map((sr) => {
+                const previewId = buildWorkspaceScopedRoleId(targetName, sr.id, team.roles);
+                return h_flex()
+                  .id(`tm-imp-role-${ws.workspace_id}-${sr.id}`)
+                  .w_full()
+                  .p(7)
+                  .items_center()
+                  .justify_between()
+                  .gap(8)
+                  .bg(C.panel)
+                  .border_1()
+                  .border_color(C.borderInner)
+                  .child(
+                    h_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .items_center()
+                      .gap(8)
+                      .child(pixelAvatar(sr.avatar, 24, 24))
+                      .child(
+                        v_flex()
+                          .flex_1()
+                          .min_w(0)
+                          .gap(2)
+                          .child(
+                            div()
+                              .text_size(12)
+                              .font_semibold()
+                              .text_color(C.text)
+                              .child(`${sr.name} (${sr.role})`),
+                          )
+                          .child(
+                            div()
+                              .truncate()
+                              .text_size(10.5)
+                              .text_color(C.muted)
+                              .child(`Copy ID: ${previewId} • ${sr.provider}/${sr.model || "default"} • cwd -> target root`),
+                          ),
+                      ),
+                  )
+                  .child(
+                    retroButton(
+                      `tm-copy-${ws.workspace_id}-${sr.id}`,
+                      "[ COPY ROLE ]",
+                      (_e, cx) => {
+                        cx.spawn(async (cx) => {
+                          const res = await copyRoleFromWorkspaceAction(ws.workspace_id, sr.id, project);
+                          if (res.ok) {
+                            setBanner(`Copied "${sr.name}" from ${ws.name} as "${res.role.id}" (cwd reset to target workspace).`);
+                          } else {
+                            setBanner(res.error ?? "Failed to copy role.", true);
+                          }
+                          cx.notify();
+                        });
+                      },
+                      { size: 10.5, px: 8, py: 3 },
+                    ),
+                  );
+              }),
+            );
+        }),
+      );
+  };
+
   return v_flex()
     .id("itcc-team-mgmt")
     .size_full()
@@ -846,6 +966,17 @@ export function renderTeamManagementModal(view, project, overlayId) {
                 { active: tab === "add", size: 11 },
               ),
             )
+            .child(
+              retroButton(
+                "tmtab-import",
+                "[ IMPORT FROM WORKSPACE ]",
+                (_e, cx) => {
+                  view.teamTab = "import";
+                  cx.notify();
+                },
+                { active: tab === "import", size: 11 },
+              ),
+            )
             .when(tab === "edit" && Boolean(view.editingRoleId), (el) =>
               el.child(
                 retroButton(
@@ -881,6 +1012,8 @@ export function renderTeamManagementModal(view, project, overlayId) {
         ? renderRoleFormTab(false)
         : tab === "edit"
           ? renderRoleFormTab(true)
-          : renderRosterTab(),
+          : tab === "import"
+            ? renderImportTab()
+            : renderRosterTab(),
     );
 }
