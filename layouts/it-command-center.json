@@ -1,0 +1,179 @@
+{
+  "id": "root",
+  "type": "column",
+  "title": "IT Command Center",
+  "preview": "layouts/it-command-center.svg",
+  "theme": "graphite",
+  "font": "JetBrains Mono",
+  "ui_font": "JetBrains Mono",
+  "font_size": 13,
+  "terminal_padding": [8, 12],
+  "colors": {
+    "background": "#202321",
+    "canvas": "#1c1e1d",
+    "chrome": "#1c1e1d",
+    "surface": "#232624",
+    "popover": "#262a27",
+    "raised": "#2c312d",
+    "hover": "#2c312d",
+    "selected": "#3c443c",
+    "border": "#525951",
+    "input": "#636b61",
+    "foreground": "#d9d8ce",
+    "muted": "#a4a89e",
+    "dim": "#7f857c",
+    "accent": "#7b9a72",
+    "accent_foreground": "#1c1e1d",
+    "solid": "#7b9a72",
+    "solid_foreground": "#1c1e1d",
+    "selection": "#3c443c",
+    "working": "#94b982",
+    "blocked": "#d2b172",
+    "done": "#7daea3",
+    "idle": "#9ca39e",
+    "unknown": "#7f857c"
+  },
+  "background": "#1c1e1d",
+  "padding": 8,
+  "gap": 8,
+  "resizable": false,
+  "children": [
+    {
+      "id": "topbar",
+      "type": "block",
+      "size": {
+        "px": 44
+      },
+      "content": {
+        "mod": "itcc",
+        "props": {
+          "part": "topbar"
+        }
+      }
+    },
+    {
+      "id": "body",
+      "type": "row",
+      "size": {
+        "weight": 1
+      },
+      "gap": 8,
+      "children": [
+        {
+          "id": "left-sidebar",
+          "type": "block",
+          "size": {
+            "px": 184
+          },
+          "min": 150,
+          "max": 260,
+          "content": {
+            "mod": "itcc",
+            "props": {
+              "part": "sidebar"
+            }
+          }
+        },
+        {
+          "id": "center-column",
+          "type": "column",
+          "size": {
+            "weight": 1
+          },
+          "gap": 8,
+          "divider": {
+            "width": 1,
+            "color": "#1c1e1d",
+            "hover": "#7b9a72",
+            "active": "#7b9a72"
+          },
+          "children": [
+            {
+              "id": "main-module",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 240,
+              "content": {
+                "mod": "itcc",
+                "props": {
+                  "part": "main"
+                }
+              }
+            },
+            {
+              "id": "terminal-box",
+              "type": "column",
+              "size": {
+                "px": 250
+              },
+              "min": 160,
+              "background": "#202321",
+              "border": {
+                "width": 1,
+                "color": "#525951"
+              },
+              "resizable": false,
+              "children": [
+                {
+                  "id": "term-tabs",
+                  "type": "block",
+                  "size": {
+                    "px": 36
+                  },
+                  "content": {
+                    "mod": "itcc",
+                    "props": {
+                      "part": "term-tabs"
+                    }
+                  }
+                },
+                {
+                  "id": "live-terminal",
+                  "type": "block",
+                  "size": {
+                    "weight": 1
+                  },
+                  "background": "#202321",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 1,
+                      "background": "#202321",
+                      "border": {
+                        "width": 1,
+                        "color": "#444b43"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "#7b9a72"
+                      },
+                      "focus_lone": false,
+                      "lone": false
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "right-sidebar",
+          "type": "block",
+          "size": {
+            "px": 276
+          },
+          "min": 230,
+          "max": 360,
+          "content": {
+            "mod": "itcc",
+            "props": {
+              "part": "right"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

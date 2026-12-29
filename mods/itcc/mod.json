@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "palette": [
+    {
+      "title": "Switch to IT Command Center",
+      "command": "layout.switch",
+      "args": { "name": "it-command-center" },
+      "words": "itcc command center retro kanban division"
+    }
+  ]
+}
