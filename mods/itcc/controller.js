@@ -1328,6 +1328,10 @@ export async function launchRole(roleId, opts = {}) {
   const workspaceCwd = getWorkspaceWorkingDir(activeWs) || null;
   const effectiveCwdOverride = opts.cwdOverride || role.cwd || workspaceCwd;
 
+  const home = String(appHome() ?? "").replace(/[\\/]+$/, "");
+  const sep = home.includes("\\") ? "\\" : "/";
+  const itccDataDir = home ? `${home}${sep}data${sep}itcc` : null;
+
   const res = await startAgentSession({
     roleCfg: role,
     currentRuntime: runtime,
@@ -1335,6 +1339,7 @@ export async function launchRole(roleId, opts = {}) {
     workspaceId: activeWs?.workspace_id ?? null,
     workspaceName: activeWs?.name ?? project,
     teamRoles: team.roles ?? [],
+    dataDir: itccDataDir,
     cwdOverride: effectiveCwdOverride,
     initialTask: opts.initialTask ?? null,
     allowDuplicate: allowDup,

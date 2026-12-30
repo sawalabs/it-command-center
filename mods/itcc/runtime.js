@@ -247,12 +247,24 @@ async function checkDirectoryExists(dirPath, execFn, platform = "windows") {
   }
 }
 
+function resolveItccDataDir(dataDir) {
+  const raw = String(dataDir ?? "").trim();
+  if (!raw) return "~/.config/herdr-app/data/itcc";
+  return raw.replace(/[\\/]+$/, "");
+}
+
+function joinDataPath(baseDir, fileName) {
+  const sep = baseDir.includes("\\") ? "\\" : "/";
+  return `${baseDir}${sep}${fileName}`;
+}
+
 export function buildRoleBootstrapPrompt({
   roleCfg,
   projectId,
   workspaceId = null,
   workspaceName = null,
   teamRoles = [],
+  dataDir = null,
   initialTask = null,
 }) {
   const wsLabel = workspaceName || projectId || "default";
@@ -261,12 +273,22 @@ export function buildRoleBootstrapPrompt({
     .map((r) => `${r.id} (${r.name})`)
     .join(", ");
 
+  const itccDataDir = resolveItccDataDir(dataDir);
+  const tasksPath = joinDataPath(itccDataDir, "tasks.v1.json");
+  const configPath = joinDataPath(itccDataDir, "config.v1.json");
+  const workspacesPath = joinDataPath(itccDataDir, "workspaces.v1.json");
+
   const lines = [
     `[ITCC AGENT CONTEXT — acknowledge briefly and stay ready]`,
     `You are "${roleCfg.name}" (role: ${roleCfg.id}) in workspace "${wsLabel}" (workspace_id: ${workspaceId || "default"}, project: ${projectId}).`,
     enabledRoster
       ? `Workspace ITCC Division agents: ${enabledRoster}.`
-      : `Check ~/.config/herdr-app/data/itcc/config.v1.json for this workspace's configured agents.`,
+      : `Check ${configPath} for this workspace's configured agents.`,
+    `ITCC Kanban & Workspace Store (strictly scoped to project_id == "${projectId}"):`,
+    `- Kanban tasks: ${tasksPath} (filter and modify ONLY tasks with project_id == "${projectId}"; never touch tasks from other workspaces).`,
+    `- Team config: ${configPath} (under teamsByProject["${projectId}"]).`,
+    `- Workspaces: ${workspacesPath}.`,
+    `- Access note: use direct file tools (read_file/edit_file) on the absolute paths above; sandboxed shell commands to ${itccDataDir} may return Access is denied.`,
     `Do NOT confuse ITCC workspace agents with built-in CLI subagents (self/research/image-generator).`,
     `To inspect live agents in this workspace, run: hc ls --json (check labels["itcc.workspace"] == "${workspaceId || ""}" or labels["itcc.project"] == "${projectId}").`,
     `To start or message a workspace agent, use hc run --bg --keep --label itcc.workspace=${workspaceId || ""} --label itcc.project="${projectId}" --label itcc.role=<role_id> --name <unique_name> -- <cmd> or hc send <address> "<msg>".`,
@@ -292,6 +314,7 @@ export async function startAgentSession({
   workspaceId = null,
   workspaceName = null,
   teamRoles = [],
+  dataDir = null,
   componentId = null,
   cwdOverride = null,
   initialTask = null,
@@ -380,6 +403,7 @@ export async function startAgentSession({
       workspaceId,
       workspaceName,
       teamRoles,
+      dataDir,
       initialTask,
     });
     args.push(provider.interactivePromptFlag, bootstrap);
