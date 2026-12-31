@@ -5,7 +5,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import {
   buildCommandRegistry,
   searchCommands,
@@ -195,7 +197,7 @@ export function renderCommandPaletteModal(view, overlayId) {
             .child(sectionBadge("COMMAND PALETTE"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(`Workspace: ${activeWs?.name ?? currentProject}`),
             ),
@@ -206,7 +208,7 @@ export function renderCommandPaletteModal(view, overlayId) {
             .gap(6)
             .child(
               div()
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.dim)
                 .child("Up/Down: Navigate • Enter: Run • Esc: Close"),
             )
@@ -228,7 +230,7 @@ export function renderCommandPaletteModal(view, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(12.5)
+            .text_size(uiTextSize(12.5))
             .text_color(C.text),
         ),
     )
@@ -248,7 +250,7 @@ export function renderCommandPaletteModal(view, overlayId) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child(`No commands matching "${query}". Try searching for an agent, task, page, note, or preset.`),
           ),
@@ -286,7 +288,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                       .bg(C.panel)
                       .border_1()
                       .border_color(C.border)
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(C.sage)
                       .child(cmd.categoryLabel.toUpperCase()),
                   )
@@ -298,7 +300,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                       .child(
                         div()
                           .truncate()
-                          .text_size(12)
+                          .text_size(uiTextSize(12))
                           .font_semibold()
                           .text_color(C.text)
                           .child(cmd.title),
@@ -307,7 +309,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                         el.child(
                           div()
                             .truncate()
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.muted)
                             .child(cmd.subtitle),
                         ),
@@ -324,7 +326,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                         .px(4)
                         .py(1)
                         .bg(C.panel)
-                        .text_size(9.5)
+                        .text_size(uiTextSize(9.5))
                         .text_color(C.amber)
                         .child("RECENT"),
                     ),
@@ -337,7 +339,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                         .bg(C.panel)
                         .border_1()
                         .border_color(C.border)
-                        .text_size(9.5)
+                        .text_size(uiTextSize(9.5))
                         .text_color(C.muted)
                         .child(`WS: ${cmd.workspaceName}`),
                     ),
@@ -348,7 +350,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                         .px(4)
                         .py(1)
                         .bg(C.panel)
-                        .text_size(9.5)
+                        .text_size(uiTextSize(9.5))
                         .text_color(C.sage)
                         .child("CONFIRM"),
                     ),

@@ -3,7 +3,9 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
-import { C, sectionBadge, retroButton, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   SKILL_OWNERSHIP_SCOPES,
@@ -96,7 +98,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
             .child(sectionBadge(viewMode === "memory" ? "MEMORY" : viewMode === "skills" ? "SKILLS & LEARNING" : "KNOWLEDGE & SKILLS"))
             .child(
               div()
-                .text_size(12)
+                .text_size(uiTextSize(12))
                 .text_color(C.muted)
                 .child(viewMode === "memory" ? `— ${ws?.name ?? project}` : `— ${ws?.name ?? project} • Policy: ${mode}`),
             ),
@@ -134,7 +136,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
           .bg(C.bg)
           .border_1()
           .border_color(host.knBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.knBanner.ok ? C.green : C.amber)
           .child(host.knBanner.text),
       ),
@@ -194,7 +196,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -256,7 +258,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
               .child(
                 div()
                   .flex_1()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child("No skills in registry yet. Load starter global templates, scan local CLI skills, or search GitHub."),
               )
@@ -320,20 +322,20 @@ export function renderKnowledgeView(host, project, opts = {}) {
                         h_flex()
                           .items_center()
                           .gap(6)
-                          .child(div().text_size(10).font_semibold().text_color(C.purple).child(`[${s.ownership_scope.toUpperCase()}]`))
-                          .child(div().text_size(11.5).font_semibold().text_color(C.text).child(`${s.name} (v${s.version})`))
+                          .child(div().text_size(uiTextSize(10)).font_semibold().text_color(C.purple).child(`[${s.ownership_scope.toUpperCase()}]`))
+                          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`${s.name} (v${s.version})`))
                           .when(s.is_template, (b) =>
-                            b.child(div().text_size(9.5).text_color(C.dim).child("[PREDEFINED TEMPLATE]")),
+                            b.child(div().text_size(uiTextSize(9.5)).text_color(C.dim).child("[PREDEFINED TEMPLATE]")),
                           )
                           .when(s.revalidation_required, (b) =>
-                            b.child(div().text_size(9.5).font_semibold().text_color(C.amber).child("[REVALIDATE]")),
+                            b.child(div().text_size(uiTextSize(9.5)).font_semibold().text_color(C.amber).child("[REVALIDATE]")),
                           ),
                       )
                       .child(
                         h_flex()
                           .items_center()
                           .gap(5)
-                          .child(div().text_size(10).font_semibold().text_color(skillStatusColor(s.status)).child(s.status.toUpperCase()))
+                          .child(div().text_size(uiTextSize(10)).font_semibold().text_color(skillStatusColor(s.status)).child(s.status.toUpperCase()))
                           .child(
                             retroButton(
                               `sk-edit-${s.skill_id}`,
@@ -403,10 +405,10 @@ export function renderKnowledgeView(host, project, opts = {}) {
                           ),
                       ),
                   )
-                  .child(div().text_size(11).text_color(C.muted).child(s.description))
+                  .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(s.description))
                   .child(
                     div()
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(C.dim)
                       .child(
                         `Roles: ${(s.role_assignments ?? []).join(", ") || "all"} • Loaded: ${s.usage_stats?.times_loaded ?? 0}x${s.source_task_id ? ` • Source: ${s.source_task_id}` : ""}`,
@@ -433,7 +435,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No learning evaluations recorded yet. Learning runs automatically only after explicit Product Owner task acceptance."),
             ),
@@ -452,13 +454,13 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   h_flex()
                     .w_full()
                     .justify_between()
-                    .child(div().text_size(11.5).font_semibold().text_color(outcomeColor(ev.outcome)).child(`${ev.outcome.toUpperCase()} — task:${ev.task_id} (rev ${ev.implementation_revision})`))
-                    .child(div().text_size(10).text_color(C.dim).child(formatActivityTime(ev.timestamp))),
+                    .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(outcomeColor(ev.outcome)).child(`${ev.outcome.toUpperCase()} — task:${ev.task_id} (rev ${ev.implementation_revision})`))
+                    .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(formatActivityTime(ev.timestamp))),
                 )
-                .child(div().text_size(11).text_color(C.text).child(ev.reason))
+                .child(div().text_size(uiTextSize(11)).text_color(C.text).child(ev.reason))
                 .child(
                   div()
-                    .text_size(10)
+                    .text_size(uiTextSize(10))
                     .text_color(C.muted)
                     .child(
                       `Acceptance: ${ev.acceptance_ref} • Memories: ${ev.generated_memory_ids.length} • Skill Drafts: ${ev.generated_skill_ids.length}`,
@@ -485,7 +487,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No pending skill drafts or revalidations."),
             ),
@@ -504,7 +506,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   h_flex()
                     .w_full()
                     .justify_between()
-                    .child(div().text_size(12).font_semibold().text_color(C.text).child(`${s.name} (${s.ownership_scope} v${s.version})`))
+                    .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(`${s.name} (${s.ownership_scope} v${s.version})`))
                     .child(
                       h_flex()
                         .gap(5)
@@ -549,7 +551,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                         ),
                     ),
                 )
-                .child(div().text_size(11).text_color(C.muted).child(s.instructions.slice(0, 260))),
+                .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(s.instructions.slice(0, 260))),
             ),
           ),
       ),
@@ -651,7 +653,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -740,14 +742,14 @@ export function renderKnowledgeView(host, project, opts = {}) {
                         .gap(2)
                         .child(
                           div()
-                            .text_size(11.5)
+                            .text_size(uiTextSize(11.5))
                             .font_semibold()
                             .text_color(C.text)
                             .child(`${repo.full_name}  ★ ${repo.stars}`),
                         )
                         .child(
                           div()
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.muted)
                             .child(repo.description || repo.html_url),
                         ),
@@ -825,8 +827,8 @@ export function renderKnowledgeView(host, project, opts = {}) {
                           .flex_1()
                           .min_w(0)
                           .gap(2)
-                          .child(div().text_size(11.5).font_semibold().text_color(C.text).child(f.name))
-                          .child(div().text_size(10).text_color(C.muted).child(`${f.repo} • ${f.path}`)),
+                          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(f.name))
+                          .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(`${f.repo} • ${f.path}`)),
                       )
                       .child(
                         h_flex()
@@ -869,8 +871,8 @@ export function renderKnowledgeView(host, project, opts = {}) {
                         .flex_1()
                         .min_w(0)
                         .gap(2)
-                        .child(div().text_size(11.5).font_semibold().text_color(C.text).child(it.name))
-                        .child(div().text_size(10).text_color(C.muted).child(it.description || it.path)),
+                        .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(it.name))
+                        .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(it.description || it.path)),
                     )
                     .child(
                       h_flex()

@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton, pixelAvatar } from "./ui.js";
+import { C, sectionBadge, retroButton, pixelAvatar,
+  uiTextSize,
+} from "./ui.js";
 import {
   getPresetsStore,
   getActiveWorkspace,
@@ -74,7 +76,7 @@ export function renderAgentPresetsModal(view, overlayId) {
             .child(sectionBadge("AGENT PRESETS"))
             .child(
               div()
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child(`Target Workspace: ${targetName}`),
             ),
@@ -115,7 +117,7 @@ export function renderAgentPresetsModal(view, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.presetBanner.isErr ? C.red : C.green)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(view.presetBanner.isErr ? C.red : C.green)
           .child(view.presetBanner.msg),
       ),
@@ -135,7 +137,7 @@ export function renderAgentPresetsModal(view, overlayId) {
             .border_color(C.borderInner)
             .p(8)
             .gap(6)
-            .child(div().text_size(11).font_semibold().text_color(C.muted).child("PRESETS"))
+            .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.muted).child("PRESETS"))
             .child(
               v_flex()
                 .flex_1()
@@ -160,14 +162,14 @@ export function renderAgentPresetsModal(view, overlayId) {
                       })
                       .child(
                         div()
-                          .text_size(11.5)
+                          .text_size(uiTextSize(11.5))
                           .font_semibold()
                           .text_color(C.text)
                           .child(p.name),
                       )
                       .child(
                         div()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(C.muted)
                           .child(`${(p.roles ?? []).length} roles${p.isStarter ? " • starter" : ""}`),
                       );
@@ -214,7 +216,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.border)
-                    .text_size(12)
+                    .text_size(uiTextSize(12))
                     .text_color(C.text),
                 )
                 .child(
@@ -226,7 +228,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.border)
-                    .text_size(11.5)
+                    .text_size(uiTextSize(11.5))
                     .text_color(C.text),
                 )
                 .child(
@@ -281,7 +283,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.border)
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.text),
                 )
                 .child(
@@ -326,8 +328,8 @@ export function renderAgentPresetsModal(view, overlayId) {
                     .child(
                       v_flex()
                         .gap(2)
-                        .child(div().text_size(13).font_semibold().text_color(C.text).child(selected.name))
-                        .child(div().text_size(11).text_color(C.muted).child(selected.description || "No description")),
+                        .child(div().text_size(uiTextSize(13)).font_semibold().text_color(C.text).child(selected.name))
+                        .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(selected.description || "No description")),
                     )
                     .child(
                       h_flex()
@@ -375,7 +377,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                         ),
                     ),
                 )
-                .child(div().text_size(11).font_semibold().text_color(C.muted).child("ROLES IN PRESET"))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.muted).child("ROLES IN PRESET"))
                 .child(
                   v_flex()
                     .w_full()
@@ -394,7 +396,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                           .child(
                             div()
                               .flex_1()
-                              .text_size(11.5)
+                              .text_size(uiTextSize(11.5))
                               .text_color(C.text)
                               .child(`${r.name} (${r.roleKey}) • ${r.provider}/${r.model}`),
                           ),
@@ -403,7 +405,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                 )
                 .when(Boolean(preview?.ok), (pel) =>
                   pel
-                    .child(div().text_size(11).font_semibold().text_color(C.sage).child(`APPLICATION PREVIEW -> ${targetName}`))
+                    .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.sage).child(`APPLICATION PREVIEW -> ${targetName}`))
                     .child(
                       v_flex()
                         .w_full()
@@ -414,30 +416,30 @@ export function renderAgentPresetsModal(view, overlayId) {
                         .gap(4)
                         .child(
                           div()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.green)
                             .child(`+ Add (${preview.toAdd.length}): ${preview.toAdd.map((x) => x.targetId).join(", ") || "none"}`),
                         )
                         .child(
                           div()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.amber)
                             .child(`~ Existing/Update (${preview.toUpdate.length}): ${preview.toUpdate.map((x) => x.targetId).join(", ") || "none"}`),
                         )
                         .child(
                           div()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.muted)
                             .child(`= Retain (${preview.toRetain.length}): ${preview.toRetain.map((r) => r.id).join(", ") || "none"}`),
                         )
                         .when(preview.conflicts.length > 0, (c) =>
-                          c.child(div().text_size(10.5).text_color(C.red).child(`Conflicts: ${preview.conflicts.join(" | ")}`)),
+                          c.child(div().text_size(uiTextSize(10.5)).text_color(C.red).child(`Conflicts: ${preview.conflicts.join(" | ")}`)),
                         )
                         .when(preview.missingProviders.length > 0, (c) =>
-                          c.child(div().text_size(10.5).text_color(C.amber).child(`Missing providers: ${preview.missingProviders.join(", ")}`)),
+                          c.child(div().text_size(uiTextSize(10.5)).text_color(C.amber).child(`Missing providers: ${preview.missingProviders.join(", ")}`)),
                         )
                         .when(preview.unavailableSkills.length > 0, (c) =>
-                          c.child(div().text_size(10.5).text_color(C.amber).child(`Unavailable skills: ${preview.unavailableSkills.join(", ")}`)),
+                          c.child(div().text_size(uiTextSize(10.5)).text_color(C.amber).child(`Unavailable skills: ${preview.unavailableSkills.join(", ")}`)),
                         )
                         .child(
                           h_flex()
@@ -495,7 +497,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                       .bg(C.card)
                       .border_1()
                       .border_color(C.borderInner)
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(view.presetExportPreview),
                   ),

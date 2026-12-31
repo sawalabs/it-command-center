@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton, panelBox } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { MEMORY_CATEGORIES, MEMORY_EVIDENCE_TYPES } from "./memory-service.js";
 import { SKILL_OWNERSHIP_SCOPES } from "./skill-service.js";
@@ -33,7 +35,7 @@ function compactInput(state, extra = {}) {
     .bg(C.bg)
     .border_1()
     .border_color(C.borderInner)
-    .text_size(11.5)
+    .text_size(uiTextSize(11.5))
     .text_color(C.text);
 }
 
@@ -46,7 +48,7 @@ function compactTextarea(state, extra = {}) {
     .bg(C.bg)
     .border_1()
     .border_color(C.borderInner)
-    .text_size(11.5)
+    .text_size(uiTextSize(11.5))
     .text_color(C.text);
 }
 
@@ -59,7 +61,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
       .size_full()
       .p(14)
       .gap(10)
-      .child(div().text_size(12.5).text_color(C.amber).child(`Skill "${skillId}" not found.`))
+      .child(div().text_size(uiTextSize(12.5)).text_color(C.amber).child(`Skill "${skillId}" not found.`))
       .child(retroButton("sk-miss-close", "[ CLOSE ]", () => overlayId && closeOverlay(overlayId)));
   }
 
@@ -78,8 +80,8 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
             .items_center()
             .gap(8)
             .child(sectionBadge("SKILL DETAIL & EDIT"))
-            .child(div().text_size(11.5).text_color(C.purple).child(`[${skill.ownership_scope.toUpperCase()}]`))
-            .child(div().text_size(11.5).font_semibold().text_color(C.green).child(`v${skill.version} • ${skill.status.toUpperCase()}`)),
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.purple).child(`[${skill.ownership_scope.toUpperCase()}]`))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.green).child(`v${skill.version} • ${skill.status.toUpperCase()}`)),
         )
         .child(
           retroButton(
@@ -101,7 +103,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
           .bg(C.bg)
           .border_1()
           .border_color(host.modalBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
       ),
@@ -121,7 +123,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .text_size(10.5)
+            .text_size(uiTextSize(10.5))
             .text_color(C.muted)
             .child(
               `ID: ${skill.skill_id} • Slug: ${skill.slug} • Loaded: ${skill.usage_stats?.times_loaded ?? 0}x${skill.is_template ? " • PREDEFINED TEMPLATE" : ""}${skill.source_task_id ? ` • Source: ${skill.source_task_id}` : ""}`,
@@ -131,28 +133,28 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("SKILL NAME"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("SKILL NAME"))
             .child(compactInput(host.skEditNameInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("DESCRIPTION"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("DESCRIPTION"))
             .child(compactInput(host.skEditDescInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("ASSIGNED ROLES (comma-separated)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("ASSIGNED ROLES (comma-separated)"))
             .child(compactInput(host.skEditRolesInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("INSTRUCTIONS (Step-by-step reusable procedure — Enter for new line)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("INSTRUCTIONS (Step-by-step reusable procedure — Enter for new line)"))
             .child(compactTextarea(host.skEditInstInput, { h: 130 })),
         )
         .child(
@@ -163,14 +165,14 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
               v_flex()
                 .flex_1()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("EXPECTED OUTPUTS"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("EXPECTED OUTPUTS"))
                 .child(compactInput(host.skEditOutInput)),
             )
             .child(
               v_flex()
                 .flex_1()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("VALIDATION CRITERIA"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("VALIDATION CRITERIA"))
                 .child(compactInput(host.skEditValInput)),
             ),
         )
@@ -178,7 +180,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("CHANGE REASON (for new version)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("CHANGE REASON (for new version)"))
             .child(compactInput(host.skEditReasonInput)),
         )
         .child(
@@ -189,7 +191,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(10.5).font_semibold().text_color(C.text).child(`VERSION HISTORY (${(skill.versions ?? []).length})`))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.text).child(`VERSION HISTORY (${(skill.versions ?? []).length})`))
             .children(
               [...(skill.versions ?? [])].reverse().slice(0, 6).map((v) =>
                 h_flex()
@@ -202,7 +204,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
                   .bg(C.bg)
                   .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(v.version === skill.version ? C.green : C.muted)
                       .child(`v${v.version} • ${v.change_reason} (${v.author}, ${formatActivityTime(v.created_at)})`),
                   )
@@ -328,7 +330,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
       .size_full()
       .p(14)
       .gap(10)
-      .child(div().text_size(12.5).text_color(C.amber).child(`Memory "${memoryId}" not found.`))
+      .child(div().text_size(uiTextSize(12.5)).text_color(C.amber).child(`Memory "${memoryId}" not found.`))
       .child(retroButton("mem-miss-close", "[ CLOSE ]", () => overlayId && closeOverlay(overlayId)));
   }
 
@@ -349,8 +351,8 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
             .items_center()
             .gap(8)
             .child(sectionBadge("MEMORY DETAIL & EDIT"))
-            .child(div().text_size(11.5).text_color(C.amber).child(`[${mem.scope.toUpperCase()}]`))
-            .child(div().text_size(11.5).text_color(C.green).child(`v${mem.version} • ${mem.evidence_type}`)),
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.amber).child(`[${mem.scope.toUpperCase()}]`))
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.green).child(`v${mem.version} • ${mem.evidence_type}`)),
         )
         .child(
           retroButton(
@@ -372,7 +374,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
           .bg(C.bg)
           .border_1()
           .border_color(host.modalBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
       ),
@@ -392,7 +394,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .text_size(10.5)
+            .text_size(uiTextSize(10.5))
             .text_color(C.muted)
             .child(
               `ID: ${mem.memory_id} • Workspace: ${mem.workspace_id ?? "global"} • Updated: ${formatActivityTime(mem.updated_at)}${mem.archived ? " • ARCHIVED" : ""}`,
@@ -407,13 +409,13 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
               v_flex()
                 .flex_1()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("TITLE"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("TITLE"))
                 .child(compactInput(host.memEditTitleInput)),
             )
             .child(
               v_flex()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("CATEGORY"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("CATEGORY"))
                 .child(
                   retroButton(
                     "mem-dlg-cat",
@@ -432,14 +434,14 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("CONTENT (Enter for new line)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("CONTENT (Enter for new line)"))
             .child(compactTextarea(host.memEditContentInput, { h: 130 })),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("SOURCE REFERENCE"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("SOURCE REFERENCE"))
             .child(compactInput(host.memEditSourceInput)),
         ),
     )
@@ -533,7 +535,7 @@ export function renderSkillCreateModal(host, overlayId) {
             .items_center()
             .gap(8)
             .child(sectionBadge("CREATE SKILL"))
-            .child(div().text_size(11.5).text_color(C.muted).child(`Workspace: ${ws?.name ?? "Herdr Core"}`)),
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(`Workspace: ${ws?.name ?? "Herdr Core"}`)),
         )
         .child(
           retroButton(
@@ -555,7 +557,7 @@ export function renderSkillCreateModal(host, overlayId) {
           .bg(C.bg)
           .border_1()
           .border_color(host.modalBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
       ),
@@ -572,7 +574,7 @@ export function renderSkillCreateModal(host, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("OWNERSHIP SCOPE"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("OWNERSHIP SCOPE"))
             .child(
               h_flex()
                 .w_full()
@@ -596,28 +598,28 @@ export function renderSkillCreateModal(host, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("SKILL NAME"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("SKILL NAME"))
             .child(compactInput(host.skCreateNameInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("DESCRIPTION"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("DESCRIPTION"))
             .child(compactInput(host.skCreateDescInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("ASSIGNED ROLES (comma-separated)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("ASSIGNED ROLES (comma-separated)"))
             .child(compactInput(host.skCreateRolesInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("INSTRUCTIONS (Step-by-step reusable procedure — Enter for new line)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("INSTRUCTIONS (Step-by-step reusable procedure — Enter for new line)"))
             .child(compactTextarea(host.skCreateInstInput, { h: 150 })),
         )
         .child(
@@ -628,14 +630,14 @@ export function renderSkillCreateModal(host, overlayId) {
               v_flex()
                 .flex_1()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("EXPECTED OUTPUTS"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("EXPECTED OUTPUTS"))
                 .child(compactInput(host.skCreateOutInput)),
             )
             .child(
               v_flex()
                 .flex_1()
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("VALIDATION CRITERIA"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("VALIDATION CRITERIA"))
                 .child(compactInput(host.skCreateValInput)),
             ),
         ),
@@ -726,7 +728,7 @@ export function renderMemoryCreateModal(host, overlayId) {
             .items_center()
             .gap(8)
             .child(sectionBadge("CREATE MEMORY"))
-            .child(div().text_size(11.5).text_color(C.muted).child(`Workspace: ${ws?.name ?? "Herdr Core"}`)),
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(`Workspace: ${ws?.name ?? "Herdr Core"}`)),
         )
         .child(
           retroButton(
@@ -748,7 +750,7 @@ export function renderMemoryCreateModal(host, overlayId) {
           .bg(C.bg)
           .border_1()
           .border_color(host.modalBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
       ),
@@ -765,7 +767,7 @@ export function renderMemoryCreateModal(host, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("MEMORY SCOPE"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("MEMORY SCOPE"))
             .child(
               h_flex()
                 .w_full()
@@ -789,7 +791,7 @@ export function renderMemoryCreateModal(host, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("CATEGORY"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("CATEGORY"))
             .child(
               h_flex()
                 .w_full()
@@ -814,21 +816,21 @@ export function renderMemoryCreateModal(host, overlayId) {
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("TITLE"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("TITLE"))
             .child(compactInput(host.memCreateTitleInput)),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("CONTENT (Structured fact / convention — Enter for new line)"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("CONTENT (Structured fact / convention — Enter for new line)"))
             .child(compactTextarea(host.memCreateContentInput, { h: 150 })),
         )
         .child(
           v_flex()
             .w_full()
             .gap(3)
-            .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("SOURCE REFERENCE"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("SOURCE REFERENCE"))
             .child(compactInput(host.memCreateSourceInput)),
         ),
     )

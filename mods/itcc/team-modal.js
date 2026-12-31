@@ -10,6 +10,7 @@ import {
   sectionBadge,
   retroButton,
   pixelAvatar,
+  uiTextSize,
 } from "./ui.js";
 import {
   AVAILABLE_AVATARS,
@@ -67,7 +68,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
       .bg(C.card)
       .border_1()
       .border_color(C.border)
-      .text_size(11.5)
+      .text_size(uiTextSize(11.5))
       .text_color(C.text);
 
   const cycleDraft = (key, values) => {
@@ -170,35 +171,35 @@ export function renderTeamManagementModal(view, project, overlayId) {
                             .gap(6)
                             .child(
                               div()
-                                .text_size(12)
+                                .text_size(uiTextSize(12))
                                 .font_semibold()
                                 .text_color(r.enabled && !r.archived ? C.text : C.dim)
                                 .child(r.name),
                             )
-                            .child(div().text_size(10).text_color(C.dim).child(`(${r.id})`))
+                            .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`(${r.id})`))
                             .when(isCoord, (c) =>
                               c.child(
                                 div()
                                   .px(4)
                                   .bg(C.olive)
-                                  .text_size(9.5)
+                                  .text_size(uiTextSize(9.5))
                                   .font_semibold()
                                   .text_color(C.green)
                                   .child("COORDINATOR"),
                               ),
                             )
                             .when(r.archived, (a) =>
-                              a.child(div().text_size(10).text_color(C.red).child("[ARCHIVED]")),
+                              a.child(div().text_size(uiTextSize(10)).text_color(C.red).child("[ARCHIVED]")),
                             )
                             .when(!r.enabled && !r.archived, (d) =>
-                              d.child(div().text_size(10).text_color(C.amber).child("[DISABLED]")),
+                              d.child(div().text_size(uiTextSize(10)).text_color(C.amber).child("[DISABLED]")),
                             ),
                         )
                         .child(
                           div()
                             .w_full()
                             .min_w(0)
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.muted)
                             .child(
                               `caps: ${(r.capabilities ?? []).join(", ") || "none"}  |  reports_to: ${r.reports_to}  |  max: ${r.max_concurrent_instances}  |  tasks: ${activeCount}`,
@@ -347,7 +348,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .items_center()
                   .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.amber)
                       .child(`Reassign ${activeCount} active task(s) to:`),
                   )
@@ -383,7 +384,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
         .flex_1()
         .p(12)
         .gap(8)
-        .child(div().text_size(12).text_color(C.red).child("Selected agent role was not found."))
+        .child(div().text_size(uiTextSize(12)).text_color(C.red).child("Selected agent role was not found."))
         .child(
           retroButton(
             "rm-edit-back",
@@ -433,7 +434,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             .border_color(C.borderInner)
             .child(
               div()
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.muted)
                 .child("Default Skill Templates (click to auto-fill role)"),
             )
@@ -471,7 +472,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("Display Name *"))
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Display Name *"))
               .child(
                 Input.new(view.rmNameInput)
                   .h(28)
@@ -479,7 +480,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -489,7 +490,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
               .gap(3)
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.muted)
                   .child(
                     isEdit
@@ -507,7 +508,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                       .bg(C.bg)
                       .border_1()
                       .border_color(C.borderInner)
-                      .text_size(12)
+                      .text_size(uiTextSize(12))
                       .text_color(C.dim)
                       .child(editingRole.id)
                   : Input.new(view.rmIdInput)
@@ -516,18 +517,18 @@ export function renderTeamManagementModal(view, project, overlayId) {
                       .bg(C.card)
                       .border_1()
                       .border_color(C.border)
-                      .text_size(12)
+                      .text_size(uiTextSize(12))
                       .text_color(C.text),
               ),
           ),
       )
-      .child(div().text_size(10.5).text_color(C.muted).child("Description"))
+      .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Description"))
       .child(roleTextarea(view.rmDescInput, 64))
-      .child(div().text_size(10.5).text_color(C.muted).child("Capabilities / Skills (comma-separated, e.g. security, audit, owasp)"))
+      .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Capabilities / Skills (comma-separated, e.g. security, audit, owasp)"))
       .child(roleTextarea(view.rmCapsInput, 52))
-      .child(div().text_size(10.5).text_color(C.muted).child("Responsibilities (semicolon-separated)"))
+      .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Responsibilities (semicolon-separated)"))
       .child(roleTextarea(view.rmRespInput, 64))
-      .child(div().text_size(10.5).text_color(C.muted).child("Custom Role Instructions"))
+      .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Custom Role Instructions"))
       .child(roleTextarea(view.rmInstInput, 112))
       .child(
         h_flex()
@@ -537,7 +538,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("Command *"))
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Command *"))
               .child(
                 Input.new(view.rmCmdInput)
                   .h(28)
@@ -545,7 +546,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -553,7 +554,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("CLI Args (space-separated)"))
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("CLI Args (space-separated)"))
               .child(
                 Input.new(view.rmArgsInput)
                   .h(28)
@@ -561,7 +562,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           ),
@@ -574,7 +575,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("Model"))
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Model"))
               .child(
                 Input.new(view.rmModelInput)
                   .h(28)
@@ -582,7 +583,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -590,7 +591,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             v_flex()
               .flex_1()
               .gap(3)
-              .child(div().text_size(10.5).text_color(C.muted).child("Working Directory (optional)"))
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Working Directory (optional)"))
               .child(
                 Input.new(view.rmCwdInput)
                   .h(28)
@@ -598,7 +599,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           ),
@@ -630,10 +631,10 @@ export function renderTeamManagementModal(view, project, overlayId) {
             h_flex()
               .items_center()
               .gap(8)
-              .child(pixelAvatar(draft.avatar, 28, 28))
+              .child(pixelAvatar(draft.avatar, 48, 48))
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(`Avatar: ${draft.avatar}`),
               ),
@@ -649,7 +650,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           .border_color(C.borderInner)
           .child(
             div()
-              .text_size(10.5)
+              .text_size(uiTextSize(10.5))
               .font_semibold()
               .text_color(C.muted)
               .child("AVATAR GALLERY (click to select)"),
@@ -681,10 +682,10 @@ export function renderTeamManagementModal(view, project, overlayId) {
                       view.roleDraft = { ...view.roleDraft, avatar: av };
                       cx.notify();
                     })
-                    .child(pixelAvatar(av, 28, 28))
+                    .child(pixelAvatar(av, 64, 64))
                     .child(
                       div()
-                        .text_size(9.5)
+                        .text_size(uiTextSize(9.5))
                         .text_color(selected ? C.text : C.muted)
                         .child(av),
                     );
@@ -857,7 +858,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .text_size(11.5)
+            .text_size(uiTextSize(11.5))
             .text_color(C.muted)
             .child("No other workspaces found. Create another workspace to import/copy roles from it."),
         ),
@@ -882,13 +883,13 @@ export function renderTeamManagementModal(view, project, overlayId) {
                 .child(sectionBadge(ws.name))
                 .child(
                   div()
-                    .text_size(10.5)
+                    .text_size(uiTextSize(10.5))
                     .text_color(C.muted)
                     .child(`${srcRoles.length} role(s) • ${ws.root_dir || "no root"}`),
                 ),
             )
             .when(srcRoles.length === 0, (el) =>
-              el.child(div().text_size(11).text_color(C.dim).child("No active roles in this workspace.")),
+              el.child(div().text_size(uiTextSize(11)).text_color(C.dim).child("No active roles in this workspace.")),
             )
             .children(
               srcRoles.map((sr) => {
@@ -923,7 +924,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                           .gap(2)
                           .child(
                             div()
-                              .text_size(12)
+                              .text_size(uiTextSize(12))
                               .font_semibold()
                               .text_color(C.text)
                               .child(`${sr.name} (${sr.role})`),
@@ -931,7 +932,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                           .child(
                             div()
                               .truncate()
-                              .text_size(10.5)
+                              .text_size(uiTextSize(10.5))
                               .text_color(C.muted)
                               .child(`Copy ID: ${previewId} • ${sr.provider}/${sr.model || "default"} • cwd -> target root`),
                           ),
@@ -1059,7 +1060,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.teamBanner.isErr ? C.red : C.sage)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(view.teamBanner.isErr ? C.red : C.green)
           .child(view.teamBanner.msg),
       ),

@@ -5,6 +5,7 @@ export const AVAILABLE_AVATARS = [
   "programmer",
   "qa-reviewer",
   "devops",
+  "headset-engineer",
   "security-engineer",
   "code-analyzer",
   "technical-writer",
@@ -14,6 +15,125 @@ export const AVAILABLE_AVATARS = [
   "generic-01",
   "generic-02",
 ];
+
+export const TEXT_SIZE_PRESETS = {
+  small: { id: "small", label: "Small (90%)", scale: 0.9 },
+  medium: { id: "medium", label: "Medium (100%)", scale: 1.0 },
+  large: { id: "large", label: "Large (120%)", scale: 1.2 },
+};
+
+export const TEXT_SIZE_ORDER = ["small", "medium", "large"];
+
+export function getTextScale(textSizeId = "medium") {
+  return TEXT_SIZE_PRESETS[textSizeId]?.scale ?? 1.0;
+}
+
+export function computeScaledFontSize(basePx, textSizeId = "medium", baseFontSize = 13) {
+  const num = Number(basePx) || 12;
+  const scale = getTextScale(textSizeId);
+  const baseFactor = (Number(baseFontSize) || 13) / 13;
+  if (scale === 1.0 && baseFactor === 1.0) return num;
+  return Math.max(9, Math.min(22, Math.round(num * scale * baseFactor * 10) / 10));
+}
+
+const CHALK_NATURAL_SIZES = {
+  "tech-leader": [58, 46],
+  programmer: [58, 45],
+  "qa-reviewer": [58, 47],
+  devops: [58, 47],
+  "headset-engineer": [58, 45],
+  "retro-computer": [132, 97],
+  "programmer-laptop": [169, 124],
+};
+
+const PIXEL_2X_ASSETS = new Set([
+  "tech-leader",
+  "programmer",
+  "qa-reviewer",
+  "devops",
+  "headset-engineer",
+  "retro-computer",
+  "programmer-laptop",
+]);
+
+function normalizeAvatarKey(name) {
+  if (!name || typeof name !== "string") return "generic-01";
+  if (name === "mascot-monitor" || name === "retro-computer") return "retro-computer";
+  if (name === "mascot-dev" || name === "programmer-laptop") return "programmer-laptop";
+  if (name === "cicd") return "coordinator";
+  return name;
+}
+
+export function computeAspectFitSize(name, boxW, boxH, styleId = "classic-terminal") {
+  const key = normalizeAvatarKey(name);
+  const isChalk = styleId === "chalk" || styleId === "chalkboard-comic" || key === "headset-engineer";
+  if (!isChalk) {
+    return { w: boxW, h: boxH };
+  }
+  const [natW, natH] = CHALK_NATURAL_SIZES[key] ?? [1, 1];
+  const scale = Math.min(boxW / natW, boxH / natH);
+  return {
+    w: Math.max(1, Math.round(natW * scale)),
+    h: Math.max(1, Math.round(natH * scale)),
+  };
+}
+
+export function resolveThemeAssetPath(themeId = "slate-terminal", kind = "background") {
+  const id = String(themeId || "slate-terminal");
+  if (kind === "palette") return `mods/itcc/assets/themes/${id}/palette.json`;
+  if (id === "classic-chalkboard") {
+    if (kind === "background-hd") return "mods/itcc/assets/themes/classic-chalkboard/backgrounds/chalkboard-1920x1080.png";
+    if (kind === "background-source") return "mods/itcc/assets/themes/classic-chalkboard/backgrounds/chalkboard-source.png";
+    if (kind === "background-tile") return "mods/itcc/assets/themes/classic-chalkboard/backgrounds/chalkboard-tile.png";
+    return "mods/itcc/assets/themes/classic-chalkboard/backgrounds/chalkboard-texture.png";
+  }
+  return null;
+}
+
+export function resolveStyleAssetPath(styleId = "chalk", kind = "texture") {
+  if (styleId === "chalk" || styleId === "chalkboard-comic" || kind === "texture" || kind === "stroke" || kind === "border") {
+    if (kind === "stroke" || kind === "stroke-h") return "mods/itcc/assets/styles/chalk/decorations/chalk-stroke-h.png";
+    if (kind === "stroke-v") return "mods/itcc/assets/styles/chalk/decorations/chalk-stroke-v.png";
+    if (kind === "divider") return "mods/itcc/assets/styles/chalk/decorations/chalk-divider.png";
+    if (kind === "corner-tl" || kind === "corner-tr" || kind === "corner-bl" || kind === "corner-br") {
+      return `mods/itcc/assets/styles/chalk/decorations/chalk-${kind}.png`;
+    }
+    if (kind === "border") return "mods/itcc/assets/styles/chalk/decorations/chalk-border.svg";
+    return "mods/itcc/assets/themes/classic-chalkboard/backgrounds/chalkboard-texture.png";
+  }
+  return null;
+}
+
+export function resolveAvatarAssetPath(name, opts = {}) {
+  if (!name || typeof name !== "string") {
+    return "mods/itcc/assets/shared/avatars/generic-01.png";
+  }
+  const key = normalizeAvatarKey(name);
+  if (
+    key !== "retro-computer" &&
+    key !== "programmer-laptop" &&
+    key !== "coordinator" &&
+    (name.includes("/") || name.includes("\\") || name.endsWith(".svg") || name.endsWith(".png"))
+  ) {
+    return name;
+  }
+  const styleId = opts.styleId || "classic-terminal";
+  const isChalk = styleId === "chalk" || styleId === "chalkboard-comic";
+  const use2x = Boolean(opts.prefer2x) && PIXEL_2X_ASSETS.has(key);
+
+  if (key === "retro-computer" || key === "programmer-laptop") {
+    if (isChalk) {
+      const dir = use2x ? "mascots-2x" : "mascots";
+      return `mods/itcc/assets/styles/chalk/${dir}/${key}.png`;
+    }
+    return `mods/itcc/assets/shared/mascots/${key}.png`;
+  }
+  if ((isChalk && PIXEL_2X_ASSETS.has(key)) || key === "headset-engineer") {
+    const dir = use2x ? "avatars-2x" : "avatars";
+    return `mods/itcc/assets/styles/chalk/${dir}/${key}.png`;
+  }
+  return `mods/itcc/assets/shared/avatars/${key}.png`;
+}
 
 export const ACTIVATION_POLICIES = ["on_demand", "always_on", "manual"];
 

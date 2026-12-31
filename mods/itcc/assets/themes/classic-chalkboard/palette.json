@@ -1,0 +1,18 @@
+{
+  "name": "Classic Chalkboard",
+  "description": "Reference-derived warm charcoal palette. Suggested tokens; map to the actual Herdr theme schema.",
+  "background": "#1D201C",
+  "panel": "#1E211D",
+  "card": "#1E211D",
+  "heading": "#41473E",
+  "border": "#65695F",
+  "foreground": "#C9C9BA",
+  "secondary": "#A3A69A",
+  "selection": "#535F48",
+  "activeTab": "#8EAA7C",
+  "success": "#8EAA7C",
+  "approval": "#BAAA76",
+  "review": "#AFA0B4",
+  "error": "#B78080",
+  "backgroundAsset": "assets/backgrounds/chalkboard-tile.png"
+}

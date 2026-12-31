@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { searchCodeIndex, analyzeChangeImpact } from "./code-intel-service.js";
 import {
@@ -57,7 +59,7 @@ export function renderCodeIntelModal(host, overlayId) {
                 .flex_1()
                 .min_w(0)
                 .truncate()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(idx ? C.green : C.amber)
                 .child(
                   idx
@@ -106,7 +108,7 @@ export function renderCodeIntelModal(host, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(host.ciBanner.ok ? C.sage : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.ciBanner.ok ? C.green : C.amber)
           .child(host.ciBanner.text),
       ),
@@ -124,7 +126,7 @@ export function renderCodeIntelModal(host, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(11.5)
+            .text_size(uiTextSize(11.5))
             .text_color(C.text),
         ),
     )
@@ -151,7 +153,7 @@ export function renderCodeIntelModal(host, overlayId) {
                   .bg(f === selectedFile ? C.hover : C.card)
                   .border_1()
                   .border_color(f === selectedFile ? C.sage : C.borderInner)
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.text)
                   .cursor_pointer()
                   .on_click((_e, cx) => {
@@ -176,21 +178,21 @@ export function renderCodeIntelModal(host, overlayId) {
             .overflow_y_scrollbar()
             .when(Boolean(impact?.ok), (iEl) =>
               iEl
-                .child(div().text_size(12).font_semibold().text_color(C.text).child(`IMPACT ANALYSIS: ${impact.target_file}`))
-                .child(div().text_size(10.5).text_color(C.muted).child(`Parse mode: ${impact.analysis_mode} | Security findings: ${impact.related_security_findings}`))
-                .child(div().text_size(11).font_semibold().text_color(C.amber).child(`Direct Dependents (${impact.direct_dependents.length}):`))
-                .child(div().text_size(10.5).text_color(C.text).child(impact.direct_dependents.join(", ") || "None detected"))
-                .child(div().text_size(11).font_semibold().text_color(C.amber).child(`Transitive Dependents (${impact.transitive_dependents.length}):`))
-                .child(div().text_size(10.5).text_color(C.text).child(impact.transitive_dependents.join(", ") || "None detected"))
-                .child(div().text_size(11).font_semibold().text_color(C.green).child(`Related Tests (${impact.related_tests.length}):`))
-                .child(div().text_size(10.5).text_color(C.muted).child(impact.related_tests.join(", ") || "None detected")),
+                .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(`IMPACT ANALYSIS: ${impact.target_file}`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`Parse mode: ${impact.analysis_mode} | Security findings: ${impact.related_security_findings}`))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.amber).child(`Direct Dependents (${impact.direct_dependents.length}):`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(impact.direct_dependents.join(", ") || "None detected"))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.amber).child(`Transitive Dependents (${impact.transitive_dependents.length}):`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(impact.transitive_dependents.join(", ") || "None detected"))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.green).child(`Related Tests (${impact.related_tests.length}):`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(impact.related_tests.join(", ") || "None detected")),
             )
             .when(searchRes.symbols.length > 0, (sEl) =>
               sEl
-                .child(div().pt(6).text_size(11).font_semibold().text_color(C.purple).child(`SYMBOL MATCHES (${searchRes.symbols.length})`))
+                .child(div().pt(6).text_size(uiTextSize(11)).font_semibold().text_color(C.purple).child(`SYMBOL MATCHES (${searchRes.symbols.length})`))
                 .children(
                   searchRes.symbols.slice(0, 12).map((s) =>
-                    div().text_size(10.5).text_color(C.muted).child(`${s.kind} ${s.name} — ${s.file}:${s.line}`),
+                    div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`${s.kind} ${s.name} — ${s.file}:${s.line}`),
                   ),
                 ),
             ),

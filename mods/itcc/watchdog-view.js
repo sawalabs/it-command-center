@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { WATCHDOG_CONFIDENCE, getWorkspaceWatchdogConfig } from "./watchdog-service.js";
 import {
   getWatchdogStore,
@@ -57,7 +59,7 @@ export function renderWatchdogModal(view, overlayId) {
             .child(sectionBadge("TASK WATCHDOG"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(`Advisory Only • Cooldown: ${Math.round(cfg.cooldownMs / 1000)}s • ${findings.length} open finding(s)`),
             ),
@@ -107,7 +109,7 @@ export function renderWatchdogModal(view, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.watchdogBanner.isErr ? C.red : C.green)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(view.watchdogBanner.isErr ? C.red : C.green)
           .child(view.watchdogBanner.msg),
       ),
@@ -126,7 +128,7 @@ export function renderWatchdogModal(view, overlayId) {
               .bg(C.panel)
               .border_1()
               .border_color(C.borderInner)
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child("No active Task Watchdog deviations detected in this workspace."),
           ),
@@ -148,7 +150,7 @@ export function renderWatchdogModal(view, overlayId) {
                   .justify_between()
                   .child(
                     div()
-                      .text_size(12)
+                      .text_size(uiTextSize(12))
                       .font_semibold()
                       .text_color(C.text)
                       .child(`${f.task_id} • ${f.agent_id} • ${f.signal_type}`),
@@ -158,12 +160,12 @@ export function renderWatchdogModal(view, overlayId) {
                       .px(5)
                       .py(2)
                       .bg(C.card)
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(confidenceColor(f.confidence))
                       .child(f.confidence.toUpperCase()),
                   ),
               )
-              .child(div().text_size(11.5).text_color(C.text).child(f.summary))
+              .child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(f.summary))
               .when(Array.isArray(f.evidence) && f.evidence.length > 0, (ev) =>
                 ev.child(
                   div()
@@ -172,7 +174,7 @@ export function renderWatchdogModal(view, overlayId) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.borderInner)
-                    .text_size(10.5)
+                    .text_size(uiTextSize(10.5))
                     .text_color(C.muted)
                     .child(`Evidence: ${f.evidence.join(" | ")}`),
                 ),

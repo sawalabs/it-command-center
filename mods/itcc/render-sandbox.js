@@ -83,11 +83,11 @@ export default class RenderSandboxView extends View {
       return this.renderCharacterGallery(base);
     }
 
-    const pngAvatar = `${base}/avatars/programmer.png`;
-    const svgAvatar = `${base}/avatars/programmer.svg`;
-    const texPng = `${base}/themes/graphite-chalkboard/chalkboard-texture.png`;
-    const strokePng = `${base}/themes/graphite-chalkboard/chalk-stroke.png`;
-    const borderSvg = `${base}/themes/graphite-chalkboard/chalk-border.svg`;
+    const pngAvatar = `${base}/styles/chalk/avatars/programmer.png`;
+    const svgAvatar = `${base}/shared/avatars/coordinator.svg`;
+    const texPng = `${base}/styles/chalk/decorations/chalkboard-texture.png`;
+    const strokePng = `${base}/styles/chalk/decorations/chalk-stroke.png`;
+    const borderSvg = `${base}/styles/chalk/decorations/chalk-border.svg`;
 
     // Experiment A: Transparent PNG avatar rendering
     const expA = card("exp-a", "A. Transparent PNG", "alpha on dark & sage")
@@ -451,7 +451,7 @@ export default class RenderSandboxView extends View {
       border: "#7E8894",
       inner: "#495361",
     };
-    const texPng = `${base}/themes/graphite-chalkboard/chalkboard-texture.png`;
+    const texPng = `${base}/styles/chalk/decorations/chalkboard-texture.png`;
     const avatars = [
       "tech-leader", "programmer", "qa-reviewer", "devops",
       "security-engineer", "code-analyzer", "technical-writer", "researcher",
@@ -511,8 +511,8 @@ export default class RenderSandboxView extends View {
                   h_flex()
                     .items_center()
                     .gap(12)
-                    .child(div().bg(GP.bg).p(4).border_1().border_color(GP.inner).child(image(`${base}/avatars/${name}.png`).w(56).h(56)))
-                    .child(div().bg(GP.bg).p(3).border_1().border_color(GP.inner).child(image(`${base}/avatars/${name}.png`).w(24).h(24))),
+                    .child(div().bg(GP.bg).p(4).border_1().border_color(GP.inner).child(image(`${base}/styles/chalk/avatars/${name}.png`).w(56).h(56)))
+                    .child(div().bg(GP.bg).p(3).border_1().border_color(GP.inner).child(image(`${base}/styles/chalk/avatars/${name}.png`).w(24).h(24))),
                 ),
             ),
           ),
@@ -530,7 +530,7 @@ export default class RenderSandboxView extends View {
                 .bg(GP.panel)
                 .border_1()
                 .border_color(GP.border)
-                .child(div().bg(GP.bg).p(6).border_1().border_color(GP.inner).child(image(`${base}/mascots/${m.id}.png`).w(m.w).h(m.h)))
+                .child(div().bg(GP.bg).p(6).border_1().border_color(GP.inner).child(image(`${base}/styles/chalk/mascots/${m.id}.png`).w(m.w).h(m.h)))
                 .child(
                   v_flex()
                     .gap(4)

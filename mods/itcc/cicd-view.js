@@ -4,7 +4,9 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { C, STATUS_COLORS, sectionBadge, retroButton, panelBox, mockTag } from "./ui.js";
+import { C, STATUS_COLORS, sectionBadge, retroButton, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   getLiveCicdSnapshot,
@@ -46,7 +48,7 @@ export function renderCicdView(host, project) {
             .child(sectionBadge("CI/CD & DEVOPS"))
             .child(
               div()
-                .text_size(12)
+                .text_size(uiTextSize(12))
                 .text_color(cicd?.connected ? C.green : C.amber)
                 .child(cicd?.connected ? "— GitHub Actions connected" : `— ${cicd?.status ?? "disconnected"}`),
             ),
@@ -112,7 +114,7 @@ export function renderCicdView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.cicdBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.cicdBanner.ok ? C.green : C.amber)
           .child(host.cicdBanner.text),
       ),
@@ -134,18 +136,18 @@ export function renderCicdView(host, project) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11.5).font_semibold().text_color(C.text).child("LOCAL INFRASTRUCTURE & WORKFLOW READINESS"))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("LOCAL INFRASTRUCTURE & WORKFLOW READINESS"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(infra?.readinessSummary || "Click [ REFRESH ] after linking a repository in Pull Requests."),
             )
             .when((infra?.workflows?.length ?? 0) > 0, (wEl) =>
-              wEl.child(div().text_size(10.5).text_color(C.green).child(`Workflows: ${infra.workflows.join(", ")}`)),
+              wEl.child(div().text_size(uiTextSize(10.5)).text_color(C.green).child(`Workflows: ${infra.workflows.join(", ")}`)),
             )
             .when((infra?.dockerFiles?.length ?? 0) > 0, (dEl) =>
-              dEl.child(div().text_size(10.5).text_color(C.purple).child(`Docker: ${infra.dockerFiles.join(", ")}`)),
+              dEl.child(div().text_size(uiTextSize(10.5)).text_color(C.purple).child(`Docker: ${infra.dockerFiles.join(", ")}`)),
             ),
         )
         .when(!cicd?.connected, (dEl) =>
@@ -157,10 +159,10 @@ export function renderCicdView(host, project) {
               .bg(C.card)
               .border_1()
               .border_color(C.amber)
-              .child(div().text_size(12).font_semibold().text_color(C.amber).child(`REMOTE CI/CD PROVIDER: ${(cicd?.status ?? "disconnected").toUpperCase()}`))
+              .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.amber).child(`REMOTE CI/CD PROVIDER: ${(cicd?.status ?? "disconnected").toUpperCase()}`))
               .child(
                 div()
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child(
                     cicd?.reason ||
@@ -177,7 +179,7 @@ export function renderCicdView(host, project) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .text_size(11.5)
+              .text_size(uiTextSize(11.5))
               .text_color(C.muted)
               .child("Connected to GitHub Actions — no workflow runs recorded yet."),
           ),
@@ -203,10 +205,10 @@ export function renderCicdView(host, project) {
               .child(
                 v_flex()
                   .gap(2)
-                  .child(div().text_size(12).font_semibold().text_color(C.text).child(run.name))
+                  .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(run.name))
                   .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(`#${run.run_id} • ${run.branch} (${run.commit_sha}) • ${run.event}`),
                   ),
@@ -215,8 +217,8 @@ export function renderCicdView(host, project) {
                 h_flex()
                   .items_center()
                   .gap(10)
-                  .child(div().text_size(10.5).text_color(C.dim).child(formatActivityTime(run.updated_at || run.created_at)))
-                  .child(div().text_size(11.5).font_semibold().text_color(color).child(label.toUpperCase())),
+                  .child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(formatActivityTime(run.updated_at || run.created_at)))
+                  .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(color).child(label.toUpperCase())),
               );
           }),
         )
@@ -231,7 +233,7 @@ export function renderCicdView(host, project) {
               .border_color(C.borderInner)
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .font_semibold()
                   .text_color(C.text)
                   .child(`DEVOPS TASKS (${devopsTasks.length}) & GIT/DEPLOY APPROVALS (${deployApprovals.length})`),
@@ -239,7 +241,7 @@ export function renderCicdView(host, project) {
               .children(
                 devopsTasks.slice(0, 5).map((t) =>
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child(`[${t.status.toUpperCase()}] ${t.task_id}: ${t.title} (${t.assigned_agent})`),
                 ),
@@ -247,7 +249,7 @@ export function renderCicdView(host, project) {
               .children(
                 deployApprovals.slice(0, 5).map((a) =>
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(a.status === "pending" ? C.amber : C.muted)
                     .child(`[APR:${a.status.toUpperCase()}] ${a.approval_id}: ${a.title}`),
                 ),

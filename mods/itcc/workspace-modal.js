@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay, pickFolder, terminals } from "herdr";
-import { C, sectionBadge, retroButton, panelBox } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox,
+  uiTextSize,
+} from "./ui.js";
 import {
   searchWorkspaces,
   computeWorkspaceIndicators,
@@ -93,7 +95,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .flex_1()
                   .min_w(0)
                   .truncate()
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.green)
                   .child(`— Active: ${activeWs?.name ?? "None"}`),
               ),
@@ -161,7 +163,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
           .bg(C.bg)
           .border_1()
           .border_color(host.wsBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.wsBanner.ok ? C.green : C.amber)
           .child(host.wsBanner.text),
       ),
@@ -182,7 +184,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -193,7 +195,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -239,7 +241,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.sage)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text)
                   .child("No workspaces configured yet. Enter a workspace name above and click [ + CREATE WORKSPACE ] to start."),
               ),
@@ -274,14 +276,14 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                           .gap(8)
                           .child(
                             div()
-                              .text_size(12.5)
+                              .text_size(uiTextSize(12.5))
                               .font_semibold()
                               .text_color(ws.archived ? C.dim : C.text)
                               .child(ws.name),
                           )
-                          .child(div().text_size(10.5).text_color(C.dim).child(ws.workspace_id))
+                          .child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(ws.workspace_id))
                           .when(isActive, (b) =>
-                            b.child(div().text_size(10).font_semibold().text_color(C.green).child("[ACTIVE]")),
+                            b.child(div().text_size(uiTextSize(10)).font_semibold().text_color(C.green).child("[ACTIVE]")),
                           ),
                       )
                       .child(
@@ -339,7 +341,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                     div()
                       .w_full()
                       .min_w(0)
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(
                         `Root: ${ws.root_dir || "(unset)"} • Components: ${(ws.components ?? []).length} • Repos: ${(ws.repositories ?? []).length}`,
@@ -349,7 +351,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                     div()
                       .w_full()
                       .min_w(0)
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(ind.pendingApprovals > 0 || ind.blockedAgents > 0 ? C.amber : C.dim)
                       .child(
                         `Agents: ${ind.activeAgents} • Running Tasks: ${ind.runningTasks} • Blocked: ${ind.blockedAgents} • Unread Msg: ${ind.unreadMessages} • Notifs: ${ind.unreadNotifications} • Approvals: ${ind.pendingApprovals}`,
@@ -375,7 +377,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -386,7 +388,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -397,7 +399,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -453,7 +455,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No components registered yet. Add one or more components above (supports single-component, monorepo, or external repo paths)."),
               ),
@@ -477,9 +479,9 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                         h_flex()
                           .items_center()
                           .gap(8)
-                          .child(div().text_size(12).font_semibold().text_color(c.archived ? C.dim : C.text).child(c.name))
-                          .child(div().text_size(10.5).text_color(C.purple).child(`[${c.component_type}]`))
-                          .child(div().text_size(10).text_color(C.dim).child(c.component_id)),
+                          .child(div().text_size(uiTextSize(12)).font_semibold().text_color(c.archived ? C.dim : C.text).child(c.name))
+                          .child(div().text_size(uiTextSize(10.5)).text_color(C.purple).child(`[${c.component_type}]`))
+                          .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(c.component_id)),
                       )
                       .child(
                         retroButton(
@@ -507,7 +509,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   )
                   .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(`Dir: ${c.working_dir || "(workspace root)"} • Stack: ${c.tech_stack.join(", ") || "unspecified"} • Repo: ${c.repo_id ?? "none"}`),
                   ),
@@ -531,7 +533,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -584,7 +586,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No memory records matching current filters in this workspace."),
               ),
@@ -611,9 +613,9 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                         h_flex()
                           .items_center()
                           .gap(6)
-                          .child(div().text_size(10).font_semibold().text_color(C.amber).child(`[${m.scope.toUpperCase()}]`))
-                          .child(div().text_size(10).text_color(evidenceColor(m.evidence_type)).child(`[${m.evidence_type}]`))
-                          .child(div().text_size(11.5).font_semibold().text_color(C.text).child(m.title)),
+                          .child(div().text_size(uiTextSize(10)).font_semibold().text_color(C.amber).child(`[${m.scope.toUpperCase()}]`))
+                          .child(div().text_size(uiTextSize(10)).text_color(evidenceColor(m.evidence_type)).child(`[${m.evidence_type}]`))
+                          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(m.title)),
                       )
                       .child(
                         h_flex()
@@ -666,10 +668,10 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                           ),
                       ),
                   )
-                  .child(div().text_size(11.5).text_color(C.muted).child(m.content))
+                  .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(m.content))
                   .child(
                     div()
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(C.dim)
                       .child(`v${m.version} • cat:${m.category}${m.source_reference ? ` • src:${m.source_reference}` : ""}`),
                   ),

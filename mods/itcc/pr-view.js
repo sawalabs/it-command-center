@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { pickFolder } from "herdr";
-import { C, sectionBadge, retroButton, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   getGitStore,
@@ -47,7 +49,7 @@ export function renderPullRequestsView(host, project) {
             .child(sectionBadge("GIT & PULL REQUESTS"))
             .child(
               div()
-                .text_size(12)
+                .text_size(uiTextSize(12))
                 .text_color(snap?.isRepo ? C.green : C.amber)
                 .child(
                   snap?.isRepo
@@ -105,7 +107,7 @@ export function renderPullRequestsView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.gitBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.gitBanner.ok ? C.green : C.amber)
           .child(host.gitBanner.text),
       ),
@@ -144,10 +146,10 @@ export function renderPullRequestsView(host, project) {
           .bg(C.card)
           .border_1()
           .border_color(C.amber)
-          .child(div().text_size(12.5).font_semibold().text_color(C.amber).child("No Git Repository Detected"))
+          .child(div().text_size(uiTextSize(12.5)).font_semibold().text_color(C.amber).child("No Git Repository Detected"))
           .child(
             div()
-              .text_size(11.5)
+              .text_size(uiTextSize(11.5))
               .text_color(C.muted)
               .child(snap?.error || "Click [ LINK REPO ] above to select a local Git repository for this project."),
           ),
@@ -172,18 +174,18 @@ export function renderPullRequestsView(host, project) {
               .border_1()
               .border_color(C.borderInner)
               .overflow_y_scrollbar()
-              .child(div().text_size(11).font_semibold().text_color(C.text).child(`REPO: ${snap.repoPath}`))
+              .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.text).child(`REPO: ${snap.repoPath}`))
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.muted)
                   .child(
                     `Branch: ${snap.branch} • Staged: ${snap.status.staged.length} • Unstaged: ${snap.status.unstaged.length} • Untracked: ${snap.status.untracked.length} • Worktrees: ${snap.worktrees.length}`,
                   ),
               )
-              .child(div().pt(4).text_size(10.5).font_semibold().text_color(C.amber).child("CHANGED FILES"))
+              .child(div().pt(4).text_size(uiTextSize(10.5)).font_semibold().text_color(C.amber).child("CHANGED FILES"))
               .when(!snap.status.dirty, (cEl) =>
-                cEl.child(div().text_size(11).text_color(C.green).child("Working tree is clean.")),
+                cEl.child(div().text_size(uiTextSize(11)).text_color(C.green).child("Working tree is clean.")),
               )
               .children(
                 [
@@ -212,11 +214,11 @@ export function renderPullRequestsView(host, project) {
                         cx.notify();
                       });
                     })
-                    .child(div().text_size(10.5).text_color(f.color).child(`[${f.kind}]`))
-                    .child(div().flex_1().pl(6).text_size(10.5).text_color(C.text).child(f.path)),
+                    .child(div().text_size(uiTextSize(10.5)).text_color(f.color).child(`[${f.kind}]`))
+                    .child(div().flex_1().pl(6).text_size(uiTextSize(10.5)).text_color(C.text).child(f.path)),
                 ),
               )
-              .child(div().pt(6).text_size(10.5).font_semibold().text_color(C.muted).child("RECENT COMMITS"))
+              .child(div().pt(6).text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("RECENT COMMITS"))
               .children(
                 snap.commits.slice(0, 8).map((c) =>
                   v_flex()
@@ -229,10 +231,10 @@ export function renderPullRequestsView(host, project) {
                     .child(
                       h_flex()
                         .justify_between()
-                        .child(div().text_size(10.5).font_semibold().text_color(C.green).child(c.short_hash))
-                        .child(div().text_size(10).text_color(C.dim).child(formatActivityTime(c.date))),
+                        .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.green).child(c.short_hash))
+                        .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(formatActivityTime(c.date))),
                     )
-                    .child(div().text_size(10.5).text_color(C.text).child(c.subject)),
+                    .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(c.subject)),
                 ),
               ),
           )
@@ -255,7 +257,7 @@ export function renderPullRequestsView(host, project) {
                   .justify_between()
                   .child(
                     div()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .font_semibold()
                       .text_color(C.text)
                       .child(host.activeDiffLabel ? `DIFF: ${host.activeDiffLabel}` : "DIFF SUMMARY (git diff --stat)"),
@@ -283,7 +285,7 @@ export function renderPullRequestsView(host, project) {
                   .bg(C.bg)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(host.activeDiffText || snap.diffPreview || "Clean working tree — no pending diff."),
               ),
@@ -308,7 +310,7 @@ export function renderPullRequestsView(host, project) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(11).text_color(C.muted).child("NEW BRANCH:"))
+              .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("NEW BRANCH:"))
               .child(
                 div()
                   .flex_1()
@@ -354,9 +356,9 @@ export function renderPullRequestsView(host, project) {
                   h_flex()
                     .items_center()
                     .gap(8)
-                    .child(div().text_size(12).font_semibold().text_color(b.current ? C.green : C.text).child(b.current ? `* ${b.name}` : b.name))
+                    .child(div().text_size(uiTextSize(12)).font_semibold().text_color(b.current ? C.green : C.text).child(b.current ? `* ${b.name}` : b.name))
                     .when(Boolean(b.upstream), (uEl) =>
-                      uEl.child(div().text_size(10.5).text_color(C.dim).child(`-> ${b.upstream}`)),
+                      uEl.child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(`-> ${b.upstream}`)),
                     ),
                 )
                 .when(!b.current, (sEl) =>
@@ -380,7 +382,7 @@ export function renderPullRequestsView(host, project) {
                 ),
             ),
           )
-          .child(div().pt(4).text_size(10.5).font_semibold().text_color(C.muted).child(`WORKTREES (${snap.worktrees.length})`))
+          .child(div().pt(4).text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child(`WORKTREES (${snap.worktrees.length})`))
           .children(
             snap.worktrees.map((w, idx) =>
               div()
@@ -390,7 +392,7 @@ export function renderPullRequestsView(host, project) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(`${w.path}  [${w.branch || (w.detached ? "detached" : "bare")}]`),
             ),
@@ -414,7 +416,7 @@ export function renderPullRequestsView(host, project) {
               .bg(C.card)
               .border_1()
               .border_color(C.sage)
-              .child(div().text_size(11.5).font_semibold().text_color(C.text).child(`PREPARE LOCAL PR DRAFT (${snap.branch} -> ${host.prTargetBranch ?? "main"})`))
+              .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`PREPARE LOCAL PR DRAFT (${snap.branch} -> ${host.prTargetBranch ?? "main"})`))
               .child(
                 h_flex()
                   .w_full()
@@ -467,7 +469,7 @@ export function renderPullRequestsView(host, project) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No local PR drafts prepared yet."),
             ),
@@ -487,12 +489,12 @@ export function renderPullRequestsView(host, project) {
                     .w_full()
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(12).font_semibold().text_color(C.text).child(`${d.draft_id} — ${d.title}`))
-                    .child(div().text_size(10.5).text_color(C.amber).child(d.status.toUpperCase())),
+                    .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(`${d.draft_id} — ${d.title}`))
+                    .child(div().text_size(uiTextSize(10.5)).text_color(C.amber).child(d.status.toUpperCase())),
                 )
                 .child(
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child(`${d.source_branch} -> ${d.target_branch} • QA: ${d.qa_status} • Files: ${d.changed_files.length}`),
                 )
@@ -543,10 +545,10 @@ export function renderPullRequestsView(host, project) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.amber)
-                .child(div().text_size(12).font_semibold().text_color(C.amber).child(`GITHUB PR ADAPTER: ${(prList?.status ?? "disconnected").toUpperCase()}`))
+                .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.amber).child(`GITHUB PR ADAPTER: ${(prList?.status ?? "disconnected").toUpperCase()}`))
                 .child(
                   div()
-                    .text_size(11.5)
+                    .text_size(uiTextSize(11.5))
                     .text_color(C.muted)
                     .child(prList?.reason || "No authenticated GitHub remote detected. Click [ REFRESH ] after connecting `gh auth login`."),
                 ),
@@ -560,7 +562,7 @@ export function renderPullRequestsView(host, project) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("Connected to GitHub — no open pull requests found."),
             ),
@@ -579,10 +581,10 @@ export function renderPullRequestsView(host, project) {
                   h_flex()
                     .w_full()
                     .justify_between()
-                    .child(div().text_size(12).font_semibold().text_color(C.text).child(`#${pr.number} — ${pr.title}`))
-                    .child(div().text_size(10.5).text_color(C.green).child(pr.reviewDecision || pr.state || "OPEN")),
+                    .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(`#${pr.number} — ${pr.title}`))
+                    .child(div().text_size(uiTextSize(10.5)).text_color(C.green).child(pr.reviewDecision || pr.state || "OPEN")),
                 )
-                .child(div().text_size(11).text_color(C.muted).child(`${pr.headRefName} -> ${pr.baseRefName}`)),
+                .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(`${pr.headRefName} -> ${pr.baseRefName}`)),
             ),
           ),
       ),

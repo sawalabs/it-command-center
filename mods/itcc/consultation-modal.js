@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { CONSULTATION_STATES } from "./consultation-service.js";
 import {
   getConsultationsStore,
@@ -64,7 +66,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
             .child(sectionBadge("AGENT CONSULTATION"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child("Advisory only • Does not create or transfer Kanban tasks"),
             ),
@@ -84,7 +86,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.consultBanner.isErr ? C.red : C.green)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(view.consultBanner.isErr ? C.red : C.green)
           .child(view.consultBanner.msg),
       ),
@@ -135,7 +137,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
                 .px(6)
                 .py(3)
                 .bg(C.card)
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(targetRt?.sessionId ? C.green : C.amber)
                 .child(`Target Status: ${targetAvailability}`),
             ),
@@ -148,7 +150,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(11.5)
+            .text_size(uiTextSize(11.5))
             .text_color(C.text),
         )
         .child(
@@ -160,7 +162,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(11)
+            .text_size(uiTextSize(11))
             .text_color(C.text),
         )
         .child(
@@ -208,7 +210,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
         .gap(6)
         .overflow_y_scrollbar()
         .when(consultations.length === 0, (el) =>
-          el.child(div().p(12).text_size(11.5).text_color(C.muted).child("No consultations recorded in this workspace yet.")),
+          el.child(div().p(12).text_size(uiTextSize(11.5)).text_color(C.muted).child("No consultations recorded in this workspace yet.")),
         )
         .children(
           consultations.map((c) =>
@@ -227,7 +229,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
                   .justify_between()
                   .child(
                     div()
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .font_semibold()
                       .text_color(C.text)
                       .child(`${c.consultation_id} • ${c.requesting_agent} -> ${c.target_agent}`),
@@ -237,17 +239,17 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
                       .px(5)
                       .py(2)
                       .bg(C.panel)
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(c.status === CONSULTATION_STATES.ANSWERED || c.status === CONSULTATION_STATES.CLOSED ? C.green : C.amber)
                       .child(c.status),
                   ),
               )
-              .child(div().text_size(11).text_color(C.text).child(`Q: ${c.question}`))
+              .child(div().text_size(uiTextSize(11)).text_color(C.text).child(`Q: ${c.question}`))
               .when(Boolean(c.related_task_id), (el) =>
-                el.child(div().text_size(10).text_color(C.muted).child(`Task: ${c.related_task_id}`)),
+                el.child(div().text_size(uiTextSize(10)).text_color(C.muted).child(`Task: ${c.related_task_id}`)),
               )
               .when(Boolean(c.response), (el) =>
-                el.child(div().text_size(11).text_color(C.sage).child(`Response: ${c.response}`)),
+                el.child(div().text_size(uiTextSize(11)).text_color(C.sage).child(`Response: ${c.response}`)),
               )
               .child(
                 h_flex()

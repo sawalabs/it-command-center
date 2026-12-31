@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { previewCheckpointRestoration } from "./checkpoint-service.js";
 import { ACTIVE_INCIDENT_STATES } from "./health-service.js";
@@ -86,7 +88,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
         ),
     )
     .when(Boolean(host.rcBanner), (el) =>
-      el.child(div().p(6).bg(C.card).border_1().border_color(C.sage).text_size(11).text_color(C.green).child(host.rcBanner)),
+      el.child(div().p(6).bg(C.card).border_1().border_color(C.sage).text_size(uiTextSize(11)).text_color(C.green).child(host.rcBanner)),
     )
     .child(
       h_flex()
@@ -103,7 +105,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
             .gap(6)
             .overflow_y_scrollbar()
             .when(checkpoints.length === 0, (eEl) =>
-              eEl.child(div().p(10).bg(C.card).text_size(11).text_color(C.muted).child("No checkpoints recorded yet.")),
+              eEl.child(div().p(10).bg(C.card).text_size(uiTextSize(11)).text_color(C.muted).child("No checkpoints recorded yet.")),
             )
             .children(
               checkpoints.map((c) =>
@@ -120,8 +122,8 @@ export function renderRecoveryCenterModal(host, overlayId) {
                     host.selectedCheckpointId = c.checkpoint_id;
                     cx.notify();
                   })
-                  .child(div().text_size(11).font_semibold().text_color(C.text).child(`${c.task_id} • ${c.event_type}`))
-                  .child(div().text_size(10).text_color(C.muted).child(`agent: ${c.agent_id ?? "none"} | ${formatActivityTime(c.created_at)}`)),
+                  .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.text).child(`${c.task_id} • ${c.event_type}`))
+                  .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(`agent: ${c.agent_id ?? "none"} | ${formatActivityTime(c.created_at)}`)),
               ),
             ),
         )
@@ -135,7 +137,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11.5).font_semibold().text_color(C.amber).child(`INTERRUPTED / ACTIVE INCIDENTS (${activeIncidents.length})`))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.amber).child(`INTERRUPTED / ACTIVE INCIDENTS (${activeIncidents.length})`))
             .children(
               activeIncidents.slice(0, 4).map((inc) =>
                 h_flex()
@@ -145,7 +147,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
                   .bg(C.bg)
                   .border_1()
                   .border_color(C.borderInner)
-                  .child(div().text_size(10.5).text_color(C.text).child(`${inc.agent_id}: ${inc.category} (${inc.state})`))
+                  .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(`${inc.agent_id}: ${inc.category} (${inc.state})`))
                   .child(
                     retroButton(
                       `rc-rec-${inc.incident_id}`,
@@ -164,10 +166,10 @@ export function renderRecoveryCenterModal(host, overlayId) {
             )
             .when(Boolean(preview?.ok), (pEl) =>
               pEl
-                .child(div().pt(6).text_size(11.5).font_semibold().text_color(C.text).child(`CHECKPOINT PREVIEW: ${preview.checkpoint_id}`))
-                .child(div().text_size(10.5).text_color(C.muted).child(`Checkpoint files: ${preview.checkpoint_files.join(", ") || "none"}`))
-                .child(div().text_size(10.5).text_color(C.amber).child(`Post-checkpoint uncommitted files (preserved): ${preview.post_checkpoint_files.join(", ") || "none"}`))
-                .child(div().text_size(10).text_color(C.green).child("Non-destructive preview: user uncommitted changes are preserved.")),
+                .child(div().pt(6).text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`CHECKPOINT PREVIEW: ${preview.checkpoint_id}`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`Checkpoint files: ${preview.checkpoint_files.join(", ") || "none"}`))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.amber).child(`Post-checkpoint uncommitted files (preserved): ${preview.post_checkpoint_files.join(", ") || "none"}`))
+                .child(div().text_size(uiTextSize(10)).text_color(C.green).child("Non-destructive preview: user uncommitted changes are preserved.")),
             ),
         ),
     );

@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { pickFolder } from "herdr";
-import { C, sectionBadge, retroButton, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   ATTRIBUTION_STATES,
@@ -40,7 +42,7 @@ function attributionBadge(attr) {
     .bg(C.bg)
     .border_1()
     .border_color(info.color)
-    .text_size(9)
+    .text_size(uiTextSize(9))
     .font_semibold()
     .text_color(info.color)
     .child(info.label);
@@ -100,7 +102,7 @@ export function renderChangesView(host, project) {
             .child(sectionBadge("CHANGES & CODE REVIEW"))
             .child(
               div()
-                .text_size(12)
+                .text_size(uiTextSize(12))
                 .text_color(snap?.isRepo ? C.green : C.amber)
                 .child(
                   snap?.isRepo
@@ -158,7 +160,7 @@ export function renderChangesView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.changesBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.changesBanner.ok ? C.green : C.amber)
           .child(host.changesBanner.text),
       ),
@@ -210,13 +212,13 @@ export function renderChangesView(host, project) {
               .when(activeTab === "all" && !snap?.isRepo, (nEl) =>
                 nEl.child(
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.amber)
                     .child("No Git repository detected. Git diff features are unavailable; local checkpoints remain active."),
                 ),
               )
               .when(activeTab === "all" && Boolean(snap?.isRepo) && liveGitFiles.length === 0, (cEl) =>
-                cEl.child(div().text_size(11.5).text_color(C.green).child("Working tree is clean — no uncommitted changes.")),
+                cEl.child(div().text_size(uiTextSize(11.5)).text_color(C.green).child("Working tree is clean — no uncommitted changes.")),
               )
               .when(activeTab === "all", (lEl) =>
                 lEl.children(
@@ -246,14 +248,14 @@ export function renderChangesView(host, project) {
                           cx.notify();
                         });
                       })
-                      .child(div().text_size(10).font_semibold().text_color(f.color).child(`[${f.kind}]`))
-                      .child(div().flex_1().text_size(10.5).text_color(C.text).child(f.path))
+                      .child(div().text_size(uiTextSize(10)).font_semibold().text_color(f.color).child(`[${f.kind}]`))
+                      .child(div().flex_1().text_size(uiTextSize(10.5)).text_color(C.text).child(f.path))
                       .when(Boolean(st) && !st.binary, (sEl) =>
                         sEl.child(
                           h_flex()
                             .gap(3)
-                            .child(div().text_size(9.5).text_color("#96c98b").child(`+${st.additions}`))
-                            .child(div().text_size(9.5).text_color("#e08282").child(`-${st.deletions}`)),
+                            .child(div().text_size(uiTextSize(9.5)).text_color("#96c98b").child(`+${st.additions}`))
+                            .child(div().text_size(uiTextSize(9.5)).text_color("#e08282").child(`-${st.deletions}`)),
                         ),
                       );
                   }),
@@ -262,7 +264,7 @@ export function renderChangesView(host, project) {
               .when(activeTab === "attributed" && persistedChanges.length === 0, (eEl) =>
                 eEl.child(
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child("No execution-attributed change records yet. Unattributed working tree changes appear under [ WORKING TREE ]."),
                 ),
@@ -282,12 +284,12 @@ export function renderChangesView(host, project) {
                         h_flex()
                           .w_full()
                           .justify_between()
-                          .child(div().text_size(10.5).font_semibold().text_color(C.text).child(c.file_path))
+                          .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.text).child(c.file_path))
                           .child(attributionBadge(c.attribution)),
                       )
                       .child(
                         div()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(C.dim)
                           .child(
                             `${c.change_type}${c.task_id ? ` • ${c.task_id}` : ""}${c.agent_id ? ` • ${c.agent_id}` : ""}${c.additions !== null ? ` • +${c.additions}/-${c.deletions}` : ""}`,
@@ -321,7 +323,7 @@ export function renderChangesView(host, project) {
                       .gap(8)
                       .child(
                         div()
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .font_semibold()
                           .text_color(C.text)
                           .child(
@@ -332,8 +334,8 @@ export function renderChangesView(host, project) {
                                 : "UNIFIED CODE DIFF",
                           ),
                       )
-                      .child(div().px(4).bg("#202e22").text_size(9.5).text_color("#96c98b").child("+ added"))
-                      .child(div().px(4).bg("#332022").text_size(9.5).text_color("#e08282").child("- removed")),
+                      .child(div().px(4).bg("#202e22").text_size(uiTextSize(9.5)).text_color("#96c98b").child("+ added"))
+                      .child(div().px(4).bg("#332022").text_size(uiTextSize(9.5)).text_color("#e08282").child("- removed")),
                   )
                   .child(
                     h_flex()
@@ -347,7 +349,7 @@ export function renderChangesView(host, project) {
                           .bg(C.bg)
                           .border_1()
                           .border_color(C.borderInner)
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .text_color(C.text),
                       )
                       .child(
@@ -383,7 +385,7 @@ export function renderChangesView(host, project) {
                   .border_color(C.borderInner)
                   .overflow_y_scrollbar()
                   .when(parsedDiff.lines.length === 0, (eEl) =>
-                    eEl.child(div().text_size(11).text_color(C.muted).child("Select a changed file on the left or click [ FULL DIFF ] to inspect changes.")),
+                    eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Select a changed file on the left or click [ FULL DIFF ] to inspect changes.")),
                   )
                   .children(
                     parsedDiff.lines.slice(0, 220).map((ln, i) => {
@@ -394,7 +396,7 @@ export function renderChangesView(host, project) {
                         .px(6)
                         .py(1)
                         .bg(st.bg)
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(st.fg);
                       return (st.bold ? row.font_semibold() : row).child(ln.text || " ");
                     }),
@@ -423,7 +425,7 @@ export function renderChangesView(host, project) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -434,7 +436,7 @@ export function renderChangesView(host, project) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -485,7 +487,7 @@ export function renderChangesView(host, project) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No review findings recorded in this workspace."),
               ),
@@ -506,7 +508,7 @@ export function renderChangesView(host, project) {
                       .justify_between()
                       .child(
                         div()
-                          .text_size(11.5)
+                          .text_size(uiTextSize(11.5))
                           .font_semibold()
                           .text_color(C.text)
                           .child(`[${f.severity.toUpperCase()}] ${f.file_path || "(general)"} • task:${f.task_id}`),
@@ -525,7 +527,7 @@ export function renderChangesView(host, project) {
                         ),
                       ),
                   )
-                  .child(div().text_size(11.5).text_color(C.muted).child(f.description)),
+                  .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(f.description)),
               ),
             ),
         ),
@@ -545,7 +547,7 @@ export function renderChangesView(host, project) {
             .border_color(C.borderInner)
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child("Local checkpoints capture recoverable snapshots without creating unexpected Git commits or stashes."),
             )
@@ -588,7 +590,7 @@ export function renderChangesView(host, project) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No local checkpoints created yet."),
               ),
@@ -607,10 +609,10 @@ export function renderChangesView(host, project) {
                   .child(
                     v_flex()
                       .gap(2)
-                      .child(div().text_size(11.5).font_semibold().text_color(C.text).child(`${chk.checkpoint_id} — ${chk.description}`))
+                      .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`${chk.checkpoint_id} — ${chk.description}`))
                       .child(
                         div()
-                          .text_size(10.5)
+                          .text_size(uiTextSize(10.5))
                           .text_color(C.muted)
                           .child(`Files: ${chk.file_count} • Owner: ${chk.owner_id} • ${formatActivityTime(chk.created_at)}`),
                       ),

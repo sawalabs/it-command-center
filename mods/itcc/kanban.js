@@ -14,6 +14,7 @@ import {
   pixelAvatar,
   panelBox,
   mockTag,
+  uiTextSize,
 } from "./ui.js";
 import { BOARD_COLUMNS, TASK_PRIORITIES, TASK_TYPES } from "./workflow.js";
 import { filterKanbanTasks, getSubtasks, detectExistingDuplicateReviewTasks } from "./task-service.js";
@@ -95,7 +96,7 @@ export function renderKanbanBoard(view, project, notice) {
           .gap(4)
           .child(
             div()
-              .text_size(11)
+              .text_size(uiTextSize(11))
               .text_color(C.muted)
               .child(task.task_id),
           )
@@ -108,7 +109,7 @@ export function renderKanbanBoard(view, project, notice) {
                   div()
                     .px(4)
                     .bg(C.panel)
-                    .text_size(9.5)
+                    .text_size(uiTextSize(9.5))
                     .text_color(C.muted)
                     .child("ARCHIVED"),
                 ),
@@ -118,7 +119,7 @@ export function renderKanbanBoard(view, project, notice) {
                   div()
                     .px(4)
                     .bg(C.panel)
-                    .text_size(9.5)
+                    .text_size(uiTextSize(9.5))
                     .font_semibold()
                     .text_color(C.amber)
                     .child("BLOCKED"),
@@ -126,7 +127,7 @@ export function renderKanbanBoard(view, project, notice) {
               )
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .font_semibold()
                   .text_color(pColor)
                   .child(`[${task.priority}]`),
@@ -136,7 +137,7 @@ export function renderKanbanBoard(view, project, notice) {
       .child(
         div()
           .w_full()
-          .text_size(12.5)
+          .text_size(uiTextSize(12.5))
           .font_semibold()
           .text_color(C.text)
           .child(task.title),
@@ -153,13 +154,13 @@ export function renderKanbanBoard(view, project, notice) {
               .min_w(0)
               .items_center()
               .gap(6)
-              .when(Boolean(role), (r) => r.child(pixelAvatar(role.avatar, 22, 22)))
+              .when(Boolean(role), (r) => r.child(pixelAvatar(role.avatar, 26, 26)))
               .child(
                 div()
                   .flex_1()
                   .min_w(0)
                   .truncate()
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child(role?.name ?? "Unassigned"),
               ),
@@ -168,7 +169,7 @@ export function renderKanbanBoard(view, project, notice) {
             s.child(
               div()
                 .flex_none()
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.muted)
                 .child(`${subtasks.length} sub`),
             ),
@@ -176,7 +177,7 @@ export function renderKanbanBoard(view, project, notice) {
       )
       .child(
         div()
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .font_semibold()
           .text_color(sColor)
           .child(statusLabel),
@@ -201,7 +202,7 @@ export function renderKanbanBoard(view, project, notice) {
             .child(sectionBadge("KANBAN"))
             .child(
               div()
-                .text_size(12.5)
+                .text_size(uiTextSize(12.5))
                 .text_color(C.muted)
                 .child(`— ${project} (${filtered.length})`),
             ),
@@ -248,7 +249,7 @@ export function renderKanbanBoard(view, project, notice) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .text_size(11.5)
+            .text_size(uiTextSize(11.5))
             .text_color(C.text),
         )
         .child(
@@ -297,11 +298,11 @@ export function renderKanbanBoard(view, project, notice) {
           .border_color(C.amber)
           .items_center()
           .justify_between()
-          .child(div().text_size(11.5).text_color(C.amber).child(notice))
+          .child(div().text_size(uiTextSize(11.5)).text_color(C.amber).child(notice))
           .child(
             div()
               .id("btn-dismiss-notice")
-              .text_size(11)
+              .text_size(uiTextSize(11))
               .text_color(C.muted)
               .cursor_pointer()
               .on_click(() => setShared("itcc.notice", null))
@@ -323,7 +324,7 @@ export function renderKanbanBoard(view, project, notice) {
           .items_center()
           .child(
             div()
-              .text_size(10.5)
+              .text_size(uiTextSize(10.5))
               .font_semibold()
               .text_color(C.purple)
               .child(`REDUNDANT REVIEW CARD(S) (${duplicateReviews.length}):`),
@@ -354,7 +355,7 @@ export function renderKanbanBoard(view, project, notice) {
           .items_center()
           .child(
             div()
-              .text_size(10.5)
+              .text_size(uiTextSize(10.5))
               .font_semibold()
               .text_color(C.amber)
               .child(`BLOCKED / CANCELLED (${exceptionalTasks.length}):`),
@@ -407,7 +408,7 @@ export function renderKanbanBoard(view, project, notice) {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(10.5)
+                        .text_size(uiTextSize(10.5))
                         .text_color(C.dim)
                         .child("empty"),
                     ),

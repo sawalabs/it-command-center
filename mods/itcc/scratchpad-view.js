@@ -5,7 +5,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { shared, setShared } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import {
   NOTE_TYPES,
   NOTE_SCOPES,
@@ -146,7 +148,7 @@ export function renderScratchpadView(view) {
             .child(sectionBadge("SCRATCHPAD"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child("Unverified notes • Not auto-injected into agent prompts, memory, or skills"),
             ),
@@ -194,7 +196,7 @@ export function renderScratchpadView(view) {
           .bg(C.card)
           .border_1()
           .border_color(view.noteBanner.isErr ? C.red : C.green)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(view.noteBanner.isErr ? C.red : C.green)
           .child(view.noteBanner.msg),
       ),
@@ -222,7 +224,7 @@ export function renderScratchpadView(view) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.border)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.text),
             )
             .child(
@@ -244,7 +246,7 @@ export function renderScratchpadView(view) {
                 .gap(4)
                 .overflow_y_scrollbar()
                 .when(visibleNotes.length === 0, (el) =>
-                  el.child(div().p(8).text_size(11).text_color(C.dim).child("No notes in this view.")),
+                  el.child(div().p(8).text_size(uiTextSize(11)).text_color(C.dim).child("No notes in this view.")),
                 )
                 .children(
                   visibleNotes.map((n) => {
@@ -266,19 +268,19 @@ export function renderScratchpadView(view) {
                           .child(
                             div()
                               .truncate()
-                              .text_size(11.5)
+                              .text_size(uiTextSize(11.5))
                               .font_semibold()
                               .text_color(C.text)
                               .child(`${n.pinned ? "* " : ""}${n.title}`),
                           )
                           .when(n.archived, (b) =>
-                            b.child(div().text_size(9.5).text_color(C.amber).child("ARCH")),
+                            b.child(div().text_size(uiTextSize(9.5)).text_color(C.amber).child("ARCH")),
                           ),
                       )
                       .child(
                         div()
                           .truncate()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(n.scope === "global_private" ? C.amber : C.muted)
                           .child(`${n.scope} • ${n.note_type}`),
                       );
@@ -300,7 +302,7 @@ export function renderScratchpadView(view) {
               el.child(
                 div()
                   .p(16)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.muted)
                   .child("Select a note or click [ + NEW NOTE ] to start."),
               ),
@@ -320,13 +322,13 @@ export function renderScratchpadView(view) {
                         .bg(C.card)
                         .border_1()
                         .border_color(selected.scope === "global_private" ? C.amber : C.border)
-                        .text_size(10.5)
+                        .text_size(uiTextSize(10.5))
                         .text_color(selected.scope === "global_private" ? C.amber : C.sage)
                         .child(`Visibility: ${scopeVisibilityLabel(selected)}`),
                     )
                     .child(
                       div()
-                        .text_size(10.5)
+                        .text_size(uiTextSize(10.5))
                         .text_color(view.noteDirty ? C.amber : C.green)
                         .child(view.noteDirty ? "Autosaving..." : "Saved"),
                     ),
@@ -346,7 +348,7 @@ export function renderScratchpadView(view) {
                             .bg(C.card)
                             .border_1()
                             .border_color(C.border)
-                            .text_size(12.5)
+                            .text_size(uiTextSize(12.5))
                             .text_color(C.text),
                         ),
                     )
@@ -387,7 +389,7 @@ export function renderScratchpadView(view) {
                     .w_full()
                     .gap(6)
                     .items_center()
-                    .child(div().text_size(11).text_color(C.muted).child("Tags:"))
+                    .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Tags:"))
                     .child(
                       div()
                         .flex_1()
@@ -399,7 +401,7 @@ export function renderScratchpadView(view) {
                             .bg(C.card)
                             .border_1()
                             .border_color(C.border)
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.text),
                         ),
                     )
@@ -421,7 +423,7 @@ export function renderScratchpadView(view) {
                       .bg(C.card)
                       .border_1()
                       .border_color(C.border)
-                      .text_size(12)
+                      .text_size(uiTextSize(12))
                       .text_color(C.text),
                   ),
                 )
@@ -553,7 +555,7 @@ export function renderScratchpadView(view) {
                       .border_1()
                       .border_color(C.borderInner)
                       .overflow_y_scrollbar()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(view.noteExportPreview),
                   ),

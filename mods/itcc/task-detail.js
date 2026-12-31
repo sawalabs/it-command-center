@@ -12,6 +12,7 @@ import {
   sectionBadge,
   retroButton,
   pixelAvatar,
+  uiTextSize,
 } from "./ui.js";
 import { TASK_STATUSES, TASK_PRIORITIES, TASK_TYPES, getUnmetDependencies, canCompleteTask } from "./workflow.js";
 import { getSubtasks, detectExistingDuplicateReviewTasks } from "./task-service.js";
@@ -46,8 +47,8 @@ function row(label, value, color = C.text) {
     .w_full()
     .items_start()
     .gap(8)
-    .child(div().w(120).flex_none().text_size(11).text_color(C.dim).child(label))
-    .child(div().flex_1().min_w(0).text_size(11.5).text_color(color).child(String(value ?? "—")));
+    .child(div().w(120).flex_none().text_size(uiTextSize(11)).text_color(C.dim).child(label))
+    .child(div().flex_1().min_w(0).text_size(uiTextSize(11.5)).text_color(color).child(String(value ?? "—")));
 }
 
 /**
@@ -95,7 +96,7 @@ export function renderCreateTaskModal(view, project, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.taskBanner.isErr ? C.red : C.sage)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(view.taskBanner.isErr ? C.red : C.green)
           .child(view.taskBanner.msg),
       ),
@@ -106,7 +107,7 @@ export function renderCreateTaskModal(view, project, overlayId) {
         .w_full()
         .gap(8)
         .overflow_y_scrollbar()
-        .child(div().text_size(11).text_color(C.muted).child("Title *"))
+        .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Title *"))
         .child(
           Input.new(view.ctTitleInput)
             .h(30)
@@ -114,10 +115,10 @@ export function renderCreateTaskModal(view, project, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(12)
+            .text_size(uiTextSize(12))
             .text_color(C.text),
         )
-        .child(div().text_size(11).text_color(C.muted).child("Requirement / Description (Enter for new line)"))
+        .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Requirement / Description (Enter for new line)"))
         .child(
           Textarea.new(view.ctDescInput)
             .w_full()
@@ -127,10 +128,10 @@ export function renderCreateTaskModal(view, project, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(11.5)
+            .text_size(uiTextSize(11.5))
             .text_color(C.text),
         )
-        .child(div().text_size(11).text_color(C.muted).child("Acceptance Criteria (semicolon-separated)"))
+        .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Acceptance Criteria (semicolon-separated)"))
         .child(
           Input.new(view.ctCriteriaInput)
             .h(30)
@@ -138,7 +139,7 @@ export function renderCreateTaskModal(view, project, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.border)
-            .text_size(12)
+            .text_size(uiTextSize(12))
             .text_color(C.text),
         )
         .child(
@@ -267,7 +268,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
       .bg(C.panel)
       .border_1()
       .border_color(C.border)
-      .child(div().text_size(13).text_color(C.amber).child(`Task ${taskId} not found.`))
+      .child(div().text_size(uiTextSize(13)).text_color(C.amber).child(`Task ${taskId} not found.`))
       .child(retroButton("td-missing-close", "[ CLOSE ]", () => closeOverlay(overlayId)));
   }
 
@@ -321,7 +322,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
             .child(
               div()
                 .flex_1()
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .font_semibold()
                 .text_color(C.amber)
                 .child(`!${taskPendingAprs.length} Pending Approval Request (${taskPendingAprs[0].requested_operation ?? taskPendingAprs[0].title})`),
@@ -351,7 +352,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
             .border_color(C.purple)
             .items_center()
             .justify_between()
-            .child(div().flex_1().text_size(11).text_color(C.purple).child(dupMatch.reason))
+            .child(div().flex_1().text_size(uiTextSize(11)).text_color(C.purple).child(dupMatch.reason))
             .child(
               retroButton(
                 "td-consolidate",
@@ -457,7 +458,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           )
           .child(
             div()
-              .text_size(10)
+              .text_size(uiTextSize(10))
               .text_color(C.dim)
               .child("Manual status changes persist immediately without starting/stopping agents or bypassing review/approval gates."),
           ),
@@ -646,7 +647,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
               ),
           )
           .when(!doneGate.ok && task.status !== "done", (g) =>
-            g.child(div().text_size(10.5).text_color(C.dim).child(`Completion gate: ${doneGate.reason}`)),
+            g.child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(`Completion gate: ${doneGate.reason}`)),
           ),
       )
       .child(
@@ -660,7 +661,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .border_color(C.borderInner)
           .child(sectionBadge(`EXECUTION & REVISION HISTORY (${execRecords.length} runs, ${revHistory.length} revisions)`))
           .when(execRecords.length === 0, (e) =>
-            e.child(div().text_size(11).text_color(C.dim).child("No stage executions recorded yet.")),
+            e.child(div().text_size(uiTextSize(11)).text_color(C.dim).child("No stage executions recorded yet.")),
           )
           .children(
             execRecords.map((er) =>
@@ -674,14 +675,14 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                     .flex_1()
                     .min_w(0)
                     .gap(6)
-                    .child(div().text_size(10.5).font_semibold().text_color(C.amber).child(`[${er.stage}]`))
-                    .child(div().text_size(10.5).text_color(C.text).child(er.agent_id))
-                    .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(C.muted).child(er.summary)),
+                    .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.amber).child(`[${er.stage}]`))
+                    .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(er.agent_id))
+                    .child(div().flex_1().min_w(0).truncate().text_size(uiTextSize(10.5)).text_color(C.muted).child(er.summary)),
                 )
                 .child(
                   div()
                     .flex_none()
-                    .text_size(10)
+                    .text_size(uiTextSize(10))
                     .text_color(STATUS_COLORS[er.status] ?? C.dim)
                     .child(`${er.status} | ${formatActivityTime(er.started_at)}`),
                 ),
@@ -693,11 +694,11 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                 .w_full()
                 .pt(4)
                 .gap(3)
-                .child(div().text_size(10.5).font_semibold().text_color(C.purple).child("REVISION HISTORY"))
+                .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.purple).child("REVISION HISTORY"))
                 .children(
                   revHistory.map((r) =>
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(r.resolved ? C.dim : C.amber)
                       .child(`Round #${r.round} (${r.reviewer}): ${r.findings} [${r.resolved ? "resolved" : "open"}]`),
                   ),
@@ -724,7 +725,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .border_color(C.borderInner)
           .child(sectionBadge(`DEPENDENCIES (${task.dependencies.length})`))
           .when(task.dependencies.length === 0, (e) =>
-            e.child(div().text_size(11.5).text_color(C.dim).child("No dependencies.")),
+            e.child(div().text_size(uiTextSize(11.5)).text_color(C.dim).child("No dependencies.")),
           )
           .children(
             task.dependencies.map((depId) => {
@@ -738,8 +739,8 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                 .bg(C.panel)
                 .border_1()
                 .border_color(C.borderInner)
-                .child(div().text_size(11.5).text_color(C.text).child(`${depId} — ${dep?.title ?? "Unknown"}`))
-                .child(div().text_size(11).font_semibold().text_color(met ? C.green : C.amber).child(met ? "MET (done)" : `UNMET (${dep?.status ?? "missing"})`));
+                .child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(`${depId} — ${dep?.title ?? "Unknown"}`))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(met ? C.green : C.amber).child(met ? "MET (done)" : `UNMET (${dep?.status ?? "missing"})`));
             }),
           ),
       )
@@ -753,7 +754,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .border_color(C.borderInner)
           .child(sectionBadge(`SUBTASKS (${subtasks.length})`))
           .when(subtasks.length === 0, (e) =>
-            e.child(div().text_size(11.5).text_color(C.dim).child("No subtasks linked to this task.")),
+            e.child(div().text_size(uiTextSize(11.5)).text_color(C.dim).child("No subtasks linked to this task.")),
           )
           .children(
             subtasks.map((sub) =>
@@ -772,8 +773,8 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                   closeOverlay(overlayId);
                   view.openTaskDetail(sub.task_id);
                 })
-                .child(div().text_size(11.5).text_color(C.text).child(`${sub.task_id} — ${sub.title}`))
-                .child(div().text_size(11).font_semibold().text_color(STATUS_COLORS[sub.status] ?? C.slate).child(sub.status)),
+                .child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(`${sub.task_id} — ${sub.title}`))
+                .child(div().text_size(uiTextSize(11)).font_semibold().text_color(STATUS_COLORS[sub.status] ?? C.slate).child(sub.status)),
             ),
           ),
       );
@@ -826,10 +827,10 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           h_flex()
             .items_center()
             .gap(8)
-            .child(div().text_size(12).font_semibold().text_color(C.dim).child(task.task_id))
-            .child(div().text_size(13.5).font_semibold().text_color(C.text).child(task.title))
-            .child(div().text_size(11.5).font_semibold().text_color(PRIORITY_COLORS[task.priority] ?? C.slate).child(`[${task.priority}]`))
-            .child(div().text_size(11.5).font_semibold().text_color(STATUS_COLORS[task.status] ?? C.slate).child(task.status)),
+            .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.dim).child(task.task_id))
+            .child(div().text_size(uiTextSize(13.5)).font_semibold().text_color(C.text).child(task.title))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(PRIORITY_COLORS[task.priority] ?? C.slate).child(`[${task.priority}]`))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(STATUS_COLORS[task.status] ?? C.slate).child(task.status)),
         )
         .child(retroButton("td-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 11 })),
     )
@@ -881,7 +882,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(view.taskBanner.isErr ? C.red : C.sage)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(view.taskBanner.isErr ? C.red : C.green)
           .child(view.taskBanner.msg),
       ),

@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { shared, setShared } from "herdr";
-import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   INBOX_MESSAGE_TYPES,
@@ -41,7 +43,7 @@ function sourceTag(sourceKind) {
     .bg(C.bg)
     .border_1()
     .border_color(info.color)
-    .text_size(9.5)
+    .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
     .child(info.label);
@@ -56,7 +58,7 @@ function deliveryBadge(status) {
   };
   const info = map[status] ?? { label: String(status ?? "pending").toUpperCase(), color: C.slate };
   return div()
-    .text_size(9.5)
+    .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
     .child(`[${info.label}]`);
@@ -165,7 +167,7 @@ export function renderInboxView(host, project) {
             .items_center()
             .gap(10)
             .child(sectionBadge("INBOX"))
-            .child(div().text_size(12).text_color(C.muted).child(`— ${unreadProject} unread (${project})`)),
+            .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(`— ${unreadProject} unread (${project})`)),
         )
         .child(
           h_flex()
@@ -204,7 +206,7 @@ export function renderInboxView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.inboxBanner.ok ? C.green : C.amber)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(host.inboxBanner.ok ? C.green : C.amber)
           .child(host.inboxBanner.text),
       ),
@@ -228,7 +230,7 @@ export function renderInboxView(host, project) {
                 .bg(C.bg)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.text),
             )
             .child(
@@ -281,7 +283,7 @@ export function renderInboxView(host, project) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().text_size(11).text_color(C.muted).child("TO:"))
+              .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("TO:"))
               .child(
                 retroButton(
                   "comp-recip",
@@ -295,7 +297,7 @@ export function renderInboxView(host, project) {
                   { size: 11, px: 7, py: 2 },
                 ),
               )
-              .child(div().text_size(11).text_color(C.muted).child("TYPE:"))
+              .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("TYPE:"))
               .child(
                 retroButton(
                   "comp-type",
@@ -311,7 +313,7 @@ export function renderInboxView(host, project) {
               )
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(runtime[recipientId]?.sessionId ? C.green : C.amber)
                   .child(
                     runtime[recipientId]?.sessionId
@@ -333,7 +335,7 @@ export function renderInboxView(host, project) {
                   .bg(C.bg)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.text),
               )
               .child(
@@ -394,7 +396,7 @@ export function renderInboxView(host, project) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child(
                     f.includeArchived
@@ -441,7 +443,7 @@ export function renderInboxView(host, project) {
                           .child(pixelAvatar(p.avatar, 18, 18))
                           .child(
                             div()
-                              .text_size(11.5)
+                              .text_size(uiTextSize(11.5))
                               .font_semibold()
                               .text_color(p.available ? C.text : C.dim)
                               .child(p.name),
@@ -453,7 +455,7 @@ export function renderInboxView(host, project) {
                             .px(5)
                             .py(1)
                             .bg(C.olive)
-                            .text_size(10)
+                            .text_size(uiTextSize(10))
                             .font_semibold()
                             .text_color(C.text)
                             .child(String(thr.unread_count)),
@@ -467,20 +469,20 @@ export function renderInboxView(host, project) {
                       .justify_between()
                       .child(
                         div()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(C.amber)
                           .child(thr.task_id ? `task:${thr.task_id}` : thr.latest_message.message_type),
                       )
                       .child(
                         div()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(C.dim)
                           .child(formatActivityTime(thr.last_message_at)),
                       ),
                   )
                   .child(
                     div()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.muted)
                       .child(thr.latest_message.content.slice(0, 72)),
                   );
@@ -501,7 +503,7 @@ export function renderInboxView(host, project) {
             .when(!selectedThread, (el) =>
               el.child(
                 div()
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.muted)
                   .child("Select a conversation thread on the left or start a new message."),
               ),
@@ -527,10 +529,10 @@ export function renderInboxView(host, project) {
                         .child(
                           v_flex()
                             .gap(1)
-                            .child(div().text_size(12.5).font_semibold().text_color(C.text).child(p.name))
+                            .child(div().text_size(uiTextSize(12.5)).font_semibold().text_color(C.text).child(p.name))
                             .child(
                               div()
-                                .text_size(10.5)
+                                .text_size(uiTextSize(10.5))
                                 .text_color(C.muted)
                                 .child(
                                   `${selectedThread.project_id}${selectedThread.task_id ? ` • task:${selectedThread.task_id}` : ""}${selectedThread.session_id ? ` • ${selectedThread.session_id}` : ""}`,
@@ -639,7 +641,7 @@ export function renderInboxView(host, project) {
                                   .child(pixelAvatar(sender.avatar, 16, 16))
                                   .child(
                                     div()
-                                      .text_size(11.5)
+                                      .text_size(uiTextSize(11.5))
                                       .font_semibold()
                                       .text_color(C.text)
                                       .child(sender.name),
@@ -647,7 +649,7 @@ export function renderInboxView(host, project) {
                                   .child(sourceTag(m.source_kind))
                                   .child(
                                     div()
-                                      .text_size(10)
+                                      .text_size(uiTextSize(10))
                                       .text_color(C.muted)
                                       .child(m.message_type),
                                   ),
@@ -659,17 +661,17 @@ export function renderInboxView(host, project) {
                                   .child(deliveryBadge(m.delivery_status))
                                   .child(
                                     div()
-                                      .text_size(10)
+                                      .text_size(uiTextSize(10))
                                       .text_color(C.dim)
                                       .child(formatActivityTime(m.created_at)),
                                   ),
                               ),
                           )
-                          .child(div().text_size(12).text_color(C.text).child(m.content))
+                          .child(div().text_size(uiTextSize(12)).text_color(C.text).child(m.content))
                           .when(Boolean(m.delivery_error), (errEl) =>
                             errEl.child(
                               div()
-                                .text_size(10.5)
+                                .text_size(uiTextSize(10.5))
                                 .text_color(C.amber)
                                 .child(`Delivery note: ${m.delivery_error}`),
                             ),
@@ -738,7 +740,7 @@ export function renderInboxView(host, project) {
                         .bg(C.bg)
                         .border_1()
                         .border_color(C.borderInner)
-                        .text_size(11.5)
+                        .text_size(uiTextSize(11.5))
                         .text_color(C.text),
                     )
                     .child(

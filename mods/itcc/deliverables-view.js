@@ -5,7 +5,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { shared, setShared } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import {
   DELIVERABLE_CATEGORIES,
   DELIVERABLE_STATUSES,
@@ -87,7 +89,7 @@ export function renderDeliverablesView(view) {
             .child(sectionBadge("DELIVERABLE CENTER"))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(`Workspace: ${activeWs?.name ?? project} • ${items.length} artifacts`),
             ),
@@ -130,7 +132,7 @@ export function renderDeliverablesView(view) {
           .bg(C.card)
           .border_1()
           .border_color(view.delBanner.isErr ? C.red : C.green)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(view.delBanner.isErr ? C.red : C.green)
           .child(view.delBanner.msg),
       ),
@@ -144,7 +146,7 @@ export function renderDeliverablesView(view) {
           .border_1()
           .border_color(C.sage)
           .gap(6)
-          .child(div().text_size(11).font_semibold().text_color(C.sage).child("REGISTER EXISTING WORKSPACE FILE"))
+          .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.sage).child("REGISTER EXISTING WORKSPACE FILE"))
           .child(
             Input.new(view.delPathInput)
               .w_full()
@@ -153,7 +155,7 @@ export function renderDeliverablesView(view) {
               .bg(C.card)
               .border_1()
               .border_color(C.border)
-              .text_size(11.5)
+              .text_size(uiTextSize(11.5))
               .text_color(C.text),
           )
           .child(
@@ -171,7 +173,7 @@ export function renderDeliverablesView(view) {
                       .bg(C.card)
                       .border_1()
                       .border_color(C.border)
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .text_color(C.text),
                   ),
               )
@@ -230,7 +232,7 @@ export function renderDeliverablesView(view) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.border)
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .text_color(C.text),
             ),
         )
@@ -259,7 +261,7 @@ export function renderDeliverablesView(view) {
             .gap(4)
             .overflow_y_scrollbar()
             .when(items.length === 0, (el) =>
-              el.child(div().p(12).text_size(11.5).text_color(C.muted).child("No deliverables registered yet.")),
+              el.child(div().p(12).text_size(uiTextSize(11.5)).text_color(C.muted).child("No deliverables registered yet.")),
             )
             .children(
               items.map((d) => {
@@ -282,13 +284,13 @@ export function renderDeliverablesView(view) {
                       .w_full()
                       .items_center()
                       .justify_between()
-                      .child(div().truncate().text_size(11.5).font_semibold().text_color(C.text).child(`${d.file_name} (v${d.version})`))
-                      .child(div().text_size(9.5).text_color(statusColor(d.status)).child(d.status)),
+                      .child(div().truncate().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`${d.file_name} (v${d.version})`))
+                      .child(div().text_size(uiTextSize(9.5)).text_color(statusColor(d.status)).child(d.status)),
                   )
                   .child(
                     div()
                       .truncate()
-                      .text_size(10)
+                      .text_size(uiTextSize(10))
                       .text_color(C.muted)
                       .child(`${d.category} • ${d.file_size} B • ${d.related_task_id || "no task"}`),
                   );
@@ -307,7 +309,7 @@ export function renderDeliverablesView(view) {
             .gap(6)
             .overflow_y_scrollbar()
             .when(!selected, (el) =>
-              el.child(div().p(16).text_size(12).text_color(C.muted).child("Select a deliverable to inspect or verify.")),
+              el.child(div().p(16).text_size(uiTextSize(12)).text_color(C.muted).child("Select a deliverable to inspect or verify.")),
             )
             .when(Boolean(selected), (el) =>
               el
@@ -316,18 +318,18 @@ export function renderDeliverablesView(view) {
                     .w_full()
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(13).font_semibold().text_color(C.text).child(`${selected.file_name} (v${selected.version})`))
-                    .child(div().text_size(11).font_semibold().text_color(statusColor(selected.status)).child(selected.status)),
+                    .child(div().text_size(uiTextSize(13)).font_semibold().text_color(C.text).child(`${selected.file_name} (v${selected.version})`))
+                    .child(div().text_size(uiTextSize(11)).font_semibold().text_color(statusColor(selected.status)).child(selected.status)),
                 )
-                .child(div().text_size(11).text_color(C.muted).child(`Path: ${selected.file_path}`))
+                .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(`Path: ${selected.file_path}`))
                 .child(
                   div()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child(`Category: ${selected.category} • Size: ${selected.file_size} bytes • Agent: ${selected.producing_agent} • Task: ${selected.related_task_id || "none"}`),
                 )
                 .when(Boolean(selected.description), (d) =>
-                  d.child(div().text_size(11.5).text_color(C.text).child(selected.description)),
+                  d.child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(selected.description)),
                 )
                 .child(
                   h_flex()
@@ -434,7 +436,7 @@ export function renderDeliverablesView(view) {
                       .border_1()
                       .border_color(C.borderInner)
                       .overflow_y_scrollbar()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.text)
                       .child(view.delPreviewText),
                   ),

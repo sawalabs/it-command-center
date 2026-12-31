@@ -354,10 +354,24 @@ export async function saveAppearanceAction(nextAppearance) {
   const saved = { ...nextAppearance, updatedAt: new Date().toISOString() };
   setShared("itcc.appearance", saved);
   await store.save("appearance", saved);
+  let themeApplied = true;
+  let themeError = null;
   if (!checking() && saved.theme) {
-    try { run("app.theme", { name: saved.theme }); } catch {}
+    try {
+      const res = run("app.theme", { name: saved.theme });
+      if (res && typeof res === "object" && res.error) {
+        themeApplied = false;
+        themeError = String(res.error);
+      }
+    } catch (err) {
+      themeApplied = false;
+      themeError = String(err?.message ?? err);
+    }
   }
-  return saved;
+  if (themeError) {
+    setShared("itcc.notice", { kind: "error", text: `Theme apply failed (${saved.theme}): ${themeError}` });
+  }
+  return { ...saved, themeApplied, themeError };
 }
 
 export function getActivityStore() {

@@ -1,0 +1,17 @@
+{
+  "id": "darcula",
+  "name": "Darcula",
+  "background": "#2B2B2B",
+  "panel": "#313335",
+  "card": "#313335",
+  "heading": "#3C3F41",
+  "border": "#484B4D",
+  "foreground": "#BABFC4",
+  "secondary": "#999DA1",
+  "selection": "#344B5E",
+  "activeTab": "#A9B87D",
+  "success": "#A9B87D",
+  "approval": "#CCAA78",
+  "review": "#B29ACB",
+  "error": "#BC7878"
+}

@@ -3,7 +3,9 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { C, sectionBadge, retroButton, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   FINDING_SEVERITIES,
@@ -66,7 +68,7 @@ export function renderSecurityView(host, project) {
             .items_center()
             .gap(10)
             .child(sectionBadge("SECURITY & RISK CENTER"))
-            .child(div().text_size(12).text_color(C.muted).child(`— ${ws?.name ?? project}`)),
+            .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(`— ${ws?.name ?? project}`)),
         )
         .child(
           h_flex()
@@ -107,7 +109,7 @@ export function renderSecurityView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.secBanner.ok ? C.green : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.secBanner.ok ? C.green : C.amber)
           .child(host.secBanner.text),
       ),
@@ -160,8 +162,8 @@ export function renderSecurityView(host, project) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .child(div().text_size(10).text_color(C.muted).child(stat.label))
-                  .child(div().text_size(18).font_semibold().text_color(stat.color).child(String(stat.value))),
+                  .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(stat.label))
+                  .child(div().text_size(uiTextSize(18)).font_semibold().text_color(stat.color).child(String(stat.value))),
               ),
             ),
         )
@@ -175,14 +177,14 @@ export function renderSecurityView(host, project) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11.5).font_semibold().text_color(C.text).child("RECENT SCANS & COVERAGE"))
+            .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("RECENT SCANS & COVERAGE"))
             .when((secStore.scans ?? []).length === 0, (eEl) =>
-              eEl.child(div().text_size(11).text_color(C.muted).child("No scans recorded yet. Click [ RUN WORKSPACE SCAN ] to inspect repository files.")),
+              eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("No scans recorded yet. Click [ RUN WORKSPACE SCAN ] to inspect repository files.")),
             )
             .children(
               (secStore.scans ?? []).slice(0, 6).map((sc) =>
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(`[${formatActivityTime(sc.timestamp)}] ${sc.tool_used || "static"} • ${sc.coverage || ""} • findings: ${sc.finding_count ?? 0}`),
               ),
@@ -230,7 +232,7 @@ export function renderSecurityView(host, project) {
             .gap(6)
             .overflow_y_scrollbar()
             .when(wsFindings.length === 0, (eEl) =>
-              eEl.child(div().p(10).bg(C.card).text_size(11.5).text_color(C.muted).child("No findings matching current filters.")),
+              eEl.child(div().p(10).bg(C.card).text_size(uiTextSize(11.5)).text_color(C.muted).child("No findings matching current filters.")),
             )
             .children(
               wsFindings.map((f) =>
@@ -250,9 +252,9 @@ export function renderSecurityView(host, project) {
                         h_flex()
                           .gap(6)
                           .items_center()
-                          .child(div().text_size(10).font_semibold().text_color(sevColor(f.severity)).child(`[${f.severity.toUpperCase()}]`))
-                          .child(div().text_size(11.5).font_semibold().text_color(C.text).child(f.title))
-                          .child(div().text_size(10).text_color(C.dim).child(`(${f.confidence} • ${f.status})`)),
+                          .child(div().text_size(uiTextSize(10)).font_semibold().text_color(sevColor(f.severity)).child(`[${f.severity.toUpperCase()}]`))
+                          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(f.title))
+                          .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`(${f.confidence} • ${f.status})`)),
                       )
                       .child(
                         h_flex()
@@ -307,8 +309,8 @@ export function renderSecurityView(host, project) {
                           ),
                       ),
                   )
-                  .child(div().text_size(10.5).text_color(C.muted).child(`${f.file ?? "repo"}:${f.line ?? 0}  |  ${f.evidence}`))
-                  .child(div().text_size(10).text_color(C.dim).child(`Remediation: ${f.remediation}`)),
+                  .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`${f.file ?? "repo"}:${f.line ?? 0}  |  ${f.evidence}`))
+                  .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`Remediation: ${f.remediation}`)),
               ),
             ),
         ),
@@ -323,7 +325,7 @@ export function renderSecurityView(host, project) {
           .gap(6)
           .overflow_y_scrollbar()
           .when(wsAudit.length === 0, (eEl) =>
-            eEl.child(div().p(10).bg(C.card).text_size(11.5).text_color(C.muted).child("No audited agent commands recorded in this workspace.")),
+            eEl.child(div().p(10).bg(C.card).text_size(uiTextSize(11.5)).text_color(C.muted).child("No audited agent commands recorded in this workspace.")),
           )
           .children(
             wsAudit.map((a) =>
@@ -338,10 +340,10 @@ export function renderSecurityView(host, project) {
                 .child(
                   h_flex()
                     .justify_between()
-                    .child(div().text_size(11).font_semibold().text_color(sevColor(a.risk_level)).child(`[${a.risk_level.toUpperCase()}] ${a.command}`))
-                    .child(div().text_size(10).text_color(C.dim).child(`${a.enforcement_scope} • ${formatActivityTime(a.timestamp)}`)),
+                    .child(div().text_size(uiTextSize(11)).font_semibold().text_color(sevColor(a.risk_level)).child(`[${a.risk_level.toUpperCase()}] ${a.command}`))
+                    .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`${a.enforcement_scope} • ${formatActivityTime(a.timestamp)}`)),
                 )
-                .child(div().text_size(10).text_color(C.muted).child(a.reasons.join(" "))),
+                .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(a.reasons.join(" "))),
             ),
           ),
       ),
@@ -354,7 +356,7 @@ export function renderSecurityView(host, project) {
             .flex_none()
             .justify_between()
             .items_center()
-            .child(div().text_size(11).text_color(C.muted).child(`Last sampled: ${resSnap?.sampled_at ? formatActivityTime(resSnap.sampled_at) : "Never"}`))
+            .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(`Last sampled: ${resSnap?.sampled_at ? formatActivityTime(resSnap.sampled_at) : "Never"}`))
             .child(
               retroButton(
                 "sec-res-sample",
@@ -386,12 +388,12 @@ export function renderSecurityView(host, project) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.borderInner)
-                    .child(div().text_size(11.5).font_semibold().text_color(C.text).child(m.name))
+                    .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(m.name))
                     .child(
                       h_flex()
                         .gap(12)
-                        .child(div().text_size(11.5).font_semibold().text_color(m.available ? C.green : C.dim).child(m.display))
-                        .child(div().text_size(10).text_color(C.muted).child(`source: ${m.source}`)),
+                        .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(m.available ? C.green : C.dim).child(m.display))
+                        .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(`source: ${m.source}`)),
                     ),
                 ),
             ),
@@ -406,7 +408,7 @@ export function renderSecurityView(host, project) {
           .bg(C.card)
           .border_1()
           .border_color(C.borderInner)
-          .child(div().text_size(11.5).font_semibold().text_color(C.text).child("EFFECTIVE WORKSPACE SECURITY POLICY"))
+          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("EFFECTIVE WORKSPACE SECURITY POLICY"))
           .child(
             h_flex()
               .gap(8)
@@ -439,13 +441,13 @@ export function renderSecurityView(host, project) {
           )
           .child(
             div()
-              .text_size(10.5)
+              .text_size(uiTextSize(10.5))
               .text_color(C.muted)
               .child(`Gates: Critical=${policy.severity_gates.critical} | High=${policy.severity_gates.high} | Medium=${policy.severity_gates.medium}`),
           )
           .child(
             div()
-              .text_size(10.5)
+              .text_size(uiTextSize(10.5))
               .text_color(C.muted)
               .child(`Resource Thresholds: CPU >= ${policy.resource_thresholds.cpu_pct}%, RAM >= ${policy.resource_thresholds.ram_pct}%, Disk >= ${policy.resource_thresholds.disk_pct}%`),
           ),
@@ -461,7 +463,7 @@ export function renderSecurityView(host, project) {
           .gap(6)
           .overflow_y_scrollbar()
           .when(wsHistory.length === 0, (eEl) =>
-            eEl.child(div().p(10).bg(C.card).text_size(11.5).text_color(C.muted).child("No risk history recorded yet.")),
+            eEl.child(div().p(10).bg(C.card).text_size(uiTextSize(11.5)).text_color(C.muted).child("No risk history recorded yet.")),
           )
           .children(
             wsHistory.map((h) =>
@@ -470,7 +472,7 @@ export function renderSecurityView(host, project) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.muted)
                 .child(`[${formatActivityTime(h.timestamp)}] ${h.action} (${h.actor}) — ${h.detail}`),
             ),

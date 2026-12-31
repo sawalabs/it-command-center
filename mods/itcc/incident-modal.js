@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { RECOVERY_MODES } from "./recovery-service.js";
 import {
@@ -37,7 +39,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
       .border_1()
       .border_color(C.border)
       .child(sectionBadge("INCIDENT NOT FOUND"))
-      .child(div().text_size(12).text_color(C.muted).child(`Incident ${incidentId ?? "(none)"} was not found.`))
+      .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(`Incident ${incidentId ?? "(none)"} was not found.`))
       .child(retroButton("inc-close-miss", "[ CLOSE ]", () => closeOverlay(overlayId)));
   }
 
@@ -65,14 +67,14 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .child(sectionBadge(`INCIDENT ${inc.incident_id}`))
             .child(
               div()
-                .text_size(11.5)
+                .text_size(uiTextSize(11.5))
                 .font_semibold()
                 .text_color(severityColor(inc.severity))
                 .child(`[${inc.severity.toUpperCase()}] ${inc.category}`),
             )
             .child(
               div()
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.dim)
                 .child(`(${inc.confidence.toUpperCase()} • ${inc.state.toUpperCase()})`),
             ),
@@ -88,7 +90,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(host.incBanner.ok ? C.sage : C.amber)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(host.incBanner.ok ? C.green : C.amber)
           .child(host.incBanner.text),
       ),
@@ -109,10 +111,10 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(12).font_semibold().text_color(C.text).child(inc.description))
+            .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(inc.description))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(
                   `Agent: ${inc.agent_id}  |  Task: ${inc.task_id ?? "none"}  |  Coordinator: ${inc.assigned_coordinator ?? "none"}  |  Occurrences: ${inc.occurrence_count ?? 1}`,
@@ -120,7 +122,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             )
             .child(
               div()
-                .text_size(10.5)
+                .text_size(uiTextSize(10.5))
                 .text_color(C.dim)
                 .child(
                   `Detected: ${formatActivityTime(inc.detected_at)}  |  Last Observed: ${formatActivityTime(inc.last_observed_at)}  |  Attempts: ${inc.recovery_attempts ?? 0}`,
@@ -137,22 +139,22 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .border_color(C.borderInner)
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .font_semibold()
                 .text_color(C.amber)
                 .child(inc.confidence === "confirmed" ? "VERIFIED CAUSE & EVIDENCE" : "SUSPECTED CAUSE (HYPOTHESIS) & EVIDENCE"),
             )
-            .child(div().text_size(11.5).text_color(C.text).child(inc.probable_cause || "No probable cause recorded."))
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(inc.probable_cause || "No probable cause recorded."))
             .children(
               (inc.supporting_evidence ?? []).map((ev) =>
-                div().text_size(10.5).text_color(C.muted).child(`• ${ev}`),
+                div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`• ${ev}`),
               ),
             )
             .when(Boolean(inc.recovery_outcome), (rEl) =>
               rEl.child(
                 div()
                   .pt(4)
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.green)
                   .child(`Last Recovery Outcome: ${inc.recovery_outcome}`),
               ),
@@ -166,12 +168,12 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11).font_semibold().text_color(C.text).child("RECOVERY POLICY & HISTORY"))
+            .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.text).child("RECOVERY POLICY & HISTORY"))
             .child(
               h_flex()
                 .gap(6)
                 .items_center()
-                .child(div().text_size(10.5).text_color(C.muted).child("Global Mode:"))
+                .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child("Global Mode:"))
                 .children(
                   [
                     RECOVERY_MODES.DETECT_ONLY,
@@ -194,12 +196,12 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
                 ),
             )
             .when(recLogs.length === 0, (nEl) =>
-              nEl.child(div().text_size(10.5).text_color(C.dim).child("No recovery attempts recorded yet.")),
+              nEl.child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child("No recovery attempts recorded yet.")),
             )
             .children(
               recLogs.slice(0, 8).map((l) =>
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(l.succeeded ? C.green : C.muted)
                   .child(`[${formatActivityTime(l.timestamp)}] ${l.action} -> ${l.outcome}`),
               ),

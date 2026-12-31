@@ -9,6 +9,7 @@ import {
   retroButton,
   pixelAvatar,
   evidenceBadge,
+  uiTextSize,
 } from "./ui.js";
 import {
   HISTORY_VIEWS,
@@ -22,8 +23,8 @@ function detailLine(label, value, color = C.text) {
     .w_full()
     .items_start()
     .gap(8)
-    .child(div().w(118).flex_none().text_size(11).text_color(C.dim).child(label))
-    .child(div().flex_1().min_w(0).text_size(11.5).text_color(color).child(String(value ?? "—")));
+    .child(div().w(118).flex_none().text_size(uiTextSize(11)).text_color(C.dim).child(label))
+    .child(div().flex_1().min_w(0).text_size(uiTextSize(11.5)).text_color(color).child(String(value ?? "—")));
 }
 
 export function renderHistoryViewTabs(activeView, onSelect, idPrefix = "hv") {
@@ -67,7 +68,7 @@ export function renderWorkHistoryList({
       .bg(C.panel)
       .border_1()
       .border_color(C.borderInner)
-      .text_size(11.5)
+      .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child(
         "No task work history recorded yet. Delegate a task to capture work objectives, actions, file changes, and results.",
@@ -119,7 +120,7 @@ export function renderWorkHistoryList({
                   .child(
                     div()
                       .flex_none()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.muted)
                       .child(expanded ? "v" : ">"),
                   )
@@ -136,7 +137,7 @@ export function renderWorkHistoryList({
                           .child(
                             div()
                               .truncate()
-                              .text_size(12)
+                              .text_size(uiTextSize(12))
                               .font_semibold()
                               .text_color(C.text)
                               .child(w.title),
@@ -144,7 +145,7 @@ export function renderWorkHistoryList({
                           .child(
                             div()
                               .flex_none()
-                              .text_size(10.5)
+                              .text_size(uiTextSize(10.5))
                               .text_color(C.dim)
                               .child(`[${w.task_id}]`),
                           ),
@@ -152,7 +153,7 @@ export function renderWorkHistoryList({
                       .child(
                         div()
                           .truncate()
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .text_color(C.muted)
                           .child(
                             `${agentName}  |  by ${w.assigned_by}  |  ${w.files_changed.length} file(s)  |  ${w.actions.length} action(s)`,
@@ -167,14 +168,14 @@ export function renderWorkHistoryList({
                   .gap(8)
                   .child(
                     div()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .font_semibold()
                       .text_color(stColor)
                       .child(w.status),
                   )
                   .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(10.5))
                       .text_color(C.dim)
                       .child(durationText),
                   ),
@@ -263,16 +264,16 @@ export function renderWorkHistoryList({
                       .w_full()
                       .pt(4)
                       .gap(3)
-                      .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("SIGNIFICANT ACTIONS"))
+                      .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("SIGNIFICANT ACTIONS"))
                       .children(
                         w.actions.map((act) =>
                           h_flex()
                             .w_full()
                             .items_center()
                             .gap(6)
-                            .child(div().text_size(10).text_color(C.dim).child(formatActivityTime(act.timestamp)))
+                            .child(div().text_size(uiTextSize(10)).text_color(C.dim).child(formatActivityTime(act.timestamp)))
                             .child(evidenceBadge(act.evidence_type))
-                            .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(C.muted).child(act.description)),
+                            .child(div().flex_1().min_w(0).truncate().text_size(uiTextSize(11)).text_color(C.muted).child(act.description)),
                         ),
                       ),
                   ),
@@ -330,7 +331,7 @@ export function renderWorkHistoryList({
                         : div()
                             .px(6)
                             .py(2)
-                            .text_size(10)
+                            .text_size(uiTextSize(10))
                             .text_color(C.dim)
                             .child(w.session_id ? `${w.session_id} ended` : "offline"),
                     ),
@@ -352,7 +353,7 @@ export function renderConversationHistoryList({ items, roleById, idPrefix = "ch"
       .bg(C.panel)
       .border_1()
       .border_color(C.borderInner)
-      .text_size(11.5)
+      .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child("No conversation records captured yet for these filters.");
   }
@@ -384,17 +385,17 @@ export function renderConversationHistoryList({ items, roleById, idPrefix = "ch"
                   .child(pixelAvatar(role?.avatar ?? "tech-leader", 16, 16))
                   .child(
                     div()
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .font_semibold()
                       .text_color(C.text)
                       .child(`${c.sender} -> ${c.recipient}`),
                   )
-                  .child(div().text_size(10.5).text_color(C.amber).child(`[${c.kind}]`))
+                  .child(div().text_size(uiTextSize(10.5)).text_color(C.amber).child(`[${c.kind}]`))
                   .child(evidenceBadge(c.evidence_type)),
               )
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.dim)
                   .child(
                     [c.task_id ? `task:${c.task_id}` : null, formatActivityTime(c.timestamp)]
@@ -403,7 +404,7 @@ export function renderConversationHistoryList({ items, roleById, idPrefix = "ch"
                   ),
               ),
           )
-          .child(div().text_size(11.5).text_color(C.muted).child(c.content));
+          .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(c.content));
       }),
     );
 }
@@ -419,7 +420,7 @@ export function renderExecutionHistoryList({ items, roleById, idPrefix = "eh" })
       .bg(C.panel)
       .border_1()
       .border_color(C.borderInner)
-      .text_size(11.5)
+      .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child("No execution evidence recorded yet. Click [ SYNC EVIDENCE ] on a live agent to inspect commands & file changes.");
   }
@@ -456,16 +457,16 @@ export function renderExecutionHistoryList({ items, roleById, idPrefix = "eh" })
                     h_flex()
                       .items_center()
                       .gap(6)
-                      .child(div().text_size(11.5).font_semibold().text_color(C.text).child(e.kind))
+                      .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(e.kind))
                       .child(evidenceBadge(e.evidence_type))
                       .when(Boolean(e.task_id), (t) =>
-                        t.child(div().text_size(10).text_color(C.dim).child(`[${e.task_id}]`)),
+                        t.child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`[${e.task_id}]`)),
                       )
                       .when(Boolean(e.source_reference), (r) =>
-                        r.child(div().text_size(10).text_color(C.dim).child(`ref:${e.source_reference}`)),
+                        r.child(div().text_size(uiTextSize(10)).text_color(C.dim).child(`ref:${e.source_reference}`)),
                       ),
                   )
-                  .child(div().truncate().text_size(11.5).text_color(C.muted).child(e.summary)),
+                  .child(div().truncate().text_size(uiTextSize(11.5)).text_color(C.muted).child(e.summary)),
               ),
           )
           .child(
@@ -475,12 +476,12 @@ export function renderExecutionHistoryList({ items, roleById, idPrefix = "eh" })
               .gap(8)
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .font_semibold()
                   .text_color(STATUS_COLORS[e.status] ?? C.slate)
                   .child(e.status),
               )
-              .child(div().text_size(10.5).text_color(C.dim).child(formatActivityTime(e.timestamp))),
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(formatActivityTime(e.timestamp))),
           );
       }),
     );

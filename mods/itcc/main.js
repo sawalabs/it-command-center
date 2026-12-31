@@ -23,10 +23,18 @@ import {
   retroButton,
   pixelAvatar,
   panelBox,
+  cardBox,
+  themedBorder,
   chalkDivider,
   mockTag,
   THEMES,
   THEME_ORDER,
+  THEME_STYLES,
+  THEME_STYLE_ORDER,
+  APPEARANCE_PRESETS,
+  TEXT_SIZE_PRESETS,
+  TEXT_SIZE_ORDER,
+  uiTextSize,
   DEFAULT_APPEARANCE,
   getThemeTokens,
   getAppearanceSettings,
@@ -1083,7 +1091,7 @@ export default class ItCommandCenter extends View {
           .gap(20)
           .child(
             div()
-              .text_size(13.5)
+              .text_size(uiTextSize(13.5))
               .font_semibold()
               .text_color(C.text)
               .child("[ IT COMMAND CENTER ]"),
@@ -1098,8 +1106,8 @@ export default class ItCommandCenter extends View {
               .cursor_pointer()
               .hover((s) => s.bg(C.hover))
               .on_click(() => this.openWorkspaceManager("workspaces"))
-              .child(div().text_size(12.5).text_color(C.muted).child("Workspace:"))
-              .child(div().text_size(12.5).text_color(C.text).child(project)),
+              .child(div().text_size(uiTextSize(12.5)).text_color(C.muted).child("Workspace:"))
+              .child(div().text_size(uiTextSize(12.5)).text_color(C.text).child(project)),
           )
           .child(
             h_flex()
@@ -1117,8 +1125,8 @@ export default class ItCommandCenter extends View {
                   cx.notify();
                 });
               })
-              .child(div().text_size(12.5).text_color(C.muted).child("Branch:"))
-              .child(div().text_size(12.5).text_color(gitSnap?.isRepo ? C.green : C.muted).child(branch)),
+              .child(div().text_size(uiTextSize(12.5)).text_color(C.muted).child("Branch:"))
+              .child(div().text_size(uiTextSize(12.5)).text_color(gitSnap?.isRepo ? C.green : C.muted).child(branch)),
           ),
       )
       .child(
@@ -1169,7 +1177,7 @@ export default class ItCommandCenter extends View {
         .bg(active ? C.activeNav : C.panel)
         .border_l_2()
         .border_color(active ? C.sage : C.panel)
-        .text_size(12.5)
+        .text_size(uiTextSize(12.5))
         .font_semibold()
         .text_color(active ? C.text : C.muted)
         .cursor_pointer()
@@ -1195,7 +1203,7 @@ export default class ItCommandCenter extends View {
               .flex()
               .items_center()
               .justify_center()
-              .child(pixelAvatar("retro-computer", 72, 62)),
+              .child(pixelAvatar("retro-computer", 96, 72)),
           )
           .child(
             v_flex()
@@ -1287,7 +1295,7 @@ export default class ItCommandCenter extends View {
           .flex()
           .items_center()
           .justify_center()
-          .child(pixelAvatar("programmer-laptop", 96, 82)),
+          .child(pixelAvatar("programmer-laptop", 116, 86)),
       );
   }
 
@@ -1395,7 +1403,7 @@ export default class ItCommandCenter extends View {
               .items_center()
               .gap(10)
               .child(sectionBadge("OVERVIEW"))
-              .child(div().text_size(12.5).text_color(C.muted).child(`— Project: ${project}`)),
+              .child(div().text_size(uiTextSize(12.5)).text_color(C.muted).child(`— Project: ${project}`)),
           )
           .child(
             h_flex()
@@ -1456,8 +1464,8 @@ export default class ItCommandCenter extends View {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(10.5).text_color(C.muted).child(stat.label))
-              .child(div().text_size(18).font_semibold().text_color(stat.color).child(stat.value)),
+              .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(stat.label))
+              .child(div().text_size(uiTextSize(18)).font_semibold().text_color(stat.color).child(stat.value)),
           )),
       )
       .when(recentIncidents.length > 0, (el) =>
@@ -1471,7 +1479,7 @@ export default class ItCommandCenter extends View {
             .bg(C.card)
             .border_1()
             .border_color(C.amber)
-            .child(div().text_size(10.5).font_semibold().text_color(C.amber).child("ACTIVE INCIDENTS:"))
+            .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.amber).child("ACTIVE INCIDENTS:"))
             .children(
               recentIncidents.map((inc) =>
                 retroButton(
@@ -1611,7 +1619,7 @@ export default class ItCommandCenter extends View {
                         .bg(C.panel)
                         .border_1()
                         .border_color(C.borderInner)
-                        .text_size(11.5)
+                        .text_size(uiTextSize(11.5))
                         .text_color(C.dim)
                         .child("No runtime log transitions recorded yet."),
                     ),
@@ -1637,14 +1645,14 @@ export default class ItCommandCenter extends View {
                               .items_center()
                               .gap(8)
                               .child(pixelAvatar(role?.avatar ?? "tech-leader", 16, 16))
-                              .child(div().text_size(10.5).text_color(C.dim).child(formatActivityTime(evt.timestamp)))
+                              .child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(formatActivityTime(evt.timestamp)))
                               .child(evidenceBadge(evt.evidence_type))
-                              .child(div().truncate().text_size(11.5).text_color(C.muted).child(evt.description)),
+                              .child(div().truncate().text_size(uiTextSize(11.5)).text_color(C.muted).child(evt.description)),
                           )
                           .child(
                             div()
                               .flex_none()
-                              .text_size(10.5)
+                              .text_size(uiTextSize(10.5))
                               .font_semibold()
                               .text_color(STATUS_COLORS[evt.execution_status] ?? C.slate)
                               .child(evt.execution_status),
@@ -1678,7 +1686,7 @@ export default class ItCommandCenter extends View {
               .items_center()
               .gap(10)
               .child(sectionBadge("AGENTS"))
-              .child(div().text_size(12.5).text_color(C.muted).child(`— ${project} Division`)),
+              .child(div().text_size(uiTextSize(12.5)).text_color(C.muted).child(`— ${project} Division`)),
           )
           .child(
             h_flex()
@@ -1715,11 +1723,11 @@ export default class ItCommandCenter extends View {
             .border_color(C.amber)
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).text_color(C.amber).child(banner))
+            .child(div().text_size(uiTextSize(11.5)).text_color(C.amber).child(banner))
             .child(
               div()
                 .id("agents-dismiss-banner")
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .cursor_pointer()
                 .on_click(() => setShared("itcc.agentsBanner", null))
@@ -1777,7 +1785,7 @@ export default class ItCommandCenter extends View {
                     .min_w(0)
                     .items_center()
                     .gap(10)
-                    .child(pixelAvatar(role.avatar, 24, 24))
+                    .child(pixelAvatar(role.avatar, 36, 36))
                     .child(
                       v_flex()
                         .flex_1()
@@ -1789,7 +1797,7 @@ export default class ItCommandCenter extends View {
                             .gap(8)
                             .child(
                               div()
-                                .text_size(12.5)
+                                .text_size(uiTextSize(12.5))
                                 .font_semibold()
                                 .text_color(role.enabled ? C.text : C.dim)
                                 .child(role.name),
@@ -1797,7 +1805,7 @@ export default class ItCommandCenter extends View {
                             .child(statusDot(rt.status))
                             .child(
                               div()
-                                .text_size(11.5)
+                                .text_size(uiTextSize(11.5))
                                 .font_semibold()
                                 .text_color(color)
                                 .child(info.label),
@@ -1806,7 +1814,7 @@ export default class ItCommandCenter extends View {
                               div()
                                 .px(4)
                                 .bg(C.bg)
-                                .text_size(10)
+                                .text_size(uiTextSize(10))
                                 .font_semibold()
                                 .text_color(hColor)
                                 .child(`[${hStatus.toUpperCase()}]`),
@@ -1820,7 +1828,7 @@ export default class ItCommandCenter extends View {
                                   .bg(C.bg)
                                   .border_1()
                                   .border_color(C.amber)
-                                  .text_size(10)
+                                  .text_size(uiTextSize(10))
                                   .font_semibold()
                                   .text_color(C.amber)
                                   .cursor_pointer()
@@ -1834,21 +1842,21 @@ export default class ItCommandCenter extends View {
                             .when(Boolean(activeInc), (incEl) =>
                               incEl.child(
                                 div()
-                                  .text_size(10)
+                                  .text_size(uiTextSize(10))
                                   .text_color(C.amber)
                                   .child(`! ${activeInc.category} (att:${activeInc.recovery_attempts ?? 0})`),
                               ),
                             )
                             .when(!role.enabled, (el) =>
                               el.child(
-                                div().text_size(10.5).text_color(C.dim).child("[DISABLED]"),
+                                div().text_size(uiTextSize(10.5)).text_color(C.dim).child("[DISABLED]"),
                               ),
                             ),
                         )
                         .child(
                           div()
                             .truncate()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.muted)
                             .child(
                               `${getProvider(role.provider).label} | prov: ${hEval?.signals?.providerState ?? "unknown"} | session: ${rt.sessionId ?? "offline"} | dur: ${durSec}s`,
@@ -2049,10 +2057,19 @@ export default class ItCommandCenter extends View {
               )
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
-                  .child(`Active: ${THEMES[appPrefs.theme]?.label ?? appPrefs.theme}`),
+                  .child(
+                    `Active: ${THEMES[appPrefs.theme]?.label ?? appPrefs.theme} · ${THEME_STYLES[appPrefs.themeStyle]?.label ?? appPrefs.themeStyle} · ${TEXT_SIZE_PRESETS[appPrefs.textSize]?.label ?? "Medium (100%)"}`,
+                  ),
               ),
+          )
+          .child(
+            div()
+              .text_size(uiTextSize(10.5))
+              .font_semibold()
+              .text_color(C.muted)
+              .child("COLOR THEME"),
           )
           .child(
             h_flex()
@@ -2101,6 +2118,133 @@ export default class ItCommandCenter extends View {
               ),
           )
           .child(
+            div()
+              .text_size(uiTextSize(10.5))
+              .font_semibold()
+              .text_color(C.muted)
+              .child("THEME STYLE"),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .items_center()
+              .gap(8)
+              .children(
+                THEME_STYLE_ORDER.map((sid) => {
+                  const st = THEME_STYLES[sid];
+                  const isActive = appPrefs.themeStyle === sid;
+                  return retroButton(
+                    `style-pick-${sid}`,
+                    isActive ? `[ * ${st.label} ]` : `[ ${st.label} ]`,
+                    (_e, cx) => {
+                      const next = updateAppearanceSetting("themeStyle", sid);
+                      cx.spawn(async (cx) => {
+                        await saveAppearanceAction(next);
+                        cx.notify();
+                      });
+                    },
+                    { active: isActive },
+                  );
+                }),
+              ),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .items_center()
+              .gap(8)
+              .child(
+                div()
+                  .text_size(uiTextSize(10.5))
+                  .font_semibold()
+                  .text_color(C.muted)
+                  .child("PRESET:"),
+              )
+              .children(
+                Object.values(APPEARANCE_PRESETS).map((preset) => {
+                  const isActive =
+                    appPrefs.theme === preset.theme && appPrefs.themeStyle === preset.themeStyle;
+                  return retroButton(
+                    `preset-pick-${preset.id}`,
+                    isActive ? `[ * ${preset.label} ]` : `[ ${preset.label} ]`,
+                    (_e, cx) => {
+                      this.previewThemeId = preset.theme;
+                      const next = {
+                        ...getAppearanceSettings(),
+                        theme: preset.theme,
+                        themeStyle: preset.themeStyle,
+                      };
+                      setShared("itcc.appearance", next);
+                      cx.spawn(async (cx) => {
+                        await saveAppearanceAction(next);
+                        cx.notify();
+                      });
+                    },
+                    { active: isActive },
+                  );
+                }),
+              ),
+          )
+          .child(
+            div()
+              .text_size(uiTextSize(10.5))
+              .font_semibold()
+              .text_color(C.muted)
+              .child("TEXT SIZE (INDEPENDENT)"),
+          )
+          .child(
+            h_flex()
+              .flex_wrap()
+              .items_center()
+              .gap(8)
+              .children(
+                TEXT_SIZE_ORDER.map((szId) => {
+                  const sz = TEXT_SIZE_PRESETS[szId];
+                  const isActive = (appPrefs.textSize ?? "medium") === szId;
+                  return retroButton(
+                    `text-size-${szId}`,
+                    isActive ? `[ * ${sz.label} ]` : `[ ${sz.label} ]`,
+                    (_e, cx) => {
+                      const next = updateAppearanceSetting("textSize", szId);
+                      cx.spawn(async (cx) => {
+                        await saveAppearanceAction(next);
+                        cx.notify();
+                      });
+                    },
+                    { active: isActive },
+                  );
+                }),
+              ),
+          )
+          .child(
+            v_flex()
+              .w_full()
+              .p(8)
+              .gap(4)
+              .bg(C.panel)
+              .border_1()
+              .border_color(C.borderInner)
+              .child(
+                div()
+                  .text_size(uiTextSize(12.5))
+                  .font_semibold()
+                  .text_color(C.text)
+                  .child("Live Typography Preview — Heading & Card Title"),
+              )
+              .child(
+                div()
+                  .text_size(uiTextSize(11.5))
+                  .text_color(C.muted)
+                  .child("Body text: Task requirements, agent status, and QA findings scale immediately without restarting agents."),
+              )
+              .child(
+                div()
+                  .text_size(uiTextSize(10))
+                  .text_color(C.dim)
+                  .child("Terminal font note: Herdr manages live terminal font size via layout/app zoom (no independent JS terminal font_size API)."),
+              ),
+          )
+          .child(
             v_flex()
               .w_full()
               .mt(8)
@@ -2109,7 +2253,7 @@ export default class ItCommandCenter extends View {
               .bg(C.panel)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(11.5).font_semibold().text_color(C.sage).child("EXECUTION EFFICIENCY (QoL-2)"))
+              .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.sage).child("EXECUTION EFFICIENCY (QoL-2)"))
               .child(
                 h_flex()
                   .gap(6)
@@ -2179,7 +2323,7 @@ export default class ItCommandCenter extends View {
                       .px(8)
                       .py(2)
                       .bg(pt.heading)
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .font_semibold()
                       .text_color(pt.text)
                       .child(`LIVE PREVIEW — ${pt.label.toUpperCase()}`),
@@ -2189,7 +2333,7 @@ export default class ItCommandCenter extends View {
                       .px(8)
                       .py(2)
                       .bg(pt.activeNav)
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(pt.text)
                       .child("> Active Selection"),
                   ),
@@ -2207,16 +2351,16 @@ export default class ItCommandCenter extends View {
                   .child(
                     v_flex()
                       .gap(2)
-                      .child(div().text_size(12).font_semibold().text_color(pt.text).child("Primary Text (#" + pt.text.slice(1) + ")"))
-                      .child(div().text_size(11).text_color(pt.muted).child("Secondary Text (#" + pt.muted.slice(1) + ")")),
+                      .child(div().text_size(uiTextSize(12)).font_semibold().text_color(pt.text).child("Primary Text (#" + pt.text.slice(1) + ")"))
+                      .child(div().text_size(uiTextSize(11)).text_color(pt.muted).child("Secondary Text (#" + pt.muted.slice(1) + ")")),
                   )
                   .child(
                     h_flex()
                       .gap(10)
-                      .child(div().text_size(11).font_semibold().text_color(pt.green).child("● working"))
-                      .child(div().text_size(11).font_semibold().text_color(pt.amber).child("● approval"))
-                      .child(div().text_size(11).font_semibold().text_color(pt.purple).child("● review"))
-                      .child(div().text_size(11).font_semibold().text_color(pt.red).child("● error")),
+                      .child(div().text_size(uiTextSize(11)).font_semibold().text_color(pt.green).child("● working"))
+                      .child(div().text_size(uiTextSize(11)).font_semibold().text_color(pt.amber).child("● approval"))
+                      .child(div().text_size(uiTextSize(11)).font_semibold().text_color(pt.purple).child("● review"))
+                      .child(div().text_size(uiTextSize(11)).font_semibold().text_color(pt.red).child("● error")),
                   ),
               ),
           )
@@ -2261,14 +2405,14 @@ export default class ItCommandCenter extends View {
           .border_color(C.borderInner)
           .child(
             div()
-              .text_size(12.5)
+              .text_size(uiTextSize(12.5))
               .font_semibold()
               .text_color(C.text)
               .child(`IT COMMAND CENTER — v${meta.version || APP_VERSION} (${meta.installMode || "portable"})`),
           )
           .child(
             div()
-              .text_size(11.5)
+              .text_size(uiTextSize(11.5))
               .text_color(C.green)
               .child(
                 `Installed: ${meta.installedAt ? meta.installedAt.slice(0, 19).replace("T", " ") : "local dev"} • Upgraded: ${meta.updatedAt ? meta.updatedAt.slice(0, 19).replace("T", " ") : "—"}${meta.herdrVersion ? ` • Herdr: ${meta.herdrVersion}` : ""}`,
@@ -2276,7 +2420,7 @@ export default class ItCommandCenter extends View {
           )
           .child(
             div()
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child(
                 `Activity retention: max ${cfg.retention.maxEvents} events / ${cfg.retention.maxAgeDays} days (redacted local JSON).`,
@@ -2284,7 +2428,7 @@ export default class ItCommandCenter extends View {
           )
           .child(
             div()
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child(
                 "Approval layers: Platform Workflow (policy gates) • Provider Permission (native terminal handoff) • Task Result (Kanban Done gate).",
@@ -2292,7 +2436,7 @@ export default class ItCommandCenter extends View {
           )
           .child(
             div()
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child("Click any agent in IT DIVISION or Agents to edit independent provider/model/permission settings."),
           )
@@ -2366,7 +2510,7 @@ export default class ItCommandCenter extends View {
               )
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(
                     "Shortcuts: Alt+Shift+6 (Open Approval Center) • Alt+Shift+R (Start Sequential Review) • Alt+Left/Right (Prev/Next) • Escape (Exit Queue). No conflicts with Herdr or provider keys.",
@@ -2450,48 +2594,52 @@ export default class ItCommandCenter extends View {
               const tabPendingCount = (getApprovalsStore()?.approvals ?? []).filter(
                 (a) => a.status === APPROVAL_STATES.PENDING && a.requesting_agent_id === r.id,
               ).length;
-              return h_flex()
-                .id(`tab-${r.id}`)
-                .px(8)
-                .py(3)
-                .gap(5)
-                .items_center()
-                .bg(isSelected ? C.sage : C.card)
-                .border_1()
-                .border_color(tabPendingCount > 0 ? C.amber : isSelected ? C.border : C.borderInner)
-                .cursor_pointer()
-                .hover((s) => s.bg(isSelected ? C.sage : C.hover))
-                .on_click(() => {
-                  setShared("itcc.agent", r.id);
-                  if (rt.sessionId) {
-                    focusRole(r.id);
-                  } else {
-                    this.openDetail(r.id, "overview");
-                  }
-                })
-                .child(statusDot(rt.status))
-                .child(
-                  div()
-                    .text_size(11.5)
-                    .font_semibold()
-                    .text_color(isSelected ? C.darkText : C.text)
-                    .child(r.tabLabel),
-                )
-                .when(tabPendingCount > 0, (tp) =>
-                  tp.child(
+              return themedBorder(
+                h_flex()
+                  .id(`tab-${r.id}`)
+                  .px(8)
+                  .py(3)
+                  .gap(5)
+                  .items_center()
+                  .bg(isSelected ? C.sage : C.card)
+                  .cursor_pointer()
+                  .hover((s) => s.bg(isSelected ? C.sage : C.hover))
+                  .on_click(() => {
+                    setShared("itcc.agent", r.id);
+                    if (rt.sessionId) {
+                      focusRole(r.id);
+                    } else {
+                      this.openDetail(r.id, "overview");
+                    }
+                  })
+                  .child(statusDot(rt.status))
+                  .child(
                     div()
-                      .text_size(10.5)
+                      .text_size(uiTextSize(11.5))
                       .font_semibold()
-                      .text_color(C.amber)
-                      .child(`!${tabPendingCount}`),
+                      .text_color(isSelected ? C.darkText : C.text)
+                      .child(r.tabLabel),
+                  )
+                  .when(tabPendingCount > 0, (tp) =>
+                    tp.child(
+                      div()
+                        .text_size(uiTextSize(10.5))
+                        .font_semibold()
+                        .text_color(C.amber)
+                        .child(`!${tabPendingCount}`),
+                    ),
                   ),
-                );
+                {
+                  borderColor: tabPendingCount > 0 ? C.amber : isSelected ? C.border : C.borderInner,
+                  opacity: isSelected ? 0.85 : 0.55,
+                },
+              );
             }),
           ),
       )
       .child(
         div()
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(C.muted)
           .child(
             activeRt.sessionId
@@ -2639,13 +2787,13 @@ export default class ItCommandCenter extends View {
                             .min_w(0)
                             .items_center()
                             .gap(8)
-                            .child(pixelAvatar(r.avatar, 26, 26))
+                            .child(pixelAvatar(r.avatar, 30, 30))
                             .child(
                               div()
                                 .flex_1()
                                 .min_w(0)
                                 .truncate()
-                                .text_size(12.5)
+                                .text_size(uiTextSize(12.5))
                                 .text_color(r.enabled ? C.text : C.dim)
                                 .child(r.name),
                             ),
@@ -2663,7 +2811,7 @@ export default class ItCommandCenter extends View {
                                   .bg(C.bg)
                                   .border_1()
                                   .border_color(C.amber)
-                                  .text_size(10)
+                                  .text_size(uiTextSize(10))
                                   .font_semibold()
                                   .text_color(C.amber)
                                   .cursor_pointer()
@@ -2674,10 +2822,10 @@ export default class ItCommandCenter extends View {
                                   .child(`!${rolePendingAprs.length}`),
                               ),
                             )
-                            .child(div().text_size(12).text_color(C.muted).child(":"))
+                            .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(":"))
                             .child(
                               div()
-                                .text_size(12)
+                                .text_size(uiTextSize(12))
                                 .font_semibold()
                                 .text_color(statusColor)
                                 .child(statusLabel),
@@ -2690,7 +2838,7 @@ export default class ItCommandCenter extends View {
                           .pl(34)
                           .w_full()
                           .truncate()
-                          .text_size(10.5)
+                          .text_size(uiTextSize(10.5))
                           .text_color(statusColor)
                           .child(`! ${activeInc.category}`),
                       ),
@@ -2701,7 +2849,7 @@ export default class ItCommandCenter extends View {
                           .pl(34)
                           .w_full()
                           .truncate()
-                          .text_size(10.5)
+                          .text_size(uiTextSize(10.5))
                           .text_color(C.muted)
                           .child(`${currentTask.task_id}: ${currentTask.title}`),
                       ),
@@ -2725,7 +2873,7 @@ export default class ItCommandCenter extends View {
               .when(pendingApprovals.length > 0, (p) =>
                 p.child(
                   div()
-                    .text_size(10)
+                    .text_size(uiTextSize(10))
                     .font_semibold()
                     .text_color(C.amber)
                     .child(`${pendingApprovals.length} pending`),
@@ -2744,14 +2892,10 @@ export default class ItCommandCenter extends View {
                       const waitTxt = formatWaitingDuration(getWaitingDurationMs(apr));
                       const opTxt = apr.requested_operation || apr.requested_action || apr.title || apr.approval_id;
                       const typeTxt = REQUEST_TYPE_LABELS[apr.request_type] ?? "Permission";
-                      return v_flex()
-                        .id(`qapr-${apr.approval_id}`)
+                      return cardBox(`qapr-${apr.approval_id}`, { texture: false, opacity: 0.55 })
                         .w_full()
                         .p(6)
                         .gap(3)
-                        .bg(C.card)
-                        .border_1()
-                        .border_color(C.borderInner)
                         .child(
                           h_flex()
                             .w_full()
@@ -2759,14 +2903,14 @@ export default class ItCommandCenter extends View {
                             .justify_between()
                             .child(
                               div()
-                                .text_size(11)
+                                .text_size(uiTextSize(11))
                                 .font_semibold()
                                 .text_color(C.text)
                                 .child(roleObj?.name ?? apr.requesting_agent_id),
                             )
                             .child(
                               div()
-                                .text_size(10)
+                                .text_size(uiTextSize(10))
                                 .font_semibold()
                                 .text_color(
                                   apr.risk_level === "high" || apr.risk_level === "critical"
@@ -2780,7 +2924,7 @@ export default class ItCommandCenter extends View {
                         )
                         .child(
                           div()
-                            .text_size(10)
+                            .text_size(uiTextSize(10))
                             .text_color(C.muted)
                             .child(`${typeTxt} • Waiting: ${waitTxt}`),
                         )
@@ -2788,7 +2932,7 @@ export default class ItCommandCenter extends View {
                           div()
                             .w_full()
                             .truncate()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.text)
                             .child(opTxt),
                         )
@@ -2866,7 +3010,7 @@ export default class ItCommandCenter extends View {
                     ),
                   )
               : div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.dim)
                   .child("No pending approval requests."),
           ),
@@ -2889,13 +3033,13 @@ export default class ItCommandCenter extends View {
                         .id(`right-act-${idx}`)
                         .w_full()
                         .truncate()
-                        .text_size(10.5)
+                        .text_size(uiTextSize(10.5))
                         .text_color(C.muted)
                         .child(`[${formatActivityTime(w.timestamp)}] ${w.summary ?? w.event_type ?? "activity"}`),
                     ),
                   )
               : div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.dim)
                   .child("No recent activity."),
           ),
@@ -2919,10 +3063,10 @@ export default class ItCommandCenter extends View {
                 h_flex()
                   .items_center()
                   .gap(5)
-                  .child(div().text_size(11.5).text_color(C.muted).child(":"))
+                  .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(":"))
                   .child(
                     div()
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .font_semibold()
                       .text_color(healthOverall.color)
                       .child(`${healthOverall.label} (${hSum.healthy}/${totalAgents})`),

@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import {
   computeAgentPerformance,
   computeTaskAnalytics,
@@ -93,7 +95,7 @@ export function renderAnalyticsModal(host, overlayId) {
         ),
     )
     .when(Boolean(host.anaBanner), (el) =>
-      el.child(div().p(6).bg(C.card).border_1().border_color(C.sage).text_size(11).text_color(C.green).child(host.anaBanner)),
+      el.child(div().p(6).bg(C.card).border_1().border_color(C.sage).text_size(uiTextSize(11)).text_color(C.green).child(host.anaBanner)),
     )
     .child(
       h_flex()
@@ -137,10 +139,10 @@ export function renderAnalyticsModal(host, overlayId) {
                 .bg(C.card)
                 .border_1()
                 .border_color(C.borderInner)
-                .child(div().text_size(12).font_semibold().text_color(C.text).child(a.name))
+                .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(a.name))
                 .child(
                   div()
-                    .text_size(10.5)
+                    .text_size(uiTextSize(10.5))
                     .text_color(C.muted)
                     .child(
                       `Assigned: ${a.assigned} | Done: ${a.completed} | Blocked: ${a.blocked} | Revs: ${a.revisions} | Incidents: ${a.recovery_incidents} | Work: ${Math.round(a.active_working_ms / 1000)}s | PO Wait: ${Math.round(a.approval_waiting_ms / 1000)}s`,
@@ -170,8 +172,8 @@ export function renderAnalyticsModal(host, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .child(div().text_size(10).text_color(C.muted).child(st.label))
-                  .child(div().text_size(16).font_semibold().text_color(C.green).child(st.value)),
+                  .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(st.label))
+                  .child(div().text_size(uiTextSize(16)).font_semibold().text_color(C.green).child(st.value)),
               ),
             ),
         )
@@ -183,7 +185,7 @@ export function renderAnalyticsModal(host, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11).font_semibold().text_color(C.sage).child("ORCHESTRATION EFFICIENCY BREAKDOWN"))
+            .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.sage).child("ORCHESTRATION EFFICIENCY BREAKDOWN"))
             .children(
               [
                 ["Total Task Duration", orchMetrics.total_task_duration],
@@ -204,8 +206,8 @@ export function renderAnalyticsModal(host, overlayId) {
                 return h_flex()
                   .w_full()
                   .justify_between()
-                  .child(div().text_size(10.5).text_color(C.muted).child(label))
-                  .child(div().text_size(10.5).text_color(valText === "Unavailable" ? C.dim : C.text).child(valText));
+                  .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(label))
+                  .child(div().text_size(uiTextSize(10.5)).text_color(valText === "Unavailable" ? C.dim : C.text).child(valText));
               }),
             ),
         )
@@ -217,9 +219,9 @@ export function renderAnalyticsModal(host, overlayId) {
             .bg(C.card)
             .border_1()
             .border_color(C.borderInner)
-            .child(div().text_size(11).font_semibold().text_color(C.amber).child("ADVISORY RECOMMENDATIONS"))
-            .when(recs.length === 0, (eEl) => eEl.child(div().text_size(11).text_color(C.muted).child("No bottleneck or failure advisories.")))
-            .children(recs.map((r) => div().text_size(11).text_color(C.text).child(`• ${r.message}`))),
+            .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.amber).child("ADVISORY RECOMMENDATIONS"))
+            .when(recs.length === 0, (eEl) => eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("No bottleneck or failure advisories.")))
+            .children(recs.map((r) => div().text_size(uiTextSize(11)).text_color(C.text).child(`• ${r.message}`))),
         ),
     )
     .when(tab === "providers", (el) =>
@@ -231,10 +233,10 @@ export function renderAnalyticsModal(host, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(C.borderInner)
-          .child(div().text_size(11.5).font_semibold().text_color(C.text).child("PROVIDER USAGE & TOKEN TELEMETRY"))
+          .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("PROVIDER USAGE & TOKEN TELEMETRY"))
           .child(
             div()
-              .text_size(11)
+              .text_size(uiTextSize(11))
               .text_color(C.muted)
               .child(
                 (anaStore.providerUsageEvents ?? []).length > 0

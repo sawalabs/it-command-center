@@ -12,6 +12,7 @@ import {
   pixelAvatar,
   evidenceBadge,
   statusDot,
+  uiTextSize,
 } from "./ui.js";
 import { PROVIDERS, getProvider } from "./providers.js";
 import { STATUS_DISPLAY } from "./runtime.js";
@@ -53,12 +54,12 @@ function infoRow(label, value, valueColor = C.text) {
     .items_start()
     .justify_between()
     .gap(10)
-    .child(div().flex_none().text_size(11.5).text_color(C.muted).child(label))
+    .child(div().flex_none().text_size(uiTextSize(11.5)).text_color(C.muted).child(label))
     .child(
       div()
         .flex_1()
         .min_w(0)
-        .text_size(12)
+        .text_size(uiTextSize(12))
         .text_color(valueColor)
         .child(String(value ?? "—")),
     );
@@ -138,10 +139,10 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .child(sectionBadge("CURRENT WORK"))
               .when(!currentTask, (el) =>
                 el
-                  .child(div().pt(6).text_size(12).text_color(C.muted).child("No active orchestrated task."))
+                  .child(div().pt(6).text_size(uiTextSize(12)).text_color(C.muted).child("No active orchestrated task."))
                   .child(
                     div()
-                      .text_size(11.5)
+                      .text_size(uiTextSize(11.5))
                       .text_color(C.dim)
                       .child("Use Delegate Task below to assign a scoped task."),
                   ),
@@ -313,7 +314,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .bg(C.panel)
               .border_1()
               .border_color(C.border)
-              .text_size(12)
+              .text_size(uiTextSize(12))
               .text_color(C.text),
           )
           .child(
@@ -323,7 +324,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .justify_between()
               .child(
                 div()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.dim)
                   .child("Activates role on demand if offline; delivers via hc send."),
               )
@@ -573,7 +574,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.borderInner)
-                    .text_size(11.5)
+                    .text_size(uiTextSize(11.5))
                     .text_color(C.dim)
                     .child("No runtime transitions recorded for these filters."),
                 ),
@@ -598,9 +599,9 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                           .min_w(0)
                           .items_center()
                           .gap(8)
-                          .child(div().text_size(10.5).text_color(C.dim).child(formatActivityTime(evt.timestamp)))
+                          .child(div().text_size(uiTextSize(10.5)).text_color(C.dim).child(formatActivityTime(evt.timestamp)))
                           .child(evidenceBadge(evt.evidence_type))
-                          .child(div().flex_1().min_w(0).text_size(11.5).text_color(C.muted).child(evt.description)),
+                          .child(div().flex_1().min_w(0).text_size(uiTextSize(11.5)).text_color(C.muted).child(evt.description)),
                       )
                       .child(
                         h_flex()
@@ -609,13 +610,13 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                           .gap(6)
                           .child(
                             div()
-                              .text_size(10.5)
+                              .text_size(uiTextSize(10.5))
                               .font_semibold()
                               .text_color(STATUS_COLORS[evt.execution_status] ?? C.slate)
                               .child(evt.execution_status),
                           )
                           .when(!sessionAlive && Boolean(evt.session_id), (ended) =>
-                            ended.child(div().text_size(10).text_color(C.dim).child("ended")),
+                            ended.child(div().text_size(uiTextSize(10)).text_color(C.dim).child("ended")),
                           ),
                       );
                   }),
@@ -674,7 +675,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Provider:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Provider:"))
               .child(
                 retroButton(
                   "cfg-provider",
@@ -701,7 +702,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                 div()
                   .flex_1()
                   .truncate()
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(probe?.available ? C.green : C.amber)
                   .child(availText),
               ),
@@ -711,7 +712,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Executable:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Executable:"))
               .child(
                 Input.new(view.cmdInput)
                   .flex_1()
@@ -720,7 +721,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .bg(C.panel)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -729,7 +730,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Arguments:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Arguments:"))
               .child(
                 Input.new(view.argsInput)
                   .flex_1()
@@ -738,7 +739,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .bg(C.panel)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -747,7 +748,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Model:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Model:"))
               .child(
                 Input.new(view.modelInput)
                   .flex_1()
@@ -756,7 +757,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .bg(C.panel)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               ),
           )
@@ -765,7 +766,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Working Dir:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Working Dir:"))
               .child(
                 Input.new(view.cwdInput)
                   .flex_1()
@@ -774,7 +775,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .bg(C.panel)
                   .border_1()
                   .border_color(C.border)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.text),
               )
               .child(
@@ -800,7 +801,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .items_center()
               .gap(8)
-              .child(div().w(110).text_size(11.5).text_color(C.muted).child("Permissions:"))
+              .child(div().w(110).text_size(uiTextSize(11.5)).text_color(C.muted).child("Permissions:"))
               .child(
                 retroButton(
                   "cfg-perm-write",
@@ -837,7 +838,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               )
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.amber)
                   .child("Approval Gate: ENFORCED"),
               ),
@@ -846,7 +847,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
             v_flex()
               .w_full()
               .gap(3)
-              .child(div().text_size(11).text_color(C.muted).child("Role Instructions:"))
+              .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Role Instructions:"))
               .child(
                 div()
                   .w_full()
@@ -854,7 +855,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .bg(C.panel)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(11)
+                  .text_size(uiTextSize(11))
                   .text_color(C.dim)
                   .child(draft.instructions),
               ),
@@ -867,7 +868,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .pt(4)
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.dim)
                   .child("Persisted locally in data/itcc/config.v1.json (no plaintext credentials)."),
               )
@@ -927,7 +928,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
             .min_w(0)
             .items_center()
             .gap(10)
-            .child(pixelAvatar(role.avatar, 26, 26))
+            .child(pixelAvatar(role.avatar, 56, 56))
             .child(
               v_flex()
                 .flex_1()
@@ -939,7 +940,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                     .gap(8)
                     .child(
                       div()
-                        .text_size(14)
+                        .text_size(uiTextSize(14))
                         .font_semibold()
                         .text_color(C.text)
                         .child(role.name),
@@ -947,7 +948,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                     .child(statusDot(rt.status))
                     .child(
                       div()
-                        .text_size(12)
+                        .text_size(uiTextSize(12))
                         .font_semibold()
                         .text_color(statusColor)
                         .child(statusInfo.label),
@@ -957,7 +958,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   div()
                     .w_full()
                     .truncate()
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child(role.description),
                 ),
@@ -1032,7 +1033,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
             div()
               .flex_1()
               .min_w(0)
-              .text_size(11.5)
+              .text_size(uiTextSize(11.5))
               .text_color(view.detailBanner.isErr ? C.red : C.green)
               .child(view.detailBanner.msg),
           )
@@ -1040,7 +1041,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
             div()
               .id("detail-dismiss-banner")
               .flex_none()
-              .text_size(11)
+              .text_size(uiTextSize(11))
               .text_color(C.muted)
               .cursor_pointer()
               .on_click((_e, cx) => {

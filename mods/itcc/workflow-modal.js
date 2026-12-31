@@ -4,7 +4,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
-import { C, sectionBadge, retroButton } from "./ui.js";
+import { C, sectionBadge, retroButton,
+  uiTextSize,
+} from "./ui.js";
 import { STAGE_TYPES } from "./workflow-service.js";
 import { QUEUE_STATES, SCHEDULER_MODES, summarizeScheduler } from "./scheduler-service.js";
 import {
@@ -67,7 +69,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
             .child(sectionBadge(`WORKFLOWS & SCHEDULER — ${ws?.name ?? wsId}`))
             .child(
               div()
-                .text_size(11)
+                .text_size(uiTextSize(11))
                 .text_color(sum.paused ? C.amber : C.green)
                 .child(
                   `[${sum.paused ? "PAUSED" : sum.mode.toUpperCase()} • RUN:${sum.running} • QUEUED:${sum.queued} • CAP:${sum.availableCapacity}]`,
@@ -166,7 +168,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
           .bg(C.card)
           .border_1()
           .border_color(host.wfBanner.ok ? C.sage : C.amber)
-          .text_size(11)
+          .text_size(uiTextSize(11))
           .text_color(host.wfBanner.ok ? C.green : C.amber)
           .child(host.wfBanner.text),
       ),
@@ -204,12 +206,12 @@ export function renderWorkflowManagerModal(host, overlayId) {
                     .child(
                       h_flex()
                         .justify_between()
-                        .child(div().text_size(11.5).font_semibold().text_color(wf.enabled ? C.text : C.dim).child(wf.name))
-                        .child(div().text_size(9.5).text_color(C.purple).child(`v${wf.version}`)),
+                        .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(wf.enabled ? C.text : C.dim).child(wf.name))
+                        .child(div().text_size(uiTextSize(9.5)).text_color(C.purple).child(`v${wf.version}`)),
                     )
                     .child(
                       div()
-                        .text_size(10)
+                        .text_size(uiTextSize(10))
                         .text_color(C.muted)
                         .child(`${wf.ownership_scope} • ${wf.stages.length} stages • ${wf.applicable_task_types.join(",")}`),
                     ),
@@ -234,7 +236,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
                     h_flex()
                       .justify_between()
                       .items_center()
-                      .child(div().text_size(12.5).font_semibold().text_color(C.text).child(`${selectedWf.name} (${selectedWf.workflow_id})`))
+                      .child(div().text_size(uiTextSize(12.5)).font_semibold().text_color(C.text).child(`${selectedWf.name} (${selectedWf.workflow_id})`))
                       .child(
                         h_flex()
                           .gap(6)
@@ -268,12 +270,12 @@ export function renderWorkflowManagerModal(host, overlayId) {
                           ),
                       ),
                   )
-                  .child(div().text_size(11).text_color(C.muted).child(selectedWf.description || "No description."))
+                  .child(div().text_size(uiTextSize(11)).text_color(C.muted).child(selectedWf.description || "No description."))
                   .child(
                     h_flex()
                       .justify_between()
                       .items_center()
-                      .child(div().text_size(11).font_semibold().text_color(C.amber).child("EXECUTION STAGES"))
+                      .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.amber).child("EXECUTION STAGES"))
                       .when(selectedWf.ownership_scope !== "global_template", (aEl) =>
                         aEl.child(
                           retroButton(
@@ -314,14 +316,14 @@ export function renderWorkflowManagerModal(host, overlayId) {
                             .gap(2)
                             .child(
                               div()
-                                .text_size(11.5)
+                                .text_size(uiTextSize(11.5))
                                 .font_semibold()
                                 .text_color(C.text)
                                 .child(`${idx + 1}. ${s.name} [${s.stage_type}]`),
                             )
                             .child(
                               div()
-                                .text_size(10)
+                                .text_size(uiTextSize(10))
                                 .text_color(C.muted)
                                 .child(
                                   `role: ${s.assigned_role || s.required_capabilities.join(",") || "any"} | deps: ${s.dependencies.join(",") || "none"} | mode: ${s.execution_mode}${s.condition ? " | conditional" : ""}`,
@@ -376,7 +378,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
           .gap(6)
           .overflow_y_scrollbar()
           .when((schStore.queue ?? []).length === 0, (eEl) =>
-            eEl.child(div().p(10).bg(C.card).text_size(11.5).text_color(C.muted).child("Execution queue is empty.")),
+            eEl.child(div().p(10).bg(C.card).text_size(uiTextSize(11.5)).text_color(C.muted).child("Execution queue is empty.")),
           )
           .children(
             (schStore.queue ?? []).map((q) =>
@@ -399,13 +401,13 @@ export function renderWorkflowManagerModal(host, overlayId) {
                       h_flex()
                         .gap(6)
                         .items_center()
-                        .child(div().text_size(10.5).font_semibold().text_color(C.amber).child(`[${q.priority}]`))
-                        .child(div().text_size(10.5).font_semibold().text_color(qColor(q.state)).child(q.state.toUpperCase()))
-                        .child(div().text_size(11.5).font_semibold().text_color(C.text).child(`${q.task_id} • ${q.stage_id}`)),
+                        .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.amber).child(`[${q.priority}]`))
+                        .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(qColor(q.state)).child(q.state.toUpperCase()))
+                        .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`${q.task_id} • ${q.stage_id}`)),
                     )
                     .child(
                       div()
-                        .text_size(10)
+                        .text_size(uiTextSize(10))
                         .text_color(C.muted)
                         .child(`agent: ${q.assigned_agent ?? q.assigned_role ?? "unassigned"} | attempts: ${q.attempt_count}${q.block_reason ? ` | ${q.block_reason}` : ""}`),
                     ),

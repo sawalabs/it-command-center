@@ -60,9 +60,53 @@ export const THEMES = {
     slate: "#999DA1",
     darkText: "#BABFC4",
   },
+  "classic-chalkboard": {
+    id: "classic-chalkboard",
+    label: "Classic Chalkboard",
+    bg: "#1D201C",
+    bgSecondary: "#1D201C",
+    panel: "#1E211D",
+    terminal: "#1D201C",
+    card: "#1E211D",
+    hover: "#2B3028",
+    olive: "#41473E",
+    heading: "#41473E",
+    activeNav: "#535F48",
+    sage: "#535F48",
+    border: "#65695F",
+    chalk: "#8EAA7C",
+    borderInner: "#41473E",
+    text: "#C9C9BA",
+    muted: "#A3A69A",
+    dim: "#7F8378",
+    offline: "#7F8378",
+    green: "#8EAA7C",
+    purple: "#AFA0B4",
+    amber: "#BAAA76",
+    red: "#B78080",
+    slate: "#A3A69A",
+    darkText: "#C9C9BA",
+  },
 };
 
-export const THEME_ORDER = ["slate-terminal", "darcula"];
+export const THEME_ORDER = ["slate-terminal", "darcula", "classic-chalkboard"];
+
+export const THEME_STYLES = {
+  "classic-terminal": { id: "classic-terminal", label: "Classic Terminal" },
+  "retro-comic": { id: "retro-comic", label: "Retro Comic" },
+  chalk: { id: "chalk", label: "Chalk" },
+};
+
+export const THEME_STYLE_ORDER = ["classic-terminal", "retro-comic", "chalk"];
+
+export const APPEARANCE_PRESETS = {
+  chalk: {
+    id: "chalk",
+    label: "Chalk",
+    theme: "classic-chalkboard",
+    themeStyle: "chalk",
+  },
+};
 
 export const DEFAULT_APPROVAL_SHORTCUTS = {
   openCenter: "Ctrl+Shift+A",
@@ -76,6 +120,8 @@ export const DEFAULT_APPROVAL_SHORTCUTS = {
 
 export const DEFAULT_APPEARANCE = {
   theme: "slate-terminal",
+  themeStyle: "classic-terminal",
+  textSize: "medium",
   fontSize: 13,
   lineSpacing: "comfortable", // compact | comfortable | relaxed
   borderIntensity: "normal",  // subtle | normal | chalk
@@ -95,7 +141,10 @@ export function getAppearanceSettings() {
   const base = saved && typeof saved === "object"
     ? { ...DEFAULT_APPEARANCE, ...saved }
     : { ...DEFAULT_APPEARANCE };
+  if (base.themeStyle === "chalkboard-comic") base.themeStyle = "chalk";
   if (!THEMES[base.theme]) base.theme = DEFAULT_APPEARANCE.theme;
+  if (!THEME_STYLES[base.themeStyle]) base.themeStyle = DEFAULT_APPEARANCE.themeStyle;
+  if (!TEXT_SIZE_PRESETS[base.textSize]) base.textSize = DEFAULT_APPEARANCE.textSize;
   return base;
 }
 
@@ -131,25 +180,71 @@ export const C = new Proxy(THEMES["slate-terminal"], {
   },
 });
 
-export const CHALK_TEX_PATH = "mods/itcc/assets/themes/graphite-chalkboard/chalkboard-texture.png";
-export const CHALK_STROKE_PATH = "mods/itcc/assets/themes/graphite-chalkboard/chalk-stroke.png";
+import {
+  computeAspectFitSize,
+  resolveAvatarAssetPath,
+  resolveThemeAssetPath,
+  resolveStyleAssetPath,
+  TEXT_SIZE_PRESETS,
+  TEXT_SIZE_ORDER,
+  getTextScale,
+  computeScaledFontSize,
+} from "./roles.js";
+export {
+  computeAspectFitSize,
+  resolveAvatarAssetPath,
+  resolveThemeAssetPath,
+  resolveStyleAssetPath,
+  TEXT_SIZE_PRESETS,
+  TEXT_SIZE_ORDER,
+  getTextScale,
+  computeScaledFontSize,
+};
+
+export const CHALK_TEX_PATH = resolveStyleAssetPath("chalk", "texture");
+export const CHALK_STROKE_PATH = resolveStyleAssetPath("chalk", "stroke");
+const CHALK_ASSET_CACHE = {
+  tex: CHALK_TEX_PATH,
+  strokeH: resolveStyleAssetPath("chalk", "stroke-h"),
+  strokeV: resolveStyleAssetPath("chalk", "stroke-v"),
+  divider: resolveStyleAssetPath("chalk", "divider"),
+  cornerTl: resolveStyleAssetPath("chalk", "corner-tl"),
+  cornerTr: resolveStyleAssetPath("chalk", "corner-tr"),
+  cornerBl: resolveStyleAssetPath("chalk", "corner-bl"),
+  cornerBr: resolveStyleAssetPath("chalk", "corner-br"),
+};
+
+export function uiTextSize(basePx = 12) {
+  const prefs = getAppearanceSettings();
+  return computeScaledFontSize(basePx, prefs.textSize, prefs.fontSize ?? 13);
+}
 
 export function uiFontSize(delta = 0) {
-  return Math.max(11, Math.min(16, (getAppearanceSettings().fontSize ?? 13) + delta));
+  const prefs = getAppearanceSettings();
+  return computeScaledFontSize(13 + delta, prefs.textSize, prefs.fontSize ?? 13);
+}
+
+export function uiLineHeight(base = 16) {
+  const scale = getTextScale(getAppearanceSettings().textSize);
+  return Math.max(12, Math.round(base * scale));
 }
 
 export function uiGap(base = 6) {
-  const sp = getAppearanceSettings().lineSpacing;
-  if (sp === "compact") return Math.max(2, base - 2);
-  if (sp === "relaxed") return base + 3;
-  return base;
+  const prefs = getAppearanceSettings();
+  const sp = prefs.lineSpacing;
+  const scale = getTextScale(prefs.textSize);
+  const scaled = scale > 1 ? Math.round(base * 1.15) : base;
+  if (sp === "compact") return Math.max(2, scaled - 2);
+  if (sp === "relaxed") return scaled + 3;
+  return scaled;
 }
 
 export function uiBorderColor(focused = false) {
-  const intensity = getAppearanceSettings().borderIntensity;
+  const prefs = getAppearanceSettings();
+  const intensity = prefs.borderIntensity;
   if (focused) return C.chalk;
   if (intensity === "subtle") return C.borderInner;
-  if (intensity === "chalk") return C.chalk;
+  if (intensity === "chalk" || prefs.themeStyle === "chalk") return C.chalk;
   return C.border;
 }
 
@@ -198,8 +293,14 @@ export const PRIORITY_COLORS = new Proxy(PRIORITY_KEY_MAP, {
 });
 
 export function chalkboardLayer(opacity = null) {
-  const op = opacity ?? getAppearanceSettings().chalkTextureIntensity ?? 0;
-  return image(CHALK_TEX_PATH)
+  const prefs = getAppearanceSettings();
+  const isClassicChalk = prefs.theme === "classic-chalkboard";
+  const isChalkStyle = prefs.themeStyle === "chalk";
+  const op = opacity ?? (isClassicChalk ? 0.9 : isChalkStyle ? 0.45 : prefs.chalkTextureIntensity ?? 0);
+  const bgPath = isClassicChalk
+    ? resolveThemeAssetPath("classic-chalkboard", "background")
+    : CHALK_TEX_PATH;
+  return image(bgPath)
     .absolute()
     .inset_0()
     .w_full()
@@ -207,29 +308,113 @@ export function chalkboardLayer(opacity = null) {
     .opacity(op);
 }
 
+function isChalkStyleActive() {
+  return getAppearanceSettings().themeStyle === "chalk";
+}
+
+function applyChalkStrokeFrame(el, opacity = 0.78, withCorners = true) {
+  let out = el
+    .child(image(CHALK_ASSET_CACHE.strokeH).absolute().top_0().left_0().right_0().h(3).opacity(opacity))
+    .child(image(CHALK_ASSET_CACHE.strokeH).absolute().bottom_0().left_0().right_0().h(3).opacity(opacity))
+    .child(image(CHALK_ASSET_CACHE.strokeV).absolute().top_0().bottom_0().left_0().w(3).opacity(opacity))
+    .child(image(CHALK_ASSET_CACHE.strokeV).absolute().top_0().bottom_0().right_0().w(3).opacity(opacity));
+  if (withCorners) {
+    out = out
+      .child(image(CHALK_ASSET_CACHE.cornerTl).absolute().top_0().left_0().w(8).h(8).opacity(opacity))
+      .child(image(CHALK_ASSET_CACHE.cornerTr).absolute().top_0().right_0().w(8).h(8).opacity(opacity))
+      .child(image(CHALK_ASSET_CACHE.cornerBl).absolute().bottom_0().left_0().w(8).h(8).opacity(opacity))
+      .child(image(CHALK_ASSET_CACHE.cornerBr).absolute().bottom_0().right_0().w(8).h(8).opacity(opacity));
+  }
+  return out;
+}
+
+export function themedBorder(el, opts = {}) {
+  if (isChalkStyleActive()) {
+    return applyChalkStrokeFrame(
+      el.relative().overflow_hidden(),
+      opts.opacity ?? 0.65,
+      Boolean(opts.corners),
+    );
+  }
+  return el.border_1().border_color(opts.borderColor ?? uiBorderColor(Boolean(opts.focused)));
+}
+
+export function cardBox(id, opts = {}) {
+  const isChalk = isChalkStyleActive();
+  let el = v_flex()
+    .id(id)
+    .relative()
+    .overflow_hidden()
+    .bg(opts.bg ?? C.card);
+  if (isChalk) {
+    if (opts.texture) {
+      el = el.child(chalkboardLayer(opts.textureOpacity ?? 0.3));
+    }
+    return applyChalkStrokeFrame(el, opts.opacity ?? 0.62, Boolean(opts.corners));
+  }
+  return el.border_1().border_color(opts.borderColor ?? C.borderInner);
+}
+
+export function themedInput(inputEl, opts = {}) {
+  const isChalk = isChalkStyleActive();
+  let box = div()
+    .relative()
+    .overflow_hidden()
+    .bg(opts.bg ?? C.card);
+  if (opts.w != null) box = box.w(opts.w);
+  if (opts.h != null) box = box.h(opts.h);
+  box = box.child(inputEl);
+  if (isChalk) {
+    return applyChalkStrokeFrame(box, opts.opacity ?? 0.6, false);
+  }
+  return box.border_1().border_color(opts.borderColor ?? C.borderInner);
+}
+
+export function themedDialog(id, opts = {}) {
+  return panelBox(id, { textureOpacity: opts.textureOpacity }).bg(opts.bg ?? C.panel);
+}
+
+export function sectionHeading(label, opts = {}) {
+  return sectionBadge(label, opts);
+}
+
 export function sectionBadge(label) {
-  return div()
+  const isChalk = isChalkStyleActive();
+  const el = div()
     .flex_none()
+    .relative()
+    .overflow_hidden()
     .px(8)
     .py(3)
     .bg(C.heading)
     .text_size(uiFontSize(-0.5))
     .font_semibold()
-    .text_color(C.text)
-    .child(label);
+    .text_color(isChalk ? "#DCDCC8" : C.text);
+  if (!isChalk) return el.child(label);
+  return el
+    .child(chalkboardLayer(0.4))
+    .child(image(resolveStyleAssetPath("chalk", "stroke-h")).absolute().bottom_0().left_0().right_0().h(2).opacity(0.75))
+    .child(div().relative().child(label));
 }
 
 export function columnHeader(label) {
-  return div()
+  const isChalk = isChalkStyleActive();
+  const el = div()
     .w_full()
     .flex_none()
+    .relative()
+    .overflow_hidden()
     .px(8)
     .py(5)
     .bg(C.heading)
     .text_size(uiFontSize(-1))
     .font_semibold()
-    .text_color(C.text)
-    .child(label);
+    .text_color(isChalk ? "#DCDCC8" : C.text);
+  if (!isChalk) return el.child(label);
+  return el
+    .child(chalkboardLayer(0.4))
+    .child(image(resolveStyleAssetPath("chalk", "stroke-h")).absolute().bottom_0().left_0().right_0().h(2).opacity(0.75))
+    .child(div().relative().child(label));
 }
 
 export function retroButton(id, label, onClick, opts = {}) {
@@ -244,17 +429,20 @@ export function retroButton(id, label, onClick, opts = {}) {
       : danger
         ? C.red
         : C.text;
+  const isChalk = isChalkStyleActive();
   const el = div()
     .id(id)
+    .relative()
+    .overflow_hidden()
     .flex_none()
-    .px(opts.px ?? 10)
-    .py(opts.py ?? 4)
+    .px(opts.px ?? (getTextScale(getAppearanceSettings().textSize) > 1 ? 12 : 10))
+    .py(opts.py ?? (getTextScale(getAppearanceSettings().textSize) > 1 ? 5 : 4))
     .bg(active ? C.sage : C.card)
-    .border_1()
-    .border_color(disabled ? C.borderInner : borderColor)
+    .when(!isChalk, (b) => b.border_1().border_color(disabled ? C.borderInner : borderColor))
     .text_size(opts.size ?? uiFontSize(-1))
     .font_semibold()
     .text_color(textColor)
+    .when(isChalk && !disabled, (b) => applyChalkStrokeFrame(b, active ? 0.9 : 0.62, false))
     .child(label);
   if (disabled) return el;
   return el
@@ -263,49 +451,47 @@ export function retroButton(id, label, onClick, opts = {}) {
     .on_click(onClick);
 }
 
-export function resolveAvatarAssetPath(name) {
-  if (!name || typeof name !== "string") {
-    return "mods/itcc/assets/avatars/generic-01.png";
-  }
-  if (name === "mascot-monitor" || name === "retro-computer") {
-    return "mods/itcc/assets/mascots/retro-computer.png";
-  }
-  if (name === "mascot-dev" || name === "programmer-laptop") {
-    return "mods/itcc/assets/mascots/programmer-laptop.png";
-  }
-  if (name === "cicd") {
-    return "mods/itcc/assets/avatars/coordinator.png";
-  }
-  if (name.includes("/") || name.includes("\\") || name.endsWith(".svg") || name.endsWith(".png")) {
-    return name;
-  }
-  return `mods/itcc/assets/avatars/${name}.png`;
-}
-
 export function pixelAvatar(name, w = 24, h = 24) {
+  const styleId = getAppearanceSettings().themeStyle;
+  const fitted = computeAspectFitSize(name, w, h, styleId);
+  const prefer2x = fitted.w >= 48 || fitted.h >= 48;
   return div()
     .w(w)
     .h(h)
     .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
     .overflow_hidden()
-    .child(image(resolveAvatarAssetPath(name)).w(w).h(h));
+    .child(image(resolveAvatarAssetPath(name, { prefer2x, styleId })).w(fitted.w).h(fitted.h));
 }
 
 export function panelBox(id, opts = {}) {
-  const texOp = opts.textureOpacity ?? getAppearanceSettings().chalkTextureIntensity ?? 0;
-  const el = v_flex()
+  const prefs = getAppearanceSettings();
+  const isChalk = prefs.themeStyle === "chalk";
+  const defaultTex =
+    prefs.theme === "classic-chalkboard" ? 0.9 : isChalk ? 0.45 : prefs.chalkTextureIntensity ?? 0;
+  const texOp = opts.textureOpacity ?? defaultTex;
+  let el = v_flex()
     .id(id)
     .relative()
     .overflow_hidden()
-    .bg(C.panel)
-    .border_1()
-    .border_color(uiBorderColor(false));
+    .bg(C.panel);
+  if (isChalk) {
+    if (texOp > 0) el = el.child(chalkboardLayer(texOp));
+    return applyChalkStrokeFrame(el, 0.78, true);
+  }
+  el = el.border_1().border_color(uiBorderColor(false));
   return texOp > 0 ? el.child(chalkboardLayer(texOp)) : el;
 }
 
 export function chalkDivider(label = null) {
+  const isChalk = isChalkStyleActive();
+  const divPath = resolveStyleAssetPath("chalk", "divider");
   if (!label) {
-    return div().w_full().h(1).my(4).bg(C.borderInner);
+    return isChalk
+      ? image(divPath).w_full().h(3).my(4).opacity(0.75)
+      : div().w_full().h(1).my(4).bg(C.borderInner);
   }
   return h_flex()
     .w_full()
@@ -314,15 +500,15 @@ export function chalkDivider(label = null) {
     .px(4)
     .items_center()
     .gap(6)
-    .child(div().w(10).h(1).bg(C.border))
+    .child(isChalk ? image(divPath).w(12).h(3).opacity(0.75) : div().w(10).h(1).bg(C.border))
     .child(
       div()
         .text_size(uiFontSize(-2))
         .font_semibold()
-        .text_color(C.muted)
+        .text_color(isChalk ? "#DCDCC8" : C.muted)
         .child(label.toUpperCase()),
     )
-    .child(div().flex_1().h(1).bg(C.border));
+    .child(isChalk ? image(divPath).flex_1().h(3).opacity(0.75) : div().flex_1().h(1).bg(C.border));
 }
 
 export function mockTag(label = "MOCK DATA") {

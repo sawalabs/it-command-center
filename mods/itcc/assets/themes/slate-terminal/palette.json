@@ -1,0 +1,17 @@
+{
+  "id": "slate-terminal",
+  "name": "Slate Terminal",
+  "background": "#20252B",
+  "panel": "#262C32",
+  "card": "#262C32",
+  "heading": "#303943",
+  "border": "#3C454E",
+  "foreground": "#CCD4DC",
+  "secondary": "#99A6B2",
+  "selection": "#35444B",
+  "activeTab": "#81B6AA",
+  "success": "#81B6AA",
+  "approval": "#D1AB77",
+  "review": "#A9A2CA",
+  "error": "#C08787"
+}

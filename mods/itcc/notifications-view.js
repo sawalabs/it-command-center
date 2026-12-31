@@ -5,7 +5,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
-import { C, sectionBadge, retroButton, panelBox } from "./ui.js";
+import { C, sectionBadge, retroButton, panelBox,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   NOTIFICATION_TYPES,
@@ -36,7 +38,7 @@ function severityBadge(severity) {
     .bg(C.bg)
     .border_1()
     .border_color(info.color)
-    .text_size(9.5)
+    .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
     .child(info.label);
@@ -80,7 +82,7 @@ export function renderNotificationsModal(host, project, overlayId) {
             .items_center()
             .gap(10)
             .child(sectionBadge("NOTIFICATIONS"))
-            .child(div().text_size(12).text_color(C.muted).child(`— ${unreadTotal} unread`)),
+            .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(`— ${unreadTotal} unread`)),
         )
         .child(
           h_flex()
@@ -199,7 +201,7 @@ export function renderNotificationsModal(host, project, overlayId) {
                   .bg(C.card)
                   .border_1()
                   .border_color(C.borderInner)
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.muted)
                   .child("No notifications matching current filters."),
               ),
@@ -226,7 +228,7 @@ export function renderNotificationsModal(host, project, overlayId) {
                           .child(severityBadge(n.severity))
                           .child(
                             div()
-                              .text_size(12)
+                              .text_size(uiTextSize(12))
                               .font_semibold()
                               .text_color(n.read ? C.muted : C.text)
                               .child(n.title),
@@ -234,12 +236,12 @@ export function renderNotificationsModal(host, project, overlayId) {
                       )
                       .child(
                         div()
-                          .text_size(10.5)
+                          .text_size(uiTextSize(10.5))
                           .text_color(C.dim)
                           .child(formatActivityTime(n.timestamp)),
                       ),
                   )
-                  .child(div().text_size(11.5).text_color(C.muted).child(n.description))
+                  .child(div().text_size(uiTextSize(11.5)).text_color(C.muted).child(n.description))
                   .child(
                     h_flex()
                       .w_full()
@@ -248,7 +250,7 @@ export function renderNotificationsModal(host, project, overlayId) {
                       .pt(2)
                       .child(
                         div()
-                          .text_size(10.5)
+                          .text_size(uiTextSize(10.5))
                           .text_color(C.dim)
                           .child(
                             `${n.project_id} • ${n.source_agent_id}${n.task_id ? ` • task:${n.task_id}` : ""} • ${n.event_type}`,
@@ -399,7 +401,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(12).font_semibold().text_color(C.text).child("DELIVERY & SEVERITY"))
+              .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("DELIVERY & SEVERITY"))
               .child(
                 h_flex()
                   .gap(8)
@@ -447,7 +449,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               )
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .text_color(C.muted)
                   .child(
                     "Note: Herdr delivers mod alerts via its native in-app toast & sound APIs (OS desktop notifications are not exposed to mods). Disabling alerts never hides pending approvals or auto-approves operations.",
@@ -462,7 +464,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(12).font_semibold().text_color(C.text).child("MUTE BY AGENT"))
+              .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("MUTE BY AGENT"))
               .child(
                 h_flex()
                   .flex_wrap()
@@ -488,7 +490,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .bg(C.card)
               .border_1()
               .border_color(C.borderInner)
-              .child(div().text_size(12).font_semibold().text_color(C.text).child("MUTE BY EVENT TYPE"))
+              .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("MUTE BY EVENT TYPE"))
               .child(
                 h_flex()
                   .flex_wrap()

@@ -6,7 +6,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Textarea } from "gpui-base";
 import { shared, setShared } from "herdr";
-import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag } from "./ui.js";
+import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag,
+  uiTextSize,
+} from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
   APPROVAL_CATEGORIES,
@@ -51,7 +53,7 @@ function governanceBadge(govType) {
     .bg(C.bg)
     .border_1()
     .border_color(info.color)
-    .text_size(9.5)
+    .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
     .child(info.label);
@@ -66,7 +68,7 @@ function riskBadge(risk) {
   };
   const color = colors[risk] ?? C.slate;
   return div()
-    .text_size(10)
+    .text_size(uiTextSize(10))
     .font_semibold()
     .text_color(color)
     .child(`RISK:${String(risk ?? "low").toUpperCase()}`);
@@ -207,7 +209,7 @@ export function renderApprovalsView(host, project) {
               .child(pixelAvatar(role?.avatar ?? "tech-leader", 18, 18))
               .child(
                 div()
-                  .text_size(11.5)
+                  .text_size(uiTextSize(11.5))
                   .font_semibold()
                   .text_color(C.text)
                   .child(apr.title.length > 26 ? `${apr.title.slice(0, 25)}…` : apr.title),
@@ -215,7 +217,7 @@ export function renderApprovalsView(host, project) {
           )
           .child(
             div()
-              .text_size(10)
+              .text_size(uiTextSize(10))
               .font_semibold()
               .text_color(approvalStatusColor(apr.status))
               .child(apr.status.toUpperCase()),
@@ -231,7 +233,7 @@ export function renderApprovalsView(host, project) {
       )
       .child(
         div()
-          .text_size(10.5)
+          .text_size(uiTextSize(10.5))
           .text_color(C.dim)
           .child(
             `${role?.name ?? apr.requesting_agent_id}${apr.task_id ? ` • ${apr.task_id}` : ""} • ${formatActivityTime(apr.created_at)}`,
@@ -254,7 +256,7 @@ export function renderApprovalsView(host, project) {
             .items_center()
             .gap(10)
             .child(sectionBadge("APPROVAL CENTER"))
-            .child(div().text_size(12).text_color(C.amber).child(`— ${pendingCount} pending`)),
+            .child(div().text_size(uiTextSize(12)).text_color(C.amber).child(`— ${pendingCount} pending`)),
         )
         .child(
           h_flex()
@@ -326,7 +328,7 @@ export function renderApprovalsView(host, project) {
           .bg(C.bg)
           .border_1()
           .border_color(host.approvalBanner.ok ? C.green : C.red)
-          .text_size(11.5)
+          .text_size(uiTextSize(11.5))
           .text_color(host.approvalBanner.ok ? C.green : C.red)
           .child(host.approvalBanner.text),
       ),
@@ -435,7 +437,7 @@ export function renderApprovalsView(host, project) {
               .overflow_y_scrollbar()
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .font_semibold()
                   .text_color(C.amber)
                   .child(`PENDING (${pendingList.length})`),
@@ -448,7 +450,7 @@ export function renderApprovalsView(host, project) {
                     .bg(C.card)
                     .border_1()
                     .border_color(C.borderInner)
-                    .text_size(11)
+                    .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child("No pending approval requests."),
                 ),
@@ -457,7 +459,7 @@ export function renderApprovalsView(host, project) {
               .child(
                 div()
                   .pt(6)
-                  .text_size(10.5)
+                  .text_size(uiTextSize(10.5))
                   .font_semibold()
                   .text_color(C.muted)
                   .child(`HISTORY (${historyList.length})`),
@@ -481,7 +483,7 @@ export function renderApprovalsView(host, project) {
             .when(!selected, (el) =>
               el.child(
                 div()
-                  .text_size(12)
+                  .text_size(uiTextSize(12))
                   .text_color(C.muted)
                   .child("Select an approval request to inspect scope, evidence, and decision controls."),
               ),
@@ -539,7 +541,7 @@ export function renderApprovalsView(host, project) {
                       .justify_between()
                       .child(
                         div()
-                          .text_size(12)
+                          .text_size(uiTextSize(12))
                           .font_semibold()
                           .text_color(C.amber)
                           .child(`REVIEW REQUEST ${seqIdx + 1} OF ${allPendingQueue.length}`),
@@ -606,7 +608,7 @@ export function renderApprovalsView(host, project) {
                         .child(
                           v_flex()
                             .gap(2)
-                            .child(div().text_size(13).font_semibold().text_color(C.text).child(selected.title))
+                            .child(div().text_size(uiTextSize(13)).font_semibold().text_color(C.text).child(selected.title))
                             .child(
                               h_flex()
                                 .items_center()
@@ -615,7 +617,7 @@ export function renderApprovalsView(host, project) {
                                 .child(riskBadge(selected.risk_level))
                                 .child(
                                   div()
-                                    .text_size(10)
+                                    .text_size(uiTextSize(10))
                                     .font_semibold()
                                     .text_color(approvalStatusColor(selected.status))
                                     .child(selected.status.toUpperCase()),
@@ -634,7 +636,7 @@ export function renderApprovalsView(host, project) {
                     .border_color(C.borderInner)
                     .child(
                       div()
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(C.muted)
                         .child(
                           `ID: ${selected.approval_id} • Workspace: ${selected.workspace_id ?? selected.project_id} • Component: ${selected.component_id ?? "Unavailable"}`,
@@ -642,7 +644,7 @@ export function renderApprovalsView(host, project) {
                     )
                     .child(
                       div()
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(C.muted)
                         .child(
                           `Agent: ${role?.name ?? selected.requesting_agent_id} (${selected.agent_role ?? "Unknown"}) • Provider: ${selected.provider ?? "Unknown"} • Session: ${selected.session_id ?? "Unavailable"}`,
@@ -650,7 +652,7 @@ export function renderApprovalsView(host, project) {
                     )
                     .child(
                       div()
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(C.muted)
                         .child(
                           `Type: ${REQUEST_TYPE_LABELS[selected.request_type] ?? selected.request_type ?? "Unknown"} • Task: ${selected.task_id ?? "Unavailable"} • Waiting: ${waitText}`,
@@ -658,7 +660,7 @@ export function renderApprovalsView(host, project) {
                     )
                     .child(
                       div()
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(C.muted)
                         .child(
                           `Working Dir: ${selected.working_directory ?? "Unavailable"} • Confidence: ${selected.detection_confidence ?? "unknown"} • Requested: ${formatActivityTime(selected.created_at)}`,
@@ -666,7 +668,7 @@ export function renderApprovalsView(host, project) {
                     )
                     .child(
                       div()
-                        .text_size(11)
+                        .text_size(uiTextSize(11))
                         .text_color(C.amber)
                         .child(`Risk Reason (${String(selected.risk_level ?? "unknown").toUpperCase()}): ${selected.risk_reason ?? "Unavailable"}`),
                     ),
@@ -680,7 +682,7 @@ export function renderApprovalsView(host, project) {
                         .w_full()
                         .items_center()
                         .justify_between()
-                        .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("REQUESTED OPERATION"))
+                        .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("REQUESTED OPERATION"))
                         .when(isLongOp, (b) =>
                           b.child(
                             retroButton(
@@ -702,14 +704,14 @@ export function renderApprovalsView(host, project) {
                         .bg(C.bg)
                         .border_1()
                         .border_color(C.borderInner)
-                        .text_size(11.5)
+                        .text_size(uiTextSize(11.5))
                         .text_color(C.text)
                         .child(opDisplay),
                     )
                     .when(selected.command_arguments && selected.command_arguments !== "Unavailable", (aEl) =>
                       aEl.child(
                         div()
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .text_color(C.muted)
                           .child(`Arguments: ${selected.command_arguments}`),
                       ),
@@ -731,7 +733,7 @@ export function renderApprovalsView(host, project) {
                           .justify_between()
                           .child(
                             div()
-                              .text_size(10.5)
+                              .text_size(uiTextSize(10.5))
                               .font_semibold()
                               .text_color(C.green)
                               .child(
@@ -740,7 +742,7 @@ export function renderApprovalsView(host, project) {
                           )
                           .child(
                             div()
-                              .text_size(10)
+                              .text_size(uiTextSize(10))
                               .text_color(C.muted)
                               .child(`QA: ${linkedTask.review_status ?? "none"}`),
                           ),
@@ -748,7 +750,7 @@ export function renderApprovalsView(host, project) {
                       .when(Boolean(linkedTask.description), (dEl) =>
                         dEl.child(
                           div()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.text)
                             .child(`Requirement: ${linkedTask.description.slice(0, 260)}`),
                         ),
@@ -756,7 +758,7 @@ export function renderApprovalsView(host, project) {
                       .when((linkedTask.acceptance_criteria ?? []).length > 0, (acEl) =>
                         acEl.child(
                           div()
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.muted)
                             .child(
                               `Acceptance Criteria: ${linkedTask.acceptance_criteria.join(" | ").slice(0, 240)}`,
@@ -766,7 +768,7 @@ export function renderApprovalsView(host, project) {
                       .when(Boolean(linkedTask.execution_result), (exEl) =>
                         exEl.child(
                           div()
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.green)
                             .child(`Implementation: ${linkedTask.execution_result.slice(0, 220)}`),
                         ),
@@ -774,14 +776,14 @@ export function renderApprovalsView(host, project) {
                       .when(Boolean(linkedTask.review_result), (rvEl) =>
                         rvEl.child(
                           div()
-                            .text_size(10.5)
+                            .text_size(uiTextSize(10.5))
                             .text_color(C.purple)
                             .child(`QA Review: ${linkedTask.review_result.slice(0, 220)}`),
                         ),
                       )
                       .child(
                         div()
-                          .text_size(10)
+                          .text_size(uiTextSize(10))
                           .text_color(C.dim)
                           .child(
                             `Changes: ${linkedChanges.length} file(s)${linkedWork ? ` • Work History: ${linkedWork.status} (${(linkedWork.actions ?? []).length} actions)` : ""}`,
@@ -794,14 +796,14 @@ export function renderApprovalsView(host, project) {
                     v_flex()
                       .w_full()
                       .gap(3)
-                      .child(div().text_size(10.5).font_semibold().text_color(C.muted).child("COMMAND / OPERATION DETAILS"))
+                      .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.muted).child("COMMAND / OPERATION DETAILS"))
                       .child(
                         div()
                           .p(6)
                           .bg(C.bg)
                           .border_1()
                           .border_color(C.borderInner)
-                          .text_size(11.5)
+                          .text_size(uiTextSize(11.5))
                           .text_color(C.amber)
                           .child(selected.command_details),
                       ),
@@ -810,7 +812,7 @@ export function renderApprovalsView(host, project) {
                 .when(selected.affected_resources.length > 0, (rEl) =>
                   rEl.child(
                     div()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.muted)
                       .child(`Affected resources: ${selected.affected_resources.join(", ")}`),
                   ),
@@ -818,7 +820,7 @@ export function renderApprovalsView(host, project) {
                 .when(Boolean(selected.source_evidence), (eEl) =>
                   eEl.child(
                     div()
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.dim)
                       .child(`Evidence: ${selected.source_evidence}`),
                   ),
@@ -830,7 +832,7 @@ export function renderApprovalsView(host, project) {
                       .bg(C.bg)
                       .border_1()
                       .border_color(C.amber)
-                      .text_size(11)
+                      .text_size(uiTextSize(11))
                       .text_color(C.amber)
                       .child(
                         "Provider-managed permission prompt: ITCC will NOT inject Enter/Yes into the terminal. Click [ FOCUS TERMINAL ] to respond safely inside the native provider UI, or record your decision below.",
@@ -848,7 +850,7 @@ export function renderApprovalsView(host, project) {
                       .border_color(C.borderInner)
                       .child(
                         div()
-                          .text_size(11.5)
+                          .text_size(uiTextSize(11.5))
                           .font_semibold()
                           .text_color(approvalStatusColor(selected.status))
                           .child(
@@ -857,14 +859,14 @@ export function renderApprovalsView(host, project) {
                       )
                       .child(
                         div()
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .text_color(C.muted)
                           .child(`Execution outcome: ${selected.execution_outcome}${selected.execution_notes ? ` — ${selected.execution_notes}` : ""}`),
                       )
                       .when(Boolean(selected.decision_feedback), (fEl) =>
                         fEl.child(
                           div()
-                            .text_size(11)
+                            .text_size(uiTextSize(11))
                             .text_color(C.text)
                             .child(`Feedback: ${selected.decision_feedback}`),
                         ),
@@ -882,7 +884,7 @@ export function renderApprovalsView(host, project) {
                       .border_color(C.amber)
                       .child(
                         div()
-                          .text_size(11.5)
+                          .text_size(uiTextSize(11.5))
                           .font_semibold()
                           .text_color(C.amber)
                           .child(
@@ -891,7 +893,7 @@ export function renderApprovalsView(host, project) {
                       )
                       .child(
                         div()
-                          .text_size(11)
+                          .text_size(uiTextSize(11))
                           .text_color(C.muted)
                           .child(
                             "Click [ FOCUS TERMINAL ] below to respond directly to the provider's native permission prompt. ITCC will verify resolution from runtime evidence.",
@@ -910,7 +912,7 @@ export function renderApprovalsView(host, project) {
                         .bg(C.bg)
                         .border_1()
                         .border_color(C.borderInner)
-                        .text_size(11.5)
+                        .text_size(uiTextSize(11.5))
                         .text_color(C.text),
                     )
                     .child(
