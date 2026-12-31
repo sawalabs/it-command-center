@@ -48,6 +48,8 @@ export function commandToNav(cmd) {
     "nav-kanban": "kanban",
     "nav-inbox": "inbox",
     "nav-approvals": "approvals",
+    "nav-scratchpad": "scratchpad",
+    "nav-deliverables": "deliverables",
     "nav-workflows": "workflows",
     "nav-code-intel": "code-intel",
     "nav-security": "security",

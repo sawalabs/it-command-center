@@ -77,6 +77,11 @@ export function renderRecoveryCenterModal(host, overlayId) {
             )
             .when(Boolean(overlayId), (el) =>
               el.child(retroButton("rc-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 10.5 })),
+            )
+            .child(
+              retroButton("rc-watchdog-btn", "[ TASK WATCHDOG ]", () => {
+                host.openWatchdog?.();
+              }, { size: 10.5, px: 7, py: 2 }),
             ),
         ),
     )

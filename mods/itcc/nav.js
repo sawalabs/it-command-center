@@ -7,6 +7,8 @@ export const NAV_ITEMS = [
   { id: "kanban", label: "Kanban" },
   { id: "inbox", label: "Inbox" },
   { id: "approvals", label: "Approvals" },
+  { id: "scratchpad", label: "Scratchpad" },
+  { id: "deliverables", label: "Deliverables" },
   { id: "workflows", label: "Workflows" },
   { id: "code-intel", label: "Code Intel" },
   { id: "security", label: "Security" },

@@ -166,6 +166,61 @@ import {
   scoreTerminalForWorkspace,
 } from "./workspace-service.js";
 import {
+  createDefaultPresetsStore,
+  migratePresetsStore,
+  createPreset,
+  updatePreset,
+  duplicatePreset,
+  deletePreset,
+  saveTeamAsPreset,
+  importPresetJson,
+  previewPresetApplication,
+  applyPresetToTeam,
+} from "./preset-service.js";
+import {
+  createDefaultScratchpadStore,
+  migrateScratchpadStore,
+  createNote,
+  updateNote,
+  duplicateNote,
+  deleteNote,
+  buildNoteSharePayload,
+  noteToKanbanTaskInput,
+} from "./scratchpad-service.js";
+import {
+  createDefaultConsultationsStore,
+  migrateConsultationsStore,
+  requestConsultation,
+  transitionConsultation,
+  buildConsultationRuntimeMessage,
+  CONSULTATION_STATES,
+} from "./consultation-service.js";
+import {
+  createDefaultDeliverablesStore,
+  migrateDeliverablesStore,
+  registerDeliverable,
+  verifyDeliverableFile,
+  updateDeliverableStatus,
+  removeDeliverableRegistration,
+  DELIVERABLE_STATUSES,
+} from "./deliverable-service.js";
+import {
+  createDefaultWatchdogStore,
+  migrateWatchdogStore,
+  getWorkspaceWatchdogConfig,
+  updateWorkspaceWatchdogConfig,
+  analyzeTaskWatchdog,
+  mergeWatchdogFindings,
+  dismissWatchdogFinding,
+} from "./watchdog-service.js";
+import {
+  DEFAULT_EFFICIENCY_SETTINGS,
+  evaluateImmediateStageHandoff,
+  canReuseAgentSession,
+  shouldEmitTransitionOnce,
+  formatConciseTaskAssignment,
+} from "./execution-efficiency-service.js";
+import {
   createDefaultMemoryStore,
   migrateMemoryStore,
   createMemoryRecord,
@@ -787,9 +842,45 @@ export function getLiveRuntime(startingRoles = new Set()) {
   });
 }
 
+export function getCurrentProjectName() {
+  return resolveProject(shared("itcc.project"));
+}
+
+export function getPresetsStore() {
+  return shared("itcc.presets") ?? createDefaultPresetsStore();
+}
+
+export function getScratchpadStore() {
+  return shared("itcc.scratchpad") ?? createDefaultScratchpadStore();
+}
+
+export function getConsultationsStore() {
+  return shared("itcc.consultations") ?? createDefaultConsultationsStore();
+}
+
+export function getDeliverablesStore() {
+  return shared("itcc.deliverables") ?? createDefaultDeliverablesStore();
+}
+
+export function getWatchdogStore() {
+  return shared("itcc.watchdog") ?? createDefaultWatchdogStore();
+}
+
+export function getEfficiencySettings() {
+  return { ...DEFAULT_EFFICIENCY_SETTINGS, ...(shared("itcc.efficiency") ?? {}) };
+}
+
+export async function saveEfficiencySettingsAction(nextSettings) {
+  const store = makeStore();
+  const merged = { ...DEFAULT_EFFICIENCY_SETTINGS, ...(nextSettings ?? {}) };
+  setShared("itcc.efficiency", merged);
+  await store.save("efficiency", merged);
+  return { ok: true, settings: merged };
+}
+
 export async function hydrateStores() {
   const store = makeStore();
-  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, appearanceStore, installMeta] = await Promise.all([
+  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, presetsStore, scratchpadStore, consultationsStore, deliverablesStore, watchdogStore, efficiencyStore, appearanceStore, installMeta] = await Promise.all([
     store.load("config", migrateConfigStore),
     store.load("activity", migrateActivityStore),
     store.load("orchestration", migrateOrchestrationStore),
@@ -811,6 +902,14 @@ export async function hydrateStores() {
     store.load("code-intel", migrateCodeIntelStore),
     store.load("analytics", migrateAnalyticsStore),
     store.load("checkpoints", migrateCheckpointStore),
+    store.load("presets", migratePresetsStore),
+    store.load("scratchpad", migrateScratchpadStore),
+    store.load("consultations", migrateConsultationsStore),
+    store.load("deliverables", migrateDeliverablesStore),
+    store.load("watchdog", migrateWatchdogStore),
+    store.load("efficiency", (raw) =>
+      raw && typeof raw === "object" ? { ...DEFAULT_EFFICIENCY_SETTINGS, ...raw } : { ...DEFAULT_EFFICIENCY_SETTINGS },
+    ),
     store.load("appearance", (raw) =>
       raw && typeof raw === "object"
         ? { theme: raw.theme === "darcula" ? "darcula" : "slate-terminal", ...raw }
@@ -878,6 +977,12 @@ export async function hydrateStores() {
   setShared("itcc.codeIntel", ciStore);
   setShared("itcc.analytics", anaStore);
   setShared("itcc.checkpoints", ckStore);
+  setShared("itcc.presets", presetsStore);
+  setShared("itcc.scratchpad", scratchpadStore);
+  setShared("itcc.consultations", consultationsStore);
+  setShared("itcc.deliverables", deliverablesStore);
+  setShared("itcc.watchdog", watchdogStore);
+  setShared("itcc.efficiency", efficiencyStore);
   setShared("itcc.installMeta", installMeta);
 
   const prefSound = notifications?.preferences?.sound_enabled;
@@ -1280,7 +1385,15 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
   }
 
   const emitted = detectRuntimeTransitions(prevSnapshot, nextSnapshot, fallbackProject);
+  const seenTransitions = (shared("itcc._seenTransitions") instanceof Map ? shared("itcc._seenTransitions") : new Map());
+  setShared("itcc._seenTransitions", seenTransitions);
+  const dispatchedHandoffs = (shared("itcc._dispatchedHandoffs") instanceof Set ? shared("itcc._dispatchedHandoffs") : new Set());
+  setShared("itcc._dispatchedHandoffs", dispatchedHandoffs);
+
   for (const evt of emitted) {
+    if (!shouldEmitTransitionOnce(seenTransitions, `${evt.agent_id}:${evt.event_type}:${evt.session_id ?? ""}`)) {
+      continue;
+    }
     const eventProject = resolveBackgroundEventProject(evt, fallbackProject);
     const scopedEvt = { ...evt, project_id: eventProject };
     await recordActivity(scopedEvt);
@@ -1328,6 +1441,50 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
           outputSnippet: doneSnippet,
           snapshot: nextSnapshot,
         });
+        // Immediate workflow stage handoff (QoL-2): auto-dispatch QA review when eligible
+        const eff = getEfficiencySettings();
+        if (eff.automaticStageHandoff) {
+          const activeTask = getTasksStore().tasks.find(
+            (t) =>
+              !t.archived &&
+              t.project_id === eventProject &&
+              (t.status === "in_review" || t.status === "in_progress") &&
+              t.assigned_agent === scopedEvt.agent_id,
+          );
+          if (activeTask) {
+            const roles = getActiveProjectRoles({ projectId: eventProject, onlyEnabled: true });
+            const handoff = evaluateImmediateStageHandoff({
+              task: activeTask,
+              roles,
+              activeLocks: getSchedulerStore().activeLocks ?? [],
+              alreadyDispatchedTasks: dispatchedHandoffs,
+              settings: eff,
+            });
+            if (handoff.eligible) {
+              const targetRt = nextSnapshot?.[handoff.targetAgentId];
+              const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+                (w) => w.name === eventProject || w.workspace_id === eventProject,
+              );
+              const reuseCheck = targetRt?.sessionId
+                ? canReuseAgentSession({
+                    session: (terminals() ?? []).find((t) => t.address === targetRt.sessionId),
+                    roleId: handoff.targetAgentId,
+                    workspace: ws,
+                  })
+                : { reusable: false };
+              if (reuseCheck.reusable && !checking()) {
+                dispatchedHandoffs.add(`${activeTask.task_id}:qa_review`);
+                const msg = formatConciseTaskAssignment({
+                  task: activeTask,
+                  constraints: ["Immediate QA handoff", "Report PASS or CHANGES REQUESTED"],
+                });
+                try {
+                  await hc(["send", targetRt.sessionId, msg]);
+                } catch {}
+              }
+            }
+          }
+        }
       }
       await triggerAutomaticLearningAction({
         trigger: LEARNING_TRIGGERS.SESSION_COMPLETED,
@@ -1674,7 +1831,10 @@ export async function copyRoleFromWorkspaceAction(sourceWorkspaceId, sourceRoleI
     : getActiveWorkspace();
   const targetName = targetWs?.name ?? targetProject ?? "workspace";
   const team = getActiveProjectTeam(targetName);
-  const res = copyRoleFromWorkspace(team, sourceRole, targetName);
+  const res = copyRoleFromWorkspace(team, sourceRole, targetName, {
+    sourceWorkspaceName: sourceWs.name,
+    knownWorkspaceNames: workspaces.map((w) => w.name),
+  });
   if (!res.ok) return res;
   const saved = await saveProjectTeam(res.team, targetName);
   return { ok: saved.ok, error: saved.error, role: res.role };
@@ -5157,4 +5317,512 @@ export async function createCheckpointForTaskAction(taskId, eventType = "signifi
   });
   await saveCheckpointStore(ckRes.store);
   return ckRes;
+}
+
+// ---------------------------------------------------------------------------
+// QoL-1 — Presets, Scratchpad, Consultation, Deliverable Center, Watchdog
+// ---------------------------------------------------------------------------
+
+async function emitQolNotification({ projectId, title, summary, type = "info", severity = "info" }) {
+  const store = makeStore();
+  const cur = getNotificationsStore();
+  const res = appendNotification(cur, {
+    project_id: projectId,
+    title,
+    summary,
+    type,
+    severity,
+  });
+  setShared("itcc.notifications", res.store);
+  await store.save("notifications", res.store);
+}
+
+export async function savePresetAction(presetId, input) {
+  const store = makeStore();
+  const cur = getPresetsStore();
+  const res = presetId ? updatePreset(cur, presetId, input) : createPreset(cur, input);
+  if (!res.ok) return res;
+  setShared("itcc.presets", res.store);
+  await store.save("presets", res.store);
+  return res;
+}
+
+export async function saveCurrentTeamAsPresetAction(name, description = "") {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const team = getActiveProjectTeam(project);
+  const res = saveTeamAsPreset(getPresetsStore(), {
+    name,
+    description,
+    team,
+    workspaceName: project,
+  });
+  if (!res.ok) return res;
+  setShared("itcc.presets", res.store);
+  await store.save("presets", res.store);
+  return res;
+}
+
+export async function duplicatePresetAction(presetId) {
+  const store = makeStore();
+  const res = duplicatePreset(getPresetsStore(), presetId);
+  if (!res.ok) return res;
+  setShared("itcc.presets", res.store);
+  await store.save("presets", res.store);
+  return res;
+}
+
+export async function deletePresetAction(presetId) {
+  const store = makeStore();
+  const res = deletePreset(getPresetsStore(), presetId);
+  if (!res.ok) return res;
+  setShared("itcc.presets", res.store);
+  await store.save("presets", res.store);
+  return res;
+}
+
+export async function importPresetAction(jsonText) {
+  const store = makeStore();
+  const res = importPresetJson(getPresetsStore(), jsonText);
+  if (!res.ok) return res;
+  setShared("itcc.presets", res.store);
+  await store.save("presets", res.store);
+  return res;
+}
+
+export async function applyPresetToActiveWorkspaceAction(presetId, { overwriteExisting = false } = {}) {
+  const preset = (getPresetsStore().presets ?? []).find((p) => p.preset_id === presetId);
+  if (!preset) return { ok: false, error: "Preset not found." };
+  const ws = getActiveWorkspace();
+  const targetName = ws?.name ?? resolveProject(shared("itcc.project"));
+  const team = getActiveProjectTeam(targetName);
+  const knownNames = (getWorkspacesStore().workspaces ?? []).map((w) => w.name);
+
+  const preview = previewPresetApplication({
+    preset,
+    targetTeam: team,
+    targetWorkspaceName: targetName,
+    knownWorkspaceNames: knownNames,
+  });
+  const res = applyPresetToTeam({
+    preset,
+    targetTeam: team,
+    targetWorkspaceName: targetName,
+    knownWorkspaceNames: knownNames,
+    overwriteExisting,
+  });
+  if (!res.ok) return res;
+  await saveProjectTeam(res.team, targetName);
+  if (preview.ok && preview.conflicts.length > 0) {
+    await emitQolNotification({
+      projectId: targetName,
+      title: "Preset Configuration Conflict",
+      summary: preview.conflicts.join(" "),
+      type: "preset_conflict",
+      severity: "warning",
+    });
+  }
+  return res;
+}
+
+export async function createScratchpadNoteAction(input) {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const res = createNote(getScratchpadStore(), {
+    ...input,
+    workspace_id: input?.scope === "global_private" ? null : (ws?.workspace_id ?? null),
+    project_id: input?.scope === "global_private" ? null : project,
+  });
+  setShared("itcc.scratchpad", res.store);
+  await store.save("scratchpad", res.store);
+  return res;
+}
+
+export async function updateScratchpadNoteAction(noteId, patch) {
+  const store = makeStore();
+  const res = updateNote(getScratchpadStore(), noteId, patch);
+  if (!res.ok) return res;
+  setShared("itcc.scratchpad", res.store);
+  await store.save("scratchpad", res.store);
+  return res;
+}
+
+export async function duplicateScratchpadNoteAction(noteId) {
+  const store = makeStore();
+  const res = duplicateNote(getScratchpadStore(), noteId);
+  if (!res.ok) return res;
+  setShared("itcc.scratchpad", res.store);
+  await store.save("scratchpad", res.store);
+  return res;
+}
+
+export async function deleteScratchpadNoteAction(noteId) {
+  const store = makeStore();
+  const res = deleteNote(getScratchpadStore(), noteId);
+  if (!res.ok) return res;
+  setShared("itcc.scratchpad", res.store);
+  await store.save("scratchpad", res.store);
+  return res;
+}
+
+export async function shareScratchpadNoteToAgentAction(noteId, targetAgentId, selectedContent = null) {
+  const note = (getScratchpadStore().notes ?? []).find((n) => n.note_id === noteId);
+  if (!note) return { ok: false, error: "Note not found." };
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  if (
+    note.scope !== "global_private" &&
+    ((ws?.workspace_id && note.workspace_id && note.workspace_id !== ws.workspace_id) ||
+      (note.project_id && note.project_id !== project))
+  ) {
+    return { ok: false, error: "Cannot share a note belonging to another workspace." };
+  }
+  const payload = buildNoteSharePayload(note, targetAgentId, selectedContent);
+  if (!payload) return { ok: false, error: "Target agent is required." };
+
+  const rt = getLiveRuntime()[targetAgentId];
+  if (rt?.sessionId && !checking()) {
+    try {
+      await hc(["send", rt.sessionId, payload]);
+    } catch {}
+  }
+  const store = makeStore();
+  const msgRes = appendInboxMessage(getMessagesStore(), {
+    project_id: resolveProject(shared("itcc.project")),
+    sender: "product-owner",
+    recipient: targetAgentId,
+    subject: `Scratchpad Share: ${note.title}`,
+    body: payload,
+  });
+  setShared("itcc.messages", msgRes.store);
+  await store.save("messages", msgRes.store);
+  return { ok: true };
+}
+
+export async function convertScratchpadNoteToTaskAction(noteId) {
+  const note = (getScratchpadStore().notes ?? []).find((n) => n.note_id === noteId);
+  if (!note) return { ok: false, error: "Note not found." };
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const roles = getActiveProjectRoles({ projectId: project, onlyEnabled: true });
+  const coord = getPrimaryCoordinator(getActiveProjectTeam(project));
+  const impl = roles.find((r) => r.id !== coord?.id) ?? coord;
+  const input = noteToKanbanTaskInput(note, {
+    projectId: project,
+    workspaceId: ws?.workspace_id ?? null,
+    createdBy: coord?.id ?? "product-owner",
+    assignedAgent: impl?.id ?? null,
+    reviewer: coord?.id ?? null,
+  });
+  return createTaskAction(input);
+}
+
+export async function requestConsultationAction(input) {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const runtime = getLiveRuntime();
+  const targetRt = runtime[input?.target_agent];
+  const availability = targetRt?.sessionId
+    ? (targetRt.status === "working" ? "busy" : "live")
+    : "queued_offline";
+
+  const res = requestConsultation(getConsultationsStore(), {
+    ...input,
+    workspace_id: ws?.workspace_id ?? project,
+    project_id: project,
+    availability_state: availability,
+  });
+  if (!res.ok) return res;
+  setShared("itcc.consultations", res.store);
+  await store.save("consultations", res.store);
+
+  let dispatched = false;
+  if (targetRt?.sessionId && !checking()) {
+    try {
+      const hcRes = await hc(["send", targetRt.sessionId, buildConsultationRuntimeMessage(res.consultation)]);
+      dispatched = Boolean(hcRes && hcRes.code === 0);
+    } catch {
+      dispatched = false;
+    }
+  }
+  return { ...res, dispatched };
+}
+
+export async function transitionConsultationAction(consultationId, nextStatus, opts = {}) {
+  const store = makeStore();
+  const res = transitionConsultation(getConsultationsStore(), consultationId, nextStatus, opts);
+  if (!res.ok) return res;
+  setShared("itcc.consultations", res.store);
+  await store.save("consultations", res.store);
+
+  if (nextStatus === CONSULTATION_STATES.ANSWERED) {
+    await emitQolNotification({
+      projectId: res.consultation.project_id ?? resolveProject(shared("itcc.project")),
+      title: `Consultation Answered (${res.consultation.target_agent})`,
+      summary: `${res.consultation.consultation_id}: ${res.consultation.response || "Response received."}`,
+      type: "consultation_answered",
+      severity: "info",
+    });
+  }
+  return res;
+}
+
+async function statLocalFile(filePath) {
+  if (checking()) return { exists: false };
+  try {
+    const escaped = String(filePath).replace(/'/g, "''");
+    const cmd = `if (Test-Path -LiteralPath '${escaped}' -PathType Leaf) { $i = Get-Item -LiteralPath '${escaped}'; "$($i.Length)|$($i.LastWriteTimeUtc.ToUnixTimeMilliseconds())" } else { "MISSING" }`;
+    const res = await exec("pwsh", ["-NoProfile", "-Command", cmd]);
+    const out = String(res?.stdout ?? "").trim();
+    if (!out || out === "MISSING") return { exists: false };
+    const [sizeStr, mtimeStr] = out.split("|");
+    return {
+      exists: true,
+      size: Number(sizeStr) || 0,
+      mtimeMs: Number(mtimeStr) || null,
+    };
+  } catch {
+    return { exists: false };
+  }
+}
+
+export async function registerDeliverableAction(input) {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const stat = await statLocalFile(input?.file_path);
+  const res = registerDeliverable(
+    getDeliverablesStore(),
+    {
+      ...input,
+      workspace_id: ws?.workspace_id ?? project,
+      project_id: project,
+    },
+    { statFn: () => stat, workspace: ws },
+  );
+  if (!res.ok) return res;
+  setShared("itcc.deliverables", res.store);
+  await store.save("deliverables", res.store);
+  return res;
+}
+
+export async function verifyDeliverablesWorkspaceAction() {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  let cur = getDeliverablesStore();
+  let checked = 0;
+  for (const d of cur.deliverables ?? []) {
+    if (ws?.workspace_id ? d.workspace_id !== ws.workspace_id && d.project_id !== project : d.project_id !== project) {
+      continue;
+    }
+    const stat = await statLocalFile(d.file_path);
+    const ver = verifyDeliverableFile(cur, d.deliverable_id, { statFn: () => stat });
+    if (ver.ok) {
+      cur = ver.store;
+      checked++;
+    }
+  }
+  setShared("itcc.deliverables", cur);
+  await store.save("deliverables", cur);
+  return { ok: true, checked };
+}
+
+export async function updateDeliverableStatusAction(deliverableId, status) {
+  const store = makeStore();
+  const res = updateDeliverableStatus(getDeliverablesStore(), deliverableId, status);
+  if (!res.ok) return res;
+  setShared("itcc.deliverables", res.store);
+  await store.save("deliverables", res.store);
+  if (status === DELIVERABLE_STATUSES.UNDER_REVIEW) {
+    await emitQolNotification({
+      projectId: res.deliverable.project_id ?? resolveProject(shared("itcc.project")),
+      title: `Deliverable Ready for Review: ${res.deliverable.file_name}`,
+      summary: `Version ${res.deliverable.version} (${res.deliverable.category}) is Under Review.`,
+      type: "deliverable_ready",
+      severity: "info",
+    });
+  }
+  return res;
+}
+
+export async function removeDeliverableRegistrationAction(deliverableId) {
+  const store = makeStore();
+  const res = removeDeliverableRegistration(getDeliverablesStore(), deliverableId);
+  if (!res.ok) return res;
+  setShared("itcc.deliverables", res.store);
+  await store.save("deliverables", res.store);
+  return res;
+}
+
+export async function openDeliverableFileAction(deliverableId) {
+  const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
+  if (!d) return { ok: false, error: "Deliverable not found." };
+  if (checking()) return { ok: false, error: "Unavailable in check mode." };
+  try {
+    const escaped = d.file_path.replace(/'/g, "''");
+    await exec("pwsh", ["-NoProfile", "-Command", `Start-Process -FilePath '${escaped}'`]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Failed to open file." };
+  }
+}
+
+export async function openDeliverableFolderAction(deliverableId) {
+  const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
+  if (!d) return { ok: false, error: "Deliverable not found." };
+  if (checking()) return { ok: false, error: "Unavailable in check mode." };
+  try {
+    await exec("explorer.exe", [`/select,${d.file_path}`]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Failed to open folder." };
+  }
+}
+
+export async function previewDeliverableAction(deliverableId) {
+  const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
+  if (!d) return { ok: false, error: "Deliverable not found." };
+  try {
+    const text = await readTextFile(d.file_path);
+    return { ok: true, preview: String(text ?? "").slice(0, 4000) };
+  } catch {
+    return { ok: false, error: "Binary or unreadable file for text preview." };
+  }
+}
+
+export async function exportDeliverableCopyAction(deliverableId) {
+  const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
+  if (!d) return { ok: false, error: "Deliverable not found." };
+  if (checking()) return { ok: false, error: "Unavailable in check mode." };
+  try {
+    const exportPath = `${d.file_path}.export`;
+    const escapedSrc = d.file_path.replace(/'/g, "''");
+    const escapedDst = exportPath.replace(/'/g, "''");
+    await exec("pwsh", ["-NoProfile", "-Command", `Copy-Item -LiteralPath '${escapedSrc}' -Destination '${escapedDst}' -Force`]);
+    return { ok: true, exportPath };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Export failed." };
+  }
+}
+
+export async function runWatchdogScanAction() {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const wStore = getWatchdogStore();
+  const cfg = getWorkspaceWatchdogConfig(wStore, wsId);
+
+  const tasks = (getTasksStore().tasks ?? []).filter(
+    (t) => !t.archived && (t.project_id === project || t.workspace_id === wsId),
+  );
+  const gitSnap = getLiveGitSnapshot(project);
+  const changedFiles = [
+    ...(gitSnap?.status?.staged ?? []),
+    ...(gitSnap?.status?.unstaged ?? []),
+    ...(gitSnap?.status?.untracked ?? []),
+  ];
+  const observedFilesByTask = {};
+  for (const t of tasks) {
+    if (t.status === "in_progress" && changedFiles.length > 0) {
+      observedFilesByTask[t.task_id] = changedFiles;
+    }
+  }
+
+  const worklog = getEffectiveWorklogStore();
+  const findings = analyzeTaskWatchdog({
+    workspace: ws,
+    tasks,
+    workItems: worklog.workItems ?? [],
+    executions: worklog.executions ?? [],
+    pendingApprovals: getApprovalsStore().approvals ?? [],
+    roles: getActiveProjectRoles({ projectId: project, onlyEnabled: false }),
+    observedFilesByTask,
+    config: cfg,
+  });
+
+  const merged = mergeWatchdogFindings(wStore, findings, { cooldownMs: cfg.cooldownMs });
+  setShared("itcc.watchdog", merged.store);
+  await store.save("watchdog", merged.store);
+
+  for (const nf of merged.newlyAdded) {
+    await emitQolNotification({
+      projectId: project,
+      title: `Watchdog (${nf.confidence}): ${nf.task_id}`,
+      summary: nf.summary,
+      type: "watchdog_deviation",
+      severity: nf.confidence === "verified_deviation" ? "warning" : "info",
+    });
+  }
+
+  return {
+    ok: true,
+    newlyAdded: merged.newlyAdded,
+    totalFindings: merged.store.findings.filter((f) => f.status !== "dismissed").length,
+  };
+}
+
+export async function dismissWatchdogFindingAction(findingId) {
+  const store = makeStore();
+  const res = dismissWatchdogFinding(getWatchdogStore(), findingId);
+  setShared("itcc.watchdog", res.store);
+  await store.save("watchdog", res.store);
+  return res;
+}
+
+export async function sendWatchdogReminderAction(findingId) {
+  const f = (getWatchdogStore().findings ?? []).find((x) => x.finding_id === findingId);
+  if (!f) return { ok: false, error: "Finding not found." };
+  const rt = getLiveRuntime()[f.agent_id];
+  const msg = `[ITCC WATCHDOG REMINDER | task:${f.task_id}] Please stay within assigned task scope. Finding: ${f.summary}`;
+  if (rt?.sessionId && !checking()) {
+    try {
+      await hc(["send", rt.sessionId, msg]);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message ?? "Failed to send reminder." };
+    }
+  }
+  return { ok: false, error: `Agent "${f.agent_id}" is not live.` };
+}
+
+export async function notifyCoordinatorWatchdogAction(findingId, scopeReview = false) {
+  const f = (getWatchdogStore().findings ?? []).find((x) => x.finding_id === findingId);
+  if (!f) return { ok: false, error: "Finding not found." };
+  const project = f.project_id ?? resolveProject(shared("itcc.project"));
+  const coord = getPrimaryCoordinator(getActiveProjectTeam(project));
+  const title = scopeReview ? `Scope Review Requested: ${f.task_id}` : `Watchdog Alert: ${f.task_id}`;
+  await emitQolNotification({
+    projectId: project,
+    title,
+    summary: `${f.agent_id}: ${f.summary}`,
+    type: "watchdog_escalation",
+    severity: "warning",
+  });
+  const coordRt = coord ? getLiveRuntime()[coord.id] : null;
+  if (coordRt?.sessionId && !checking()) {
+    try {
+      await hc([
+        "send",
+        coordRt.sessionId,
+        `[ITCC ${scopeReview ? "SCOPE_REVIEW" : "WATCHDOG_ALERT"} | task:${f.task_id} | agent:${f.agent_id}] ${f.summary}`,
+      ]);
+    } catch {}
+  }
+  return { ok: true };
+}
+
+export async function toggleWatchdogEnabledAction() {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? resolveProject(shared("itcc.project"));
+  const cur = getWorkspaceWatchdogConfig(getWatchdogStore(), wsId);
+  const res = updateWorkspaceWatchdogConfig(getWatchdogStore(), wsId, { enabled: !cur.enabled });
+  setShared("itcc.watchdog", res.store);
+  await store.save("watchdog", res.store);
+  return res;
 }

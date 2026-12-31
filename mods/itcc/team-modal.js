@@ -892,7 +892,13 @@ export function renderTeamManagementModal(view, project, overlayId) {
             )
             .children(
               srcRoles.map((sr) => {
-                const previewId = buildWorkspaceScopedRoleId(targetName, sr.id, team.roles);
+                const previewId = buildWorkspaceScopedRoleId(
+                  targetName,
+                  sr.id,
+                  team.roles,
+                  ws.name,
+                  otherWorkspaces.map((w) => w.name),
+                );
                 return h_flex()
                   .id(`tm-imp-role-${ws.workspace_id}-${sr.id}`)
                   .w_full()
@@ -973,7 +979,17 @@ export function renderTeamManagementModal(view, project, overlayId) {
         .border_color(C.borderInner)
         .pb(8)
         .child(sectionBadge(`TEAM MANAGEMENT — ${project}`))
-        .child(retroButton("tm-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 11 })),
+        .child(
+          h_flex()
+            .gap(6)
+            .child(
+              retroButton("tm-presets", "[ PRESETS ]", () => {
+                closeOverlay(overlayId);
+                view.openAgentPresets?.();
+              }, { size: 11 }),
+            )
+            .child(retroButton("tm-close", "[ ESC / CLOSE ]", () => closeOverlay(overlayId), { size: 11 })),
+        ),
     )
     .child(
       h_flex()

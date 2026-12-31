@@ -183,6 +183,112 @@ export function exportAnalyticsJson(report) {
   return redactSensitive(JSON.stringify(report, null, 2));
 }
 
+/**
+ * Computes QoL-2 detailed orchestration latency & overhead breakdown.
+ * Distinguishes measured values from estimates and marks missing metrics as "Unavailable".
+ */
+export function computeDetailedOrchestrationMetrics({
+  tasks = [],
+  approvals = [],
+  messages = [],
+  queueEntries = [],
+  workspaceId = null,
+} = {}) {
+  const scopedTasks = (tasks ?? []).filter(
+    (t) => !t.archived && (!workspaceId || t.project_id === workspaceId || t.workspace_id === workspaceId),
+  );
+  const doneTasks = scopedTasks.filter((t) => t.status === "done");
+  const scopedAprs = (approvals ?? []).filter(
+    (a) => !workspaceId || a.project_id === workspaceId || a.workspace_id === workspaceId,
+  );
+  const scopedMsgs = (messages ?? []).filter(
+    (m) => !workspaceId || m.project_id === workspaceId || m.workspace_id === workspaceId,
+  );
+
+  let totalDurationMs = 0;
+  let totalDurationCount = 0;
+  let coordOverheadMs = 0;
+  let coordCount = 0;
+  let qaDurationMs = 0;
+  let qaCount = 0;
+  let implDurationMs = 0;
+  let implCount = 0;
+
+  for (const t of doneTasks) {
+    const created = Date.parse(t.created_at);
+    const started = Date.parse(t.started_at);
+    const completed = Date.parse(t.completed_at);
+    if (Number.isFinite(created) && Number.isFinite(completed) && completed >= created) {
+      totalDurationMs += completed - created;
+      totalDurationCount++;
+    }
+    if (Number.isFinite(created) && Number.isFinite(started) && started >= created) {
+      coordOverheadMs += started - created;
+      coordCount++;
+    }
+    for (const rec of t.execution_records ?? []) {
+      const rs = Date.parse(rec.started_at);
+      const re = Date.parse(rec.completed_at);
+      if (!Number.isFinite(rs) || !Number.isFinite(re) || re < rs) continue;
+      if (rec.stage === "review") {
+        qaDurationMs += re - rs;
+        qaCount++;
+      } else if (rec.stage === "implementation") {
+        implDurationMs += re - rs;
+        implCount++;
+      }
+    }
+  }
+
+  let providerWaitMs = 0;
+  let providerWaitCount = 0;
+  let poWaitMs = 0;
+  let poWaitCount = 0;
+  for (const a of scopedAprs) {
+    const c = Date.parse(a.created_at);
+    const d = Date.parse(a.decided_at);
+    if (!Number.isFinite(c) || !Number.isFinite(d) || d < c) continue;
+    if (a.governance_type === "provider_permission") {
+      providerWaitMs += d - c;
+      providerWaitCount++;
+    } else {
+      poWaitMs += d - c;
+      poWaitCount++;
+    }
+  }
+
+  let queueWaitMs = 0;
+  let queueCount = 0;
+  for (const q of queueEntries ?? []) {
+    if (workspaceId && q.workspace_id !== workspaceId) continue;
+    const enq = Date.parse(q.enqueued_at);
+    const disp = Date.parse(q.dispatched_at);
+    if (Number.isFinite(enq) && Number.isFinite(disp) && disp >= enq) {
+      queueWaitMs += disp - enq;
+      queueCount++;
+    }
+  }
+
+  const fmt = (val, count, source = "measured") =>
+    count > 0 ? { value_ms: val, source } : { value_ms: null, label: "Unavailable", source: "Unavailable" };
+
+  return {
+    total_task_duration: fmt(totalDurationMs, totalDurationCount, "measured"),
+    implementation_duration:
+      implCount > 0
+        ? { value_ms: implDurationMs, source: "measured" }
+        : totalDurationCount > 0
+          ? { value_ms: Math.max(0, totalDurationMs - coordOverheadMs - qaDurationMs - providerWaitMs - poWaitMs), source: "estimated" }
+          : { value_ms: null, label: "Unavailable", source: "Unavailable" },
+    coordination_overhead: fmt(coordOverheadMs, coordCount, "measured"),
+    queue_waiting: fmt(queueWaitMs, queueCount, "measured"),
+    qa_duration: fmt(qaDurationMs, qaCount, "measured"),
+    provider_permission_waiting: fmt(providerWaitMs, providerWaitCount, "measured"),
+    po_approval_waiting: fmt(poWaitMs, poWaitCount, "measured"),
+    inter_agent_message_count: { value: scopedMsgs.length, source: "measured" },
+  };
+}
+
 export function exportAnalyticsCsv(agentPerf = []) {
   const header = "agent_id,name,assigned,completed,failed,blocked,revisions,recovery_incidents,active_working_ms,approval_waiting_ms";
   const rows = agentPerf.map((a) =>

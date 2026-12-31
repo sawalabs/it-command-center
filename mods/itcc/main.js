@@ -64,6 +64,8 @@ import {
   getSkillsStore,
   getMemoryStore,
   getInstallMeta,
+  getEfficiencySettings,
+  saveEfficiencySettingsAction,
   APP_VERSION,
   getLiveGitSnapshot,
   getLiveRuntime,
@@ -118,6 +120,13 @@ import { renderCicdView as renderLiveCicdView } from "./cicd-view.js";
 import { renderWorkspaceManagerModal } from "./workspace-modal.js";
 import { renderKnowledgeView } from "./knowledge-view.js";
 import { renderSecurityView } from "./security-view.js";
+import { renderCommandPaletteModal } from "./command-palette-modal.js";
+import { renderAgentPresetsModal } from "./preset-modal.js";
+import { renderScratchpadView } from "./scratchpad-view.js";
+import { renderConsultationModal } from "./consultation-modal.js";
+import { renderDeliverablesView } from "./deliverables-view.js";
+import { renderWatchdogModal } from "./watchdog-view.js";
+import { EXECUTION_MODES, computeAdaptivePollIntervalMs } from "./execution-efficiency-service.js";
 import { renderIncidentDetailModal } from "./incident-modal.js";
 import { renderWorkflowManagerModal } from "./workflow-modal.js";
 import { renderCodeIntelModal } from "./code-intel-modal.js";
@@ -340,6 +349,17 @@ export default class ItCommandCenter extends View {
       this.wsSearchInput = InputState.new({ value: "", placeholder: "Search workspaces..." });
       this.wsSearchInput.on("change", (_e, cx) => cx.notify());
       this.wsNewNameInput = InputState.new({ value: "", placeholder: "New workspace name..." });
+
+      // QoL-1 inputs for Scratchpad & Deliverables
+      this.noteSearchInput = InputState.new({ value: "", placeholder: "Search notes..." });
+      this.noteSearchInput.on("change", (_e, cx) => cx.notify());
+      this.noteTitleInput = InputState.new({ value: "", placeholder: "Note title..." });
+      this.noteTagsInput = InputState.new({ value: "", placeholder: "Tags (comma-separated)..." });
+      this.noteContentInput = TextareaState.new({ value: "", placeholder: "Write Markdown or plain text...", rows: 10 });
+      this.delSearchInput = InputState.new({ value: "", placeholder: "Search deliverables..." });
+      this.delSearchInput.on("change", (_e, cx) => cx.notify());
+      this.delPathInput = InputState.new({ value: "", placeholder: "Absolute file path inside workspace..." });
+      this.delDescInput = InputState.new({ value: "", placeholder: "Short description..." });
       this.cmpNameInput = InputState.new({ value: "", placeholder: "Component name" });
       this.cmpTypeInput = InputState.new({ value: "application", placeholder: "type (e.g. android)" });
       this.cmpStackInput = InputState.new({ value: "", placeholder: "Stack: kotlin, compose" });
@@ -418,6 +438,17 @@ export default class ItCommandCenter extends View {
       this.wsSearchInput = InputState.new({ value: "", placeholder: "Search workspaces..." });
       this.wsSearchInput.on("change", (_e, cx) => cx.notify());
       this.wsNewNameInput = InputState.new({ value: "", placeholder: "New workspace name..." });
+
+      // QoL-1 inputs for Scratchpad & Deliverables
+      this.noteSearchInput = InputState.new({ value: "", placeholder: "Search notes..." });
+      this.noteSearchInput.on("change", (_e, cx) => cx.notify());
+      this.noteTitleInput = InputState.new({ value: "", placeholder: "Note title..." });
+      this.noteTagsInput = InputState.new({ value: "", placeholder: "Tags (comma-separated)..." });
+      this.noteContentInput = TextareaState.new({ value: "", placeholder: "Write Markdown or plain text...", rows: 10 });
+      this.delSearchInput = InputState.new({ value: "", placeholder: "Search deliverables..." });
+      this.delSearchInput.on("change", (_e, cx) => cx.notify());
+      this.delPathInput = InputState.new({ value: "", placeholder: "Absolute file path inside workspace..." });
+      this.delDescInput = InputState.new({ value: "", placeholder: "Short description..." });
       this.cmpNameInput = InputState.new({ value: "", placeholder: "Component name" });
       this.cmpTypeInput = InputState.new({ value: "application", placeholder: "type (e.g. android)" });
       this.cmpStackInput = InputState.new({ value: "", placeholder: "Stack: kotlin, compose" });
@@ -469,14 +500,40 @@ export default class ItCommandCenter extends View {
         cx.notify();
       });
 
-      cx.timer.every(4000, (cx) => {
-        if (win()?.visible === false) return;
-        cx.spawn(async (cx) => {
-          await refreshExternalStores();
-          await refreshGitLiveSnapshotAction();
-          cx.notify();
+      let idleTicks = 0;
+      const scheduleAdaptivePoll = () => {
+        const eff = getEfficiencySettings();
+        const rt = getLiveRuntime();
+        const hasActiveAgents = Object.values(rt).some(
+          (r) => r?.status === "working" || r?.status === "starting",
+        );
+        const delayMs = computeAdaptivePollIntervalMs({
+          hasActiveAgents,
+          consecutiveIdleTicks: idleTicks,
+          adaptiveEnabled: eff.adaptiveRuntimePolling,
         });
-      });
+        cx.timer.after(delayMs, (cx) => {
+          if (win()?.visible === false) {
+            idleTicks++;
+            scheduleAdaptivePoll();
+            return;
+          }
+          cx.spawn(async (cx) => {
+            await refreshExternalStores();
+            if (hasActiveAgents || idleTicks % 2 === 0) {
+              await refreshGitLiveSnapshotAction();
+            }
+            const nextRt = getLiveRuntime();
+            const stillActive = Object.values(nextRt).some(
+              (r) => r?.status === "working" || r?.status === "starting",
+            );
+            idleTicks = stillActive ? 0 : idleTicks + 1;
+            cx.notify();
+            scheduleAdaptivePoll();
+          });
+        });
+      };
+      scheduleAdaptivePoll();
 
       cx.spawn(async (cx) => {
         for (;;) {
@@ -521,9 +578,39 @@ export default class ItCommandCenter extends View {
             setShared("itcc.nav", "memory");
             this.knowledgeTab = "history";
             cx.notify();
+          } else if (cmd === "open-command-palette") {
+            this.openCommandPalette();
           }
         }
       });
+    }
+    if (part === "command-palette") {
+      this.paletteSelectedIdx = 0;
+      this.paletteInput = InputState.new({ value: "", placeholder: "Type a command, agent, task, page, note, or preset..." });
+      this.paletteInput.on("change", (_e, cx) => {
+        this.paletteSelectedIdx = 0;
+        cx.notify();
+      });
+      return;
+    }
+    if (part === "agent-presets") {
+      this.presetBanner = null;
+      this.presetMode = "preview";
+      this.selectedPresetId = props()?.presetId ?? null;
+      this.presetNameInput = InputState.new({ value: "", placeholder: "Preset name..." });
+      this.presetDescInput = TextareaState.new({ value: "", placeholder: "Preset description...", rows: 3 });
+      this.presetImportInput = TextareaState.new({ value: "", placeholder: "Paste exported preset JSON...", rows: 8 });
+      return;
+    }
+    if (part === "consultation") {
+      this.consultBanner = null;
+      this.consultQuestionInput = InputState.new({ value: "", placeholder: "Question for target agent..." });
+      this.consultContextInput = TextareaState.new({ value: "", placeholder: "Relevant context (files, errors, task scope)...", rows: 3 });
+      return;
+    }
+    if (part === "watchdog") {
+      this.watchdogBanner = null;
+      return;
     }
     if (part === "workflow-mgr") {
       this.wfTab = props()?.tab ?? "workflows";
@@ -589,6 +676,19 @@ export default class ItCommandCenter extends View {
     this.cmpNameInput?.release?.();
     this.cmpTypeInput?.release?.();
     this.cmpStackInput?.release?.();
+    this.paletteInput?.release?.();
+    this.presetNameInput?.release?.();
+    this.presetDescInput?.release?.();
+    this.presetImportInput?.release?.();
+    this.noteSearchInput?.release?.();
+    this.noteTitleInput?.release?.();
+    this.noteTagsInput?.release?.();
+    this.noteContentInput?.release?.();
+    this.consultQuestionInput?.release?.();
+    this.consultContextInput?.release?.();
+    this.delSearchInput?.release?.();
+    this.delPathInput?.release?.();
+    this.delDescInput?.release?.();
     this.memSearchInput?.release?.();
     this.memTitleInput?.release?.();
     this.memContentInput?.release?.();
@@ -731,6 +831,46 @@ export default class ItCommandCenter extends View {
     });
   }
 
+  openCommandPalette() {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "command-palette" },
+      kind: "dialog",
+      width: 720,
+      height: 500,
+    });
+  }
+
+  openAgentPresets(presetId = null) {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "agent-presets", presetId },
+      kind: "dialog",
+      width: 880,
+      height: 620,
+    });
+  }
+
+  openConsultationModal(targetRoleId = null) {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "consultation", targetRoleId },
+      kind: "dialog",
+      width: 820,
+      height: 600,
+    });
+  }
+
+  openWatchdog() {
+    openOverlay({
+      mod: "itcc",
+      props: { part: "watchdog" },
+      kind: "dialog",
+      width: 840,
+      height: 580,
+    });
+  }
+
   openTeamManagement() {
     openOverlay({
       mod: "itcc",
@@ -819,6 +959,18 @@ export default class ItCommandCenter extends View {
     }
     if (part === "recovery-center") {
       return renderRecoveryCenterModal(this, props()?.overlay);
+    }
+    if (part === "command-palette") {
+      return renderCommandPaletteModal(this, props()?.overlay);
+    }
+    if (part === "agent-presets") {
+      return renderAgentPresetsModal(this, props()?.overlay);
+    }
+    if (part === "consultation") {
+      return renderConsultationModal(this, props()?.targetRoleId ?? null, props()?.overlay);
+    }
+    if (part === "watchdog") {
+      return renderWatchdogModal(this, props()?.overlay);
     }
     if (part === "topbar") return this.renderTopBar();
     if (part === "sidebar") return this.renderSidebar();
@@ -987,6 +1139,9 @@ export default class ItCommandCenter extends View {
           )
           .child(
             retroButton("btn-new-task", "[+ TASK]", () => this.openCreateTask()),
+          )
+          .child(
+            retroButton("btn-cmd-palette", "[CTRL+K]", () => this.openCommandPalette()),
           ),
       );
   }
@@ -1012,7 +1167,7 @@ export default class ItCommandCenter extends View {
         .on_click(onClick)
         .child(active ? `> ${label}` : `  ${label}`);
 
-    const workspaceNavIds = ["overview", "agents", "kanban", "inbox", "approvals"];
+    const workspaceNavIds = ["overview", "agents", "kanban", "inbox", "approvals", "scratchpad", "deliverables"];
     const workspaceItems = NAV_ITEMS.filter((item) => workspaceNavIds.includes(item.id));
 
     return panelBox("itcc-sidebar")
@@ -1135,6 +1290,8 @@ export default class ItCommandCenter extends View {
     if (activeNav === "agents") return this.renderAgentsView(project);
     if (activeNav === "inbox") return renderLiveInboxView(this, project);
     if (activeNav === "approvals") return renderLiveApprovalsView(this, project);
+    if (activeNav === "scratchpad") return renderScratchpadView(this);
+    if (activeNav === "deliverables") return renderDeliverablesView(this);
     if (activeNav === "workflows") return renderWorkflowManagerModal(this, null);
     if (activeNav === "code-intel") return renderCodeIntelModal(this, null);
     if (activeNav === "security") return renderSecurityView(this, project);
@@ -1518,6 +1675,14 @@ export default class ItCommandCenter extends View {
               .items_center()
               .gap(6)
               .child(mockTag(`${visibleRoles.filter((r) => r.enabled).length} ENABLED`))
+              .child(
+                retroButton(
+                  "btn-agent-presets",
+                  "[ PRESETS ]",
+                  () => this.openAgentPresets(),
+                  { size: 11, px: 8, py: 3 },
+                ),
+              )
               .child(
                 retroButton(
                   "btn-team-mgmt",
@@ -1923,6 +2088,66 @@ export default class ItCommandCenter extends View {
                     cx.notify();
                   });
                 }),
+              ),
+          )
+          .child(
+            v_flex()
+              .w_full()
+              .mt(8)
+              .p(8)
+              .gap(6)
+              .bg(C.panel)
+              .border_1()
+              .border_color(C.borderInner)
+              .child(div().text_size(11.5).font_semibold().text_color(C.sage).child("EXECUTION EFFICIENCY (QoL-2)"))
+              .child(
+                h_flex()
+                  .gap(6)
+                  .children(
+                    EXECUTION_MODES.map((m) => {
+                      const eff = getEfficiencySettings();
+                      return retroButton(
+                        `eff-mode-${m}`,
+                        eff.defaultExecutionMode === m ? `[ * ${m} ]` : `[ ${m} ]`,
+                        (_e, cx) => {
+                          cx.spawn(async (cx) => {
+                            await saveEfficiencySettingsAction({ ...eff, defaultExecutionMode: m });
+                            cx.notify();
+                          });
+                        },
+                        { active: eff.defaultExecutionMode === m },
+                      );
+                    }),
+                  ),
+              )
+              .child(
+                h_flex()
+                  .gap(6)
+                  .children(
+                    [
+                      ["conciseCommunication", "Concise Comms"],
+                      ["reuseHealthySessions", "Reuse Sessions"],
+                      ["automaticStageHandoff", "Auto Handoff"],
+                      ["parallelIndependentTasks", "Parallel Tasks"],
+                      ["adaptiveRuntimePolling", "Adaptive Poll"],
+                      ["proportionalValidation", "Proportional QA"],
+                      ["lightweightReporting", "Light Reports"],
+                    ].map(([key, label]) => {
+                      const eff = getEfficiencySettings();
+                      const on = Boolean(eff[key]);
+                      return retroButton(
+                        `eff-tog-${key}`,
+                        `${label}: ${on ? "ON" : "OFF"}`,
+                        (_e, cx) => {
+                          cx.spawn(async (cx) => {
+                            await saveEfficiencySettingsAction({ ...eff, [key]: !on });
+                            cx.notify();
+                          });
+                        },
+                        { active: on, size: 10.5, px: 6, py: 2 },
+                      );
+                    }),
+                  ),
               ),
           )
           .child(

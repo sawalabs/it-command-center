@@ -9,6 +9,7 @@ import {
   computeAgentPerformance,
   computeTaskAnalytics,
   computeKnowledgeEffectiveness,
+  computeDetailedOrchestrationMetrics,
   generateAdvisoryRecommendations,
   exportAnalyticsJson,
 } from "./analytics-service.js";
@@ -19,6 +20,8 @@ import {
   getTasksStore,
   getHealthStore,
   getApprovalsStore,
+  getMessagesStore,
+  getSchedulerStore,
   getLearningStore,
   getSkillsStore,
   getSecurityStore,
@@ -41,6 +44,13 @@ export function renderAnalyticsModal(host, overlayId) {
   const agentPerf = computeAgentPerformance({ roles, tasks, incidents, approvals, workspaceId: project });
   const taskStats = computeTaskAnalytics({ tasks, rejections: learning.rejections, workspaceId: project });
   const knEff = computeKnowledgeEffectiveness({ skills, manifests: learning.manifests, workspaceId: wsId });
+  const orchMetrics = computeDetailedOrchestrationMetrics({
+    tasks,
+    approvals,
+    messages: getMessagesStore().messages ?? [],
+    queueEntries: getSchedulerStore().queue ?? [],
+    workspaceId: project,
+  });
   const recs = generateAdvisoryRecommendations({ agentPerf, taskStats, securitySummary: secSummary });
   const tab = host.anaTab ?? "agents";
 
@@ -163,6 +173,40 @@ export function renderAnalyticsModal(host, overlayId) {
                   .child(div().text_size(10).text_color(C.muted).child(st.label))
                   .child(div().text_size(16).font_semibold().text_color(C.green).child(st.value)),
               ),
+            ),
+        )
+        .child(
+          v_flex()
+            .w_full()
+            .p(8)
+            .gap(4)
+            .bg(C.card)
+            .border_1()
+            .border_color(C.borderInner)
+            .child(div().text_size(11).font_semibold().text_color(C.sage).child("ORCHESTRATION EFFICIENCY BREAKDOWN"))
+            .children(
+              [
+                ["Total Task Duration", orchMetrics.total_task_duration],
+                ["Implementation Duration", orchMetrics.implementation_duration],
+                ["AI Coordination Overhead", orchMetrics.coordination_overhead],
+                ["Queue Waiting", orchMetrics.queue_waiting],
+                ["QA Duration", orchMetrics.qa_duration],
+                ["Provider Permission Wait", orchMetrics.provider_permission_waiting],
+                ["PO Approval Wait", orchMetrics.po_approval_waiting],
+                ["Inter-Agent Messages", orchMetrics.inter_agent_message_count],
+              ].map(([label, m]) => {
+                const valText =
+                  m?.value !== undefined
+                    ? `${m.value} (${m.source})`
+                    : m?.value_ms !== null && m?.value_ms !== undefined
+                      ? `${Math.round(m.value_ms / 1000)}s (${m.source})`
+                      : "Unavailable";
+                return h_flex()
+                  .w_full()
+                  .justify_between()
+                  .child(div().text_size(10.5).text_color(C.muted).child(label))
+                  .child(div().text_size(10.5).text_color(valText === "Unavailable" ? C.dim : C.text).child(valText));
+              }),
             ),
         )
         .child(

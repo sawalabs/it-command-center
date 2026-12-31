@@ -183,6 +183,14 @@ export function renderInboxView(host, project) {
                 { active: Boolean(host.showNewMsgComposer), size: 11, px: 8, py: 3 },
               ),
             )
+            .child(
+              retroButton(
+                "inbox-consult-btn",
+                "[ CONSULT AGENT ]",
+                () => host.openConsultationModal?.(),
+                { size: 11, px: 8, py: 3 },
+              ),
+            )
             .child(mockTag("LIVE MESSAGING")),
         ),
     )

@@ -478,25 +478,54 @@ export function ensureProjectTeam(configStore, projectId) {
   return createMinimalTeamTemplate(key === "default" ? "" : key);
 }
 
-export function buildWorkspaceScopedRoleId(targetWorkspaceName, sourceRoleId, existingRoles = []) {
-  const wsSlug = slugifyId(targetWorkspaceName || "workspace") || "workspace";
-  let baseSlug = slugifyId(sourceRoleId || "agent") || "agent";
-  if (baseSlug.startsWith(`${wsSlug}-`) && baseSlug.length > wsSlug.length + 1) {
-    baseSlug = baseSlug.slice(wsSlug.length + 1);
+export function buildWorkspaceScopedRoleId(
+  targetWorkspaceName,
+  sourceRoleId,
+  existingRoles = [],
+  sourceWorkspaceName = null,
+  knownWorkspaceNames = [],
+) {
+  const wsSlug = slugifyId(targetWorkspaceName || "workspace", 20) || "workspace";
+  let baseSlug = slugifyId(sourceRoleId || "agent", 48) || "agent";
+  const prefixCandidates = [
+    wsSlug,
+    sourceWorkspaceName ? slugifyId(sourceWorkspaceName, 20) : "",
+    ...(Array.isArray(knownWorkspaceNames)
+      ? knownWorkspaceNames.map((n) => slugifyId(n, 20))
+      : []),
+  ]
+    .filter(Boolean)
+    .filter((v, idx, arr) => arr.indexOf(v) === idx)
+    .sort((a, b) => b.length - a.length);
+  for (const prefix of prefixCandidates) {
+    if (baseSlug.startsWith(`${prefix}-`) && baseSlug.length > prefix.length + 1) {
+      baseSlug = baseSlug.slice(prefix.length + 1);
+      break;
+    }
   }
-  const baseId = `${wsSlug}-${baseSlug}`;
+  const baseId = `${wsSlug}-${baseSlug}`.slice(0, 48).replace(/-+$/, "");
   const used = new Set((existingRoles ?? []).map((r) => r.id));
   if (!used.has(baseId)) return baseId;
   let n = 2;
-  while (used.has(`${baseId}-${n}`)) n++;
-  return `${baseId}-${n}`;
+  while (true) {
+    const suffix = `-${n}`;
+    const candidate = `${baseId.slice(0, 48 - suffix.length).replace(/-+$/, "")}${suffix}`;
+    if (!used.has(candidate)) return candidate;
+    n++;
+  }
 }
 
-export function copyRoleFromWorkspace(targetTeam, sourceRole, targetWorkspaceName) {
+export function copyRoleFromWorkspace(targetTeam, sourceRole, targetWorkspaceName, opts = {}) {
   if (!sourceRole || typeof sourceRole !== "object") {
     return { ok: false, error: "Source role not found." };
   }
-  const newId = buildWorkspaceScopedRoleId(targetWorkspaceName, sourceRole.id, targetTeam?.roles ?? []);
+  const newId = buildWorkspaceScopedRoleId(
+    targetWorkspaceName,
+    sourceRole.id,
+    targetTeam?.roles ?? [],
+    opts?.sourceWorkspaceName ?? null,
+    opts?.knownWorkspaceNames ?? [],
+  );
   const coordinatorId = targetTeam?.primary_coordinator_id || "product-owner";
   return addCustomRole(
     targetTeam,

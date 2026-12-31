@@ -47,6 +47,16 @@ test("Workspace role copy generates <workspace>-<id> and resets cwd", () => {
   const res2 = copyRoleFromWorkspace(res1.team, sourceRole, "Herdr Core");
   assert.equal(res2.ok, true);
   assert.equal(res2.role.id, "herdr-core-programmer-2");
+
+  // Cross-workspace copy must strip the source workspace prefix instead of stacking prefixes
+  const crossRes = copyRoleFromWorkspace(
+    targetTeam,
+    { ...sourceRole, id: "it-command-center-visual-asset-specialist", name: "Visual Asset Specialist" },
+    "scholar",
+    { sourceWorkspaceName: "it-command-center", knownWorkspaceNames: ["it-command-center", "scholar"] },
+  );
+  assert.equal(crossRes.ok, true);
+  assert.equal(crossRes.role.id, "scholar-visual-asset-specialist");
 });
 
 test("setPrimaryCoordinator and deleteRolePermanentlyInTeam keep reports_to synced to active coordinator", () => {

@@ -201,6 +201,11 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .w_full()
               .gap(8)
               .child(
+                retroButton("ctl-consult", "[ CONSULT ]", () => {
+                  view.openConsultationModal?.(role.id);
+                }),
+              )
+              .child(
                 retroButton(
                   "ctl-start",
                   "[ START ]",

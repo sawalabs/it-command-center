@@ -1,5 +1,6 @@
 {
   "layout:it-command-center": {
+    "ctrl-k": "itcc.open-command-palette",
     "alt-shift-1": "itcc.nav-overview",
     "alt-shift-3": "itcc.nav-agents",
     "alt-shift-4": "itcc.nav-kanban",

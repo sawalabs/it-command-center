@@ -92,10 +92,12 @@ export function checkCommunicationGuard(messages, candidate) {
 /**
  * Formats a concise, structured wire message delivered to a live Herdr terminal via `hc send`.
  */
-export function formatWireMessage(record, replyAddress = null) {
-  const header = `[ITCC ${record.message_type.toUpperCase()} | task:${record.task_id ?? "none"} | project:${record.project_id} | from:${record.sender_agent}]`;
+export function formatWireMessage(record, replyAddress = null, { concise = true } = {}) {
+  const header = `[ITCC ${record.message_type.toUpperCase()} | task:${record.task_id ?? "none"} | from:${record.sender_agent}]`;
   const replyHint = replyAddress
-    ? ` When done or blocked, report back via: hc send ${replyAddress} "<concise result or blocker>"`
+    ? concise
+      ? ` -> hc send ${replyAddress} "[RESULT_REPORT] ..."`
+      : ` When done or blocked, report back via: hc send ${replyAddress} "<concise result or blocker>"`
     : "";
   return `${header} ${record.content}${replyHint}`.trim();
 }
