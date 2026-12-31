@@ -805,6 +805,46 @@ export default class ItCommandCenter extends View {
     if (part === "term-tabs") return this.renderTermTabs();
     if (part === "right") return this.renderRightPanel();
 
+    const curProject = resolveProject(shared("itcc.project"));
+    if (this._lastRenderedProject && this._lastRenderedProject !== curProject) {
+      this.prevRuntime = null;
+      this.expandedWorkId = null;
+      this.globalFilters = {
+        project_id: "all",
+        agent_id: "all",
+        task_id: "all",
+        event_type: "all",
+        execution_status: "all",
+        date: "all",
+      };
+      this.selectedThreadId = null;
+      this.inboxFilters = {
+        project_id: curProject,
+        agent_id: "all",
+        message_type: "all",
+        includeArchived: false,
+      };
+      this.selectedApprovalId = null;
+      this.approvalFilters = {
+        project_id: "all",
+        agent_id: "all",
+        category: "all",
+        status: "all",
+        date: "all",
+      };
+      this.ciSelectedFile = null;
+      this.ciBanner = null;
+      this.secBanner = null;
+      this.gitBanner = null;
+      this.selectedCheckpointId = null;
+      this.rcBanner = null;
+      this.anaBanner = null;
+      this.knBanner = null;
+      this.agentsBanner = null;
+      setShared("itcc.notice", null);
+    }
+    this._lastRenderedProject = curProject;
+
     // Main host observes live runtime transitions and persists verified activity events.
     if (!checking() && this.prevRuntime && !this.syncing) {
       const nextRuntime = getLiveRuntime();
