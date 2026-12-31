@@ -6,6 +6,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { RECOVERY_MODES } from "./recovery-service.js";
@@ -36,8 +37,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
       .p(16)
       .gap(10)
       .bg(C.panel)
-      .border_1()
-      .border_color(C.border)
+      .when(true, chalkBorderOr(C.border))
       .child(sectionBadge("INCIDENT NOT FOUND"))
       .child(div().text_size(uiTextSize(12)).text_color(C.muted).child(`Incident ${incidentId ?? "(none)"} was not found.`))
       .child(retroButton("inc-close-miss", "[ CLOSE ]", () => closeOverlay(overlayId)));
@@ -49,8 +49,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -88,8 +87,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
           .flex_none()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(host.incBanner.ok ? C.sage : C.amber)
+          .when(true, chalkBorderOr(host.incBanner.ok ? C.sage : C.amber))
           .text_size(uiTextSize(11.5))
           .text_color(host.incBanner.ok ? C.green : C.amber)
           .child(host.incBanner.text),
@@ -109,8 +107,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .p(10)
             .gap(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(inc.description))
             .child(
               div()
@@ -135,8 +132,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .p(10)
             .gap(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(
               div()
                 .text_size(uiTextSize(11))
@@ -166,8 +162,7 @@ export function renderIncidentDetailModal(host, incidentId, overlayId) {
             .p(10)
             .gap(6)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.text).child("RECOVERY POLICY & HISTORY"))
             .child(
               h_flex()

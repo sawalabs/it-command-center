@@ -6,6 +6,7 @@ import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton, pixelAvatar,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   getPresetsStore,
@@ -60,8 +61,7 @@ export function renderAgentPresetsModal(view, overlayId) {
     .id("itcc-agent-presets-modal")
     .size_full()
     .bg(C.bg)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .p(12)
     .gap(8)
     .child(
@@ -115,8 +115,7 @@ export function renderAgentPresetsModal(view, overlayId) {
           .px(8)
           .py(5)
           .bg(C.card)
-          .border_1()
-          .border_color(view.presetBanner.isErr ? C.red : C.green)
+          .when(true, chalkBorderOr(view.presetBanner.isErr ? C.red : C.green))
           .text_size(uiTextSize(11.5))
           .text_color(view.presetBanner.isErr ? C.red : C.green)
           .child(view.presetBanner.msg),
@@ -133,8 +132,7 @@ export function renderAgentPresetsModal(view, overlayId) {
             .w(240)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(8)
             .gap(6)
             .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.muted).child("PRESETS"))
@@ -152,8 +150,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                       .w_full()
                       .p(7)
                       .bg(active ? C.activeNav : C.card)
-                      .border_1()
-                      .border_color(active ? C.sage : C.borderInner)
+                      .when(true, chalkBorderOr(active ? C.sage : C.borderInner))
                       .cursor_pointer()
                       .on_click((_e, cx) => {
                         view.selectedPresetId = p.preset_id;
@@ -200,8 +197,7 @@ export function renderAgentPresetsModal(view, overlayId) {
             .min_w(0)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(10)
             .gap(8)
             .overflow_y_scrollbar()
@@ -388,8 +384,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                           .w_full()
                           .p(6)
                           .bg(C.card)
-                          .border_1()
-                          .border_color(C.borderInner)
+                          .when(true, chalkBorderOr(C.borderInner))
                           .items_center()
                           .gap(8)
                           .child(pixelAvatar(r.avatar, 20, 20))
@@ -411,8 +406,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                         .w_full()
                         .p(8)
                         .bg(C.card)
-                        .border_1()
-                        .border_color(C.border)
+                        .when(true, chalkBorderOr(C.border))
                         .gap(4)
                         .child(
                           div()
@@ -495,8 +489,7 @@ export function renderAgentPresetsModal(view, overlayId) {
                       .w_full()
                       .p(8)
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .text_size(uiTextSize(10.5))
                       .text_color(C.muted)
                       .child(view.presetExportPreview),

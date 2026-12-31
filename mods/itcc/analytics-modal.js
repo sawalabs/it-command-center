@@ -6,6 +6,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   computeAgentPerformance,
@@ -62,8 +63,7 @@ export function renderAnalyticsModal(host, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -137,8 +137,7 @@ export function renderAnalyticsModal(host, overlayId) {
                 .p(8)
                 .gap(3)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child(a.name))
                 .child(
                   div()
@@ -170,8 +169,7 @@ export function renderAnalyticsModal(host, overlayId) {
                   .p(8)
                   .gap(2)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(st.label))
                   .child(div().text_size(uiTextSize(16)).font_semibold().text_color(C.green).child(st.value)),
               ),
@@ -183,8 +181,7 @@ export function renderAnalyticsModal(host, overlayId) {
             .p(8)
             .gap(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.sage).child("ORCHESTRATION EFFICIENCY BREAKDOWN"))
             .children(
               [
@@ -217,8 +214,7 @@ export function renderAnalyticsModal(host, overlayId) {
             .p(10)
             .gap(6)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.amber).child("ADVISORY RECOMMENDATIONS"))
             .when(recs.length === 0, (eEl) => eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("No bottleneck or failure advisories.")))
             .children(recs.map((r) => div().text_size(uiTextSize(11)).text_color(C.text).child(`• ${r.message}`))),
@@ -231,8 +227,7 @@ export function renderAnalyticsModal(host, overlayId) {
           .p(10)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("PROVIDER USAGE & TOKEN TELEMETRY"))
           .child(
             div()

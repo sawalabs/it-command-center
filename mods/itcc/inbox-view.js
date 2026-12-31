@@ -8,6 +8,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { shared, setShared } from "herdr";
 import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -41,8 +42,7 @@ function sourceTag(sourceKind) {
     .px(5)
     .py(1)
     .bg(C.bg)
-    .border_1()
-    .border_color(info.color)
+    .when(true, chalkBorderOr(info.color))
     .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
@@ -204,8 +204,7 @@ export function renderInboxView(host, project) {
           .px(8)
           .py(5)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.inboxBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.inboxBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11.5))
           .text_color(host.inboxBanner.ok ? C.green : C.amber)
           .child(host.inboxBanner.text),
@@ -276,8 +275,7 @@ export function renderInboxView(host, project) {
           .p(8)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.sage)
+          .when(true, chalkBorderOr(C.sage))
           .child(
             h_flex()
               .w_full()
@@ -394,8 +392,7 @@ export function renderInboxView(host, project) {
                   .w_full()
                   .p(10)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child(
@@ -415,8 +412,7 @@ export function renderInboxView(host, project) {
                   .p(8)
                   .gap(4)
                   .bg(isSel ? C.hover : C.card)
-                  .border_1()
-                  .border_color(isSel ? C.sage : C.borderInner)
+                  .when(true, chalkBorderOr(isSel ? C.sage : C.borderInner))
                   .cursor_pointer()
                   .hover((s) => s.bg(C.hover))
                   .on_click((_e, cx) => {
@@ -498,8 +494,7 @@ export function renderInboxView(host, project) {
             .p(10)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .when(!selectedThread, (el) =>
               el.child(
                 div()

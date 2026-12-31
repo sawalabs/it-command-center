@@ -7,6 +7,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
 import { C, sectionBadge, retroButton, panelBox,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -36,8 +37,7 @@ function severityBadge(severity) {
     .px(5)
     .py(1)
     .bg(C.bg)
-    .border_1()
-    .border_color(info.color)
+    .when(true, chalkBorderOr(info.color))
     .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
@@ -199,8 +199,7 @@ export function renderNotificationsModal(host, project, overlayId) {
                   .w_full()
                   .p(12)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(12))
                   .text_color(C.muted)
                   .child("No notifications matching current filters."),
@@ -214,8 +213,7 @@ export function renderNotificationsModal(host, project, overlayId) {
                   .p(9)
                   .gap(4)
                   .bg(n.read ? C.card : C.hover)
-                  .border_1()
-                  .border_color(n.read ? C.borderInner : C.sage)
+                  .when(true, chalkBorderOr(n.read ? C.borderInner : C.sage))
                   .child(
                     h_flex()
                       .w_full()
@@ -399,8 +397,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .p(10)
               .gap(8)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("DELIVERY & SEVERITY"))
               .child(
                 h_flex()
@@ -462,8 +459,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .p(10)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("MUTE BY AGENT"))
               .child(
                 h_flex()
@@ -488,8 +484,7 @@ export function renderNotificationsModal(host, project, overlayId) {
               .p(10)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.text).child("MUTE BY EVENT TYPE"))
               .child(
                 h_flex()

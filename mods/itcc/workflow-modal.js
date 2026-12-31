@@ -6,6 +6,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { STAGE_TYPES } from "./workflow-service.js";
 import { QUEUE_STATES, SCHEDULER_MODES, summarizeScheduler } from "./scheduler-service.js";
@@ -51,8 +52,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -166,8 +166,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
           .flex_none()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(host.wfBanner.ok ? C.sage : C.amber)
+          .when(true, chalkBorderOr(host.wfBanner.ok ? C.sage : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.wfBanner.ok ? C.green : C.amber)
           .child(host.wfBanner.text),
@@ -196,8 +195,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
                     .p(8)
                     .gap(3)
                     .bg(wf.workflow_id === selectedWf?.workflow_id ? C.hover : C.card)
-                    .border_1()
-                    .border_color(wf.workflow_id === selectedWf?.workflow_id ? C.sage : C.borderInner)
+                    .when(true, chalkBorderOr(wf.workflow_id === selectedWf?.workflow_id ? C.sage : C.borderInner))
                     .cursor_pointer()
                     .on_click((_e, cx) => {
                       host.selectedWorkflowId = wf.workflow_id;
@@ -227,8 +225,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
               .p(10)
               .gap(8)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .overflow_y_scrollbar()
               .when(Boolean(selectedWf), (dEl) =>
                 dEl
@@ -307,8 +304,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
                         .items_center()
                         .justify_between()
                         .bg(C.bg)
-                        .border_1()
-                        .border_color(C.borderInner)
+                        .when(true, chalkBorderOr(C.borderInner))
                         .child(
                           v_flex()
                             .flex_1()
@@ -390,8 +386,7 @@ export function renderWorkflowManagerModal(host, overlayId) {
                 .items_center()
                 .justify_between()
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(
                   v_flex()
                     .flex_1()

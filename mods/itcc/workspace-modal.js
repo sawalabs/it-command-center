@@ -6,6 +6,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay, pickFolder, terminals } from "herdr";
 import { C, sectionBadge, retroButton, panelBox,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   searchWorkspaces,
@@ -161,8 +162,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.wsBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.wsBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.wsBanner.ok ? C.green : C.amber)
           .child(host.wsBanner.text),
@@ -239,8 +239,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .w_full()
                   .p(12)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.sage)
+                  .when(true, chalkBorderOr(C.sage))
                   .text_size(uiTextSize(12))
                   .text_color(C.text)
                   .child("No workspaces configured yet. Enter a workspace name above and click [ + CREATE WORKSPACE ] to start."),
@@ -263,8 +262,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .p(9)
                   .gap(4)
                   .bg(isActive ? C.hover : C.card)
-                  .border_1()
-                  .border_color(isActive ? C.sage : C.borderInner)
+                  .when(true, chalkBorderOr(isActive ? C.sage : C.borderInner))
                   .child(
                     h_flex()
                       .w_full()
@@ -453,8 +451,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .w_full()
                   .p(10)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No components registered yet. Add one or more components above (supports single-component, monorepo, or external repo paths)."),
@@ -468,8 +465,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .p(9)
                   .gap(4)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(c.archived ? C.dim : C.borderInner)
+                  .when(true, chalkBorderOr(c.archived ? C.dim : C.borderInner))
                   .child(
                     h_flex()
                       .w_full()
@@ -584,8 +580,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .w_full()
                   .p(10)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No memory records matching current filters in this workspace."),
@@ -599,8 +594,7 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                   .p(8)
                   .gap(4)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .cursor_pointer()
                   .hover((st) => st.bg(C.hover))
                   .on_click(() => host.openMemoryDetail(m.memory_id))

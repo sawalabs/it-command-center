@@ -43,6 +43,7 @@ import {
   uiGap,
   evidenceBadge,
   statusDot,
+  chalkBorderOr,
 } from "./ui.js";
 import { NAV_ITEMS, DEFAULT_PROJECTS } from "./nav.js";
 import {
@@ -1083,8 +1084,7 @@ export default class ItCommandCenter extends View {
       .items_center()
       .justify_between()
       .bg(C.panel)
-      .border_1()
-      .border_color(C.borderInner)
+      .when(true, chalkBorderOr(C.borderInner))
       .child(
         h_flex()
           .items_center()
@@ -1462,8 +1462,7 @@ export default class ItCommandCenter extends View {
               .p(9)
               .gap(4)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(stat.label))
               .child(div().text_size(uiTextSize(18)).font_semibold().text_color(stat.color).child(stat.value)),
           )),
@@ -1477,8 +1476,7 @@ export default class ItCommandCenter extends View {
             .gap(8)
             .items_center()
             .bg(C.card)
-            .border_1()
-            .border_color(C.amber)
+            .when(true, chalkBorderOr(C.amber))
             .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.amber).child("ACTIVE INCIDENTS:"))
             .children(
               recentIncidents.map((inc) =>
@@ -1500,8 +1498,7 @@ export default class ItCommandCenter extends View {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             h_flex()
               .w_full()
@@ -1617,8 +1614,7 @@ export default class ItCommandCenter extends View {
                         .w_full()
                         .p(14)
                         .bg(C.panel)
-                        .border_1()
-                        .border_color(C.borderInner)
+                        .when(true, chalkBorderOr(C.borderInner))
                         .text_size(uiTextSize(11.5))
                         .text_color(C.dim)
                         .child("No runtime log transitions recorded yet."),
@@ -1636,8 +1632,7 @@ export default class ItCommandCenter extends View {
                           .items_center()
                           .justify_between()
                           .bg(C.panel)
-                          .border_1()
-                          .border_color(C.borderInner)
+                          .when(true, chalkBorderOr(C.borderInner))
                           .child(
                             h_flex()
                               .flex_1()
@@ -1719,8 +1714,7 @@ export default class ItCommandCenter extends View {
             .px(8)
             .py(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.amber)
+            .when(true, chalkBorderOr(C.amber))
             .items_center()
             .justify_between()
             .child(div().text_size(uiTextSize(11.5)).text_color(C.amber).child(banner))
@@ -1777,8 +1771,7 @@ export default class ItCommandCenter extends View {
                 .items_center()
                 .justify_between()
                 .bg(C.card)
-                .border_1()
-                .border_color(activeInc ? C.amber : isRunning ? C.sage : C.borderInner)
+                .when(true, chalkBorderOr(activeInc ? C.amber : isRunning ? C.sage : C.borderInner))
                 .child(
                   h_flex()
                     .flex_1()
@@ -1826,8 +1819,7 @@ export default class ItCommandCenter extends View {
                                   .px(5)
                                   .py(1)
                                   .bg(C.bg)
-                                  .border_1()
-                                  .border_color(C.amber)
+                                  .when(true, chalkBorderOr(C.amber))
                                   .text_size(uiTextSize(10))
                                   .font_semibold()
                                   .text_color(C.amber)
@@ -2041,8 +2033,7 @@ export default class ItCommandCenter extends View {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.border)
+          .when(true, chalkBorderOr(C.border))
           .child(
             h_flex()
               .w_full()
@@ -2060,7 +2051,7 @@ export default class ItCommandCenter extends View {
                   .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(
-                    `Active: ${THEMES[appPrefs.theme]?.label ?? appPrefs.theme} · ${THEME_STYLES[appPrefs.themeStyle]?.label ?? appPrefs.themeStyle} · ${TEXT_SIZE_PRESETS[appPrefs.textSize]?.label ?? "Medium (100%)"}`,
+                    `Active: ${appPrefs.theme === "classic-chalkboard" ? "Chalk" : (THEMES[appPrefs.theme]?.label ?? appPrefs.theme)} · ${TEXT_SIZE_PRESETS[appPrefs.textSize]?.label ?? "Medium (100%)"}`,
                   ),
               ),
           )
@@ -2069,7 +2060,7 @@ export default class ItCommandCenter extends View {
               .text_size(uiTextSize(10.5))
               .font_semibold()
               .text_color(C.muted)
-              .child("COLOR THEME"),
+              .child("THEME"),
           )
           .child(
             h_flex()
@@ -2077,102 +2068,21 @@ export default class ItCommandCenter extends View {
               .items_center()
               .gap(8)
               .children(
-                THEME_ORDER.map((tid) => {
-                  const t = THEMES[tid];
-                  const isPreview = previewId === tid;
-                  const isActive = appPrefs.theme === tid;
+                [
+                  { id: "slate-terminal", label: "Slate Terminal", theme: "slate-terminal", themeStyle: "classic-terminal" },
+                  { id: "darcula", label: "Darcula", theme: "darcula", themeStyle: "classic-terminal" },
+                  { id: "chalk", label: "Chalk", theme: "classic-chalkboard", themeStyle: "chalk" },
+                ].map((opt) => {
+                  const isActive = appPrefs.theme === opt.theme;
                   return retroButton(
-                    `theme-pick-${tid}`,
-                    isActive ? `[ * ${t.label} ]` : `[ ${t.label} ]`,
+                    `theme-pick-${opt.id}`,
+                    isActive ? `[ * ${opt.label} ]` : `[ ${opt.label} ]`,
                     (_e, cx) => {
-                      this.previewThemeId = tid;
-                      cx.notify();
-                    },
-                    { active: isPreview },
-                  );
-                }),
-              )
-              .child(
-                retroButton(
-                  "theme-apply",
-                  "[ APPLY THEME ]",
-                  (_e, cx) => {
-                    const next = updateAppearanceSetting("theme", previewId);
-                    cx.spawn(async (cx) => {
-                      await saveAppearanceAction(next);
-                      cx.notify();
-                    });
-                  },
-                  { active: previewId !== appPrefs.theme },
-                ),
-              )
-              .child(
-                retroButton("theme-reset", "[ RESET TO DEFAULT ]", (_e, cx) => {
-                  this.previewThemeId = DEFAULT_APPEARANCE.theme;
-                  setShared("itcc.appearance", { ...DEFAULT_APPEARANCE });
-                  cx.spawn(async (cx) => {
-                    await saveAppearanceAction({ ...DEFAULT_APPEARANCE });
-                    cx.notify();
-                  });
-                }),
-              ),
-          )
-          .child(
-            div()
-              .text_size(uiTextSize(10.5))
-              .font_semibold()
-              .text_color(C.muted)
-              .child("THEME STYLE"),
-          )
-          .child(
-            h_flex()
-              .flex_wrap()
-              .items_center()
-              .gap(8)
-              .children(
-                THEME_STYLE_ORDER.map((sid) => {
-                  const st = THEME_STYLES[sid];
-                  const isActive = appPrefs.themeStyle === sid;
-                  return retroButton(
-                    `style-pick-${sid}`,
-                    isActive ? `[ * ${st.label} ]` : `[ ${st.label} ]`,
-                    (_e, cx) => {
-                      const next = updateAppearanceSetting("themeStyle", sid);
-                      cx.spawn(async (cx) => {
-                        await saveAppearanceAction(next);
-                        cx.notify();
-                      });
-                    },
-                    { active: isActive },
-                  );
-                }),
-              ),
-          )
-          .child(
-            h_flex()
-              .flex_wrap()
-              .items_center()
-              .gap(8)
-              .child(
-                div()
-                  .text_size(uiTextSize(10.5))
-                  .font_semibold()
-                  .text_color(C.muted)
-                  .child("PRESET:"),
-              )
-              .children(
-                Object.values(APPEARANCE_PRESETS).map((preset) => {
-                  const isActive =
-                    appPrefs.theme === preset.theme && appPrefs.themeStyle === preset.themeStyle;
-                  return retroButton(
-                    `preset-pick-${preset.id}`,
-                    isActive ? `[ * ${preset.label} ]` : `[ ${preset.label} ]`,
-                    (_e, cx) => {
-                      this.previewThemeId = preset.theme;
+                      this.previewThemeId = opt.theme;
                       const next = {
                         ...getAppearanceSettings(),
-                        theme: preset.theme,
-                        themeStyle: preset.themeStyle,
+                        theme: opt.theme,
+                        themeStyle: opt.themeStyle,
                       };
                       setShared("itcc.appearance", next);
                       cx.spawn(async (cx) => {
@@ -2182,6 +2092,16 @@ export default class ItCommandCenter extends View {
                     },
                     { active: isActive },
                   );
+                }),
+              )
+              .child(
+                retroButton("theme-reset", "[ RESET TO DEFAULT ]", (_e, cx) => {
+                  this.previewThemeId = DEFAULT_APPEARANCE.theme;
+                  setShared("itcc.appearance", { ...DEFAULT_APPEARANCE });
+                  cx.spawn(async (cx) => {
+                    await saveAppearanceAction({ ...DEFAULT_APPEARANCE });
+                    cx.notify();
+                  });
                 }),
               ),
           )
@@ -2222,8 +2142,7 @@ export default class ItCommandCenter extends View {
               .p(8)
               .gap(4)
               .bg(C.panel)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(
                 div()
                   .text_size(uiTextSize(12.5))
@@ -2251,8 +2170,7 @@ export default class ItCommandCenter extends View {
               .p(8)
               .gap(6)
               .bg(C.panel)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.sage).child("EXECUTION EFFICIENCY (QoL-2)"))
               .child(
                 h_flex()
@@ -2311,8 +2229,7 @@ export default class ItCommandCenter extends View {
               .p(10)
               .gap(6)
               .bg(pt.bg)
-              .border_1()
-              .border_color(pt.border)
+              .when(true, chalkBorderOr(pt.border))
               .child(
                 h_flex()
                   .w_full()
@@ -2346,8 +2263,7 @@ export default class ItCommandCenter extends View {
                   .items_center()
                   .justify_between()
                   .bg(pt.panel)
-                  .border_1()
-                  .border_color(pt.border)
+                  .when(true, chalkBorderOr(pt.border))
                   .child(
                     v_flex()
                       .gap(2)
@@ -2401,8 +2317,7 @@ export default class ItCommandCenter extends View {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             div()
               .text_size(uiTextSize(12.5))
@@ -2446,8 +2361,7 @@ export default class ItCommandCenter extends View {
               .p(10)
               .gap(8)
               .bg(C.card)
-              .border_1()
-              .border_color(C.border)
+              .when(true, chalkBorderOr(C.border))
               .child(
                 div()
                   .text_size(uiFontSize(0))
@@ -2809,8 +2723,7 @@ export default class ItCommandCenter extends View {
                                   .id(`div-apr-${r.id}`)
                                   .px(4)
                                   .bg(C.bg)
-                                  .border_1()
-                                  .border_color(C.amber)
+                                  .when(true, chalkBorderOr(C.amber))
                                   .text_size(uiTextSize(10))
                                   .font_semibold()
                                   .text_color(C.amber)

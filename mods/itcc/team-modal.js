@@ -11,6 +11,7 @@ import {
   retroButton,
   pixelAvatar,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   AVAILABLE_AVATARS,
@@ -142,8 +143,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             .p(8)
             .gap(6)
             .bg(C.card)
-            .border_1()
-            .border_color(isCoord ? C.sage : C.borderInner)
+            .when(true, chalkBorderOr(isCoord ? C.sage : C.borderInner))
             .child(
               h_flex()
                 .w_full()
@@ -430,8 +430,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             .gap(4)
             .p(8)
             .bg(C.bg)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(
               div()
                 .text_size(uiTextSize(10.5))
@@ -506,8 +505,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                       .flex()
                       .items_center()
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .text_size(uiTextSize(12))
                       .text_color(C.dim)
                       .child(editingRole.id)
@@ -646,8 +644,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           .p(6)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             div()
               .text_size(uiTextSize(10.5))
@@ -670,8 +667,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                     .gap(3)
                     .items_center()
                     .bg(selected ? C.sage : C.panel)
-                    .border_1()
-                    .border_color(selected ? C.muted : C.borderInner)
+                    .when(true, chalkBorderOr(selected ? C.muted : C.borderInner))
                     .cursor_pointer()
                     .hover((s) =>
                       s
@@ -856,8 +852,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           div()
             .p(12)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .text_size(uiTextSize(11.5))
             .text_color(C.muted)
             .child("No other workspaces found. Create another workspace to import/copy roles from it."),
@@ -873,8 +868,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
             .p(10)
             .gap(6)
             .bg(C.card)
-            .border_1()
-            .border_color(C.border)
+            .when(true, chalkBorderOr(C.border))
             .child(
               h_flex()
                 .w_full()
@@ -908,8 +902,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
                   .justify_between()
                   .gap(8)
                   .bg(C.panel)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .child(
                     h_flex()
                       .flex_1()
@@ -968,8 +961,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -1058,8 +1050,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
           .flex_none()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(view.teamBanner.isErr ? C.red : C.sage)
+          .when(true, chalkBorderOr(view.teamBanner.isErr ? C.red : C.sage))
           .text_size(uiTextSize(11.5))
           .text_color(view.teamBanner.isErr ? C.red : C.green)
           .child(view.teamBanner.msg),

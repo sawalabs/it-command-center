@@ -8,6 +8,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { pickFolder } from "herdr";
 import { C, sectionBadge, retroButton, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -40,8 +41,7 @@ function attributionBadge(attr) {
     .px(4)
     .py(1)
     .bg(C.bg)
-    .border_1()
-    .border_color(info.color)
+    .when(true, chalkBorderOr(info.color))
     .text_size(uiTextSize(9))
     .font_semibold()
     .text_color(info.color)
@@ -158,8 +158,7 @@ export function renderChangesView(host, project) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.changesBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.changesBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.changesBanner.ok ? C.green : C.amber)
           .child(host.changesBanner.text),
@@ -206,8 +205,7 @@ export function renderChangesView(host, project) {
               .p(9)
               .gap(5)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .overflow_y_scrollbar()
               .when(activeTab === "all" && !snap?.isRepo, (nEl) =>
                 nEl.child(
@@ -232,8 +230,7 @@ export function renderChangesView(host, project) {
                       .gap(5)
                       .items_center()
                       .bg(host.activeDiffLabel === f.path ? C.hover : C.bg)
-                      .border_1()
-                      .border_color(host.activeDiffLabel === f.path ? C.sage : C.borderInner)
+                      .when(true, chalkBorderOr(host.activeDiffLabel === f.path ? C.sage : C.borderInner))
                       .cursor_pointer()
                       .hover((s) => s.bg(C.hover))
                       .on_click((_e, cx) => {
@@ -278,8 +275,7 @@ export function renderChangesView(host, project) {
                       .p(6)
                       .gap(3)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .child(
                         h_flex()
                           .w_full()
@@ -308,8 +304,7 @@ export function renderChangesView(host, project) {
               .p(9)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(
                 h_flex()
                   .w_full()
@@ -381,8 +376,7 @@ export function renderChangesView(host, project) {
                   .p(8)
                   .gap(1)
                   .bg(C.bg)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .overflow_y_scrollbar()
                   .when(parsedDiff.lines.length === 0, (eEl) =>
                     eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("Select a changed file on the left or click [ FULL DIFF ] to inspect changes.")),
@@ -415,8 +409,7 @@ export function renderChangesView(host, project) {
             .gap(6)
             .items_center()
             .bg(C.card)
-            .border_1()
-            .border_color(C.sage)
+            .when(true, chalkBorderOr(C.sage))
             .child(
               Input.new(host.findingFileInput)
                 .w(150)
@@ -485,8 +478,7 @@ export function renderChangesView(host, project) {
                   .w_full()
                   .p(10)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No review findings recorded in this workspace."),
@@ -500,8 +492,7 @@ export function renderChangesView(host, project) {
                   .p(8)
                   .gap(4)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(f.status === "open" ? C.amber : C.borderInner)
+                  .when(true, chalkBorderOr(f.status === "open" ? C.amber : C.borderInner))
                   .child(
                     h_flex()
                       .w_full()
@@ -543,8 +534,7 @@ export function renderChangesView(host, project) {
             .items_center()
             .justify_between()
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(
               div()
                 .text_size(uiTextSize(11))
@@ -588,8 +578,7 @@ export function renderChangesView(host, project) {
                   .w_full()
                   .p(10)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child("No local checkpoints created yet."),
@@ -604,8 +593,7 @@ export function renderChangesView(host, project) {
                   .items_center()
                   .justify_between()
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .child(
                     v_flex()
                       .gap(2)

@@ -10,6 +10,7 @@ import {
   pixelAvatar,
   evidenceBadge,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   HISTORY_VIEWS,
@@ -66,8 +67,7 @@ export function renderWorkHistoryList({
       .w_full()
       .p(14)
       .bg(C.panel)
-      .border_1()
-      .border_color(C.borderInner)
+      .when(true, chalkBorderOr(C.borderInner))
       .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child(
@@ -94,8 +94,7 @@ export function renderWorkHistoryList({
           .id(`${idPrefix}-${w.work_id}`)
           .w_full()
           .bg(C.panel)
-          .border_1()
-          .border_color(expanded ? C.sage : C.borderInner)
+          .when(true, chalkBorderOr(expanded ? C.sage : C.borderInner))
           .child(
             // Compact summary header (click to expand/collapse)
             h_flex()
@@ -351,8 +350,7 @@ export function renderConversationHistoryList({ items, roleById, idPrefix = "ch"
       .w_full()
       .p(14)
       .bg(C.panel)
-      .border_1()
-      .border_color(C.borderInner)
+      .when(true, chalkBorderOr(C.borderInner))
       .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child("No conversation records captured yet for these filters.");
@@ -370,8 +368,7 @@ export function renderConversationHistoryList({ items, roleById, idPrefix = "ch"
           .p(8)
           .gap(4)
           .bg(C.panel)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             h_flex()
               .w_full()
@@ -418,8 +415,7 @@ export function renderExecutionHistoryList({ items, roleById, idPrefix = "eh" })
       .w_full()
       .p(14)
       .bg(C.panel)
-      .border_1()
-      .border_color(C.borderInner)
+      .when(true, chalkBorderOr(C.borderInner))
       .text_size(uiTextSize(11.5))
       .text_color(C.dim)
       .child("No execution evidence recorded yet. Click [ SYNC EVIDENCE ] on a live agent to inspect commands & file changes.");
@@ -439,8 +435,7 @@ export function renderExecutionHistoryList({ items, roleById, idPrefix = "eh" })
           .items_center()
           .justify_between()
           .bg(C.panel)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             h_flex()
               .flex_1()

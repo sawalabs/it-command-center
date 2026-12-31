@@ -8,6 +8,7 @@ import { v_flex, h_flex, Textarea } from "gpui-base";
 import { shared, setShared } from "herdr";
 import { C, sectionBadge, retroButton, pixelAvatar, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -51,8 +52,7 @@ function governanceBadge(govType) {
     .px(5)
     .py(1)
     .bg(C.bg)
-    .border_1()
-    .border_color(info.color)
+    .when(true, chalkBorderOr(info.color))
     .text_size(uiTextSize(9.5))
     .font_semibold()
     .text_color(info.color)
@@ -326,8 +326,7 @@ export function renderApprovalsView(host, project) {
           .px(8)
           .py(5)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.approvalBanner.ok ? C.green : C.red)
+          .when(true, chalkBorderOr(host.approvalBanner.ok ? C.green : C.red))
           .text_size(uiTextSize(11.5))
           .text_color(host.approvalBanner.ok ? C.green : C.red)
           .child(host.approvalBanner.text),
@@ -448,8 +447,7 @@ export function renderApprovalsView(host, project) {
                     .w_full()
                     .p(8)
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .text_size(uiTextSize(11))
                     .text_color(C.muted)
                     .child("No pending approval requests."),
@@ -477,8 +475,7 @@ export function renderApprovalsView(host, project) {
             .p(10)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .overflow_y_scrollbar()
             .when(!selected, (el) =>
               el.child(
@@ -535,8 +532,7 @@ export function renderApprovalsView(host, project) {
                       .w_full()
                       .p(8)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.amber)
+                      .when(true, chalkBorderOr(C.amber))
                       .items_center()
                       .justify_between()
                       .child(
@@ -632,8 +628,7 @@ export function renderApprovalsView(host, project) {
                     .p(8)
                     .gap(4)
                     .bg(C.bg)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .child(
                       div()
                         .text_size(uiTextSize(11))
@@ -702,8 +697,7 @@ export function renderApprovalsView(host, project) {
                         .w_full()
                         .p(6)
                         .bg(C.bg)
-                        .border_1()
-                        .border_color(C.borderInner)
+                        .when(true, chalkBorderOr(C.borderInner))
                         .text_size(uiTextSize(11.5))
                         .text_color(C.text)
                         .child(opDisplay),
@@ -724,8 +718,7 @@ export function renderApprovalsView(host, project) {
                       .p(8)
                       .gap(4)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .child(
                         h_flex()
                           .w_full()
@@ -801,8 +794,7 @@ export function renderApprovalsView(host, project) {
                         div()
                           .p(6)
                           .bg(C.bg)
-                          .border_1()
-                          .border_color(C.borderInner)
+                          .when(true, chalkBorderOr(C.borderInner))
                           .text_size(uiTextSize(11.5))
                           .text_color(C.amber)
                           .child(selected.command_details),
@@ -830,8 +822,7 @@ export function renderApprovalsView(host, project) {
                     div()
                       .p(8)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.amber)
+                      .when(true, chalkBorderOr(C.amber))
                       .text_size(uiTextSize(11))
                       .text_color(C.amber)
                       .child(
@@ -846,8 +837,7 @@ export function renderApprovalsView(host, project) {
                       .p(8)
                       .gap(3)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .child(
                         div()
                           .text_size(uiTextSize(11.5))
@@ -880,8 +870,7 @@ export function renderApprovalsView(host, project) {
                       .p(8)
                       .gap(6)
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.amber)
+                      .when(true, chalkBorderOr(C.amber))
                       .child(
                         div()
                           .text_size(uiTextSize(11.5))

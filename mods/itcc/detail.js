@@ -13,6 +13,7 @@ import {
   evidenceBadge,
   statusDot,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { PROVIDERS, getProvider } from "./providers.js";
 import { STATUS_DISPLAY } from "./runtime.js";
@@ -108,8 +109,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .p(10)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(sectionBadge("AGENT INFORMATION"))
               .child(infoRow("Agent Name", role.name))
               .child(infoRow("Role", role.role))
@@ -134,8 +134,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
               .p(10)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(sectionBadge("CURRENT WORK"))
               .when(!currentTask, (el) =>
                 el
@@ -194,8 +193,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge("AGENT CONTROLS"))
           .child(
             h_flex()
@@ -298,8 +296,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             sectionBadge(
               role.id === "tech-leader"
@@ -572,8 +569,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                     .w_full()
                     .p(14)
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .text_size(uiTextSize(11.5))
                     .text_color(C.dim)
                     .child("No runtime transitions recorded for these filters."),
@@ -591,8 +587,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                       .items_center()
                       .justify_between()
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .child(
                         h_flex()
                           .flex_1()
@@ -650,8 +645,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(
             h_flex()
               .w_full()
@@ -853,8 +847,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
                   .w_full()
                   .p(8)
                   .bg(C.panel)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11))
                   .text_color(C.dim)
                   .child(draft.instructions),
@@ -911,8 +904,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -1025,8 +1017,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
           .py(5)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(view.detailBanner.isErr ? C.red : C.sage)
+          .when(true, chalkBorderOr(view.detailBanner.isErr ? C.red : C.sage))
           .items_start()
           .justify_between()
           .child(

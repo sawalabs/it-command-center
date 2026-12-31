@@ -6,6 +6,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { searchCodeIndex, analyzeChangeImpact } from "./code-intel-service.js";
@@ -36,8 +37,7 @@ export function renderCodeIntelModal(host, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -106,8 +106,7 @@ export function renderCodeIntelModal(host, overlayId) {
           .flex_none()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(host.ciBanner.ok ? C.sage : C.amber)
+          .when(true, chalkBorderOr(host.ciBanner.ok ? C.sage : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.ciBanner.ok ? C.green : C.amber)
           .child(host.ciBanner.text),
@@ -151,8 +150,7 @@ export function renderCodeIntelModal(host, overlayId) {
                   .w_full()
                   .p(6)
                   .bg(f === selectedFile ? C.hover : C.card)
-                  .border_1()
-                  .border_color(f === selectedFile ? C.sage : C.borderInner)
+                  .when(true, chalkBorderOr(f === selectedFile ? C.sage : C.borderInner))
                   .text_size(uiTextSize(11))
                   .text_color(C.text)
                   .cursor_pointer()
@@ -173,8 +171,7 @@ export function renderCodeIntelModal(host, overlayId) {
             .p(10)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .overflow_y_scrollbar()
             .when(Boolean(impact?.ok), (iEl) =>
               iEl

@@ -7,6 +7,7 @@ import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { shared, setShared } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   NOTE_TYPES,
@@ -194,8 +195,7 @@ export function renderScratchpadView(view) {
           .px(8)
           .py(4)
           .bg(C.card)
-          .border_1()
-          .border_color(view.noteBanner.isErr ? C.red : C.green)
+          .when(true, chalkBorderOr(view.noteBanner.isErr ? C.red : C.green))
           .text_size(uiTextSize(11))
           .text_color(view.noteBanner.isErr ? C.red : C.green)
           .child(view.noteBanner.msg),
@@ -212,8 +212,7 @@ export function renderScratchpadView(view) {
             .w(260)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(8)
             .gap(6)
             .child(
@@ -256,8 +255,7 @@ export function renderScratchpadView(view) {
                       .w_full()
                       .p(7)
                       .bg(active ? C.activeNav : C.card)
-                      .border_1()
-                      .border_color(active ? C.sage : C.borderInner)
+                      .when(true, chalkBorderOr(active ? C.sage : C.borderInner))
                       .cursor_pointer()
                       .on_click((_e, cx) => selectNote(n.note_id, cx))
                       .child(
@@ -294,8 +292,7 @@ export function renderScratchpadView(view) {
             .min_w(0)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(10)
             .gap(6)
             .when(!selected, (el) =>
@@ -320,8 +317,7 @@ export function renderScratchpadView(view) {
                         .px(6)
                         .py(2)
                         .bg(C.card)
-                        .border_1()
-                        .border_color(selected.scope === "global_private" ? C.amber : C.border)
+                        .when(true, chalkBorderOr(selected.scope === "global_private" ? C.amber : C.border))
                         .text_size(uiTextSize(10.5))
                         .text_color(selected.scope === "global_private" ? C.amber : C.sage)
                         .child(`Visibility: ${scopeVisibilityLabel(selected)}`),
@@ -421,8 +417,7 @@ export function renderScratchpadView(view) {
                       .px(10)
                       .py(8)
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.border)
+                      .when(true, chalkBorderOr(C.border))
                       .text_size(uiTextSize(12))
                       .text_color(C.text),
                   ),
@@ -435,8 +430,7 @@ export function renderScratchpadView(view) {
                       .min_h(160)
                       .p(10)
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.border)
+                      .when(true, chalkBorderOr(C.border))
                       .overflow_y_scrollbar()
                       .gap(4)
                       .children(
@@ -552,8 +546,7 @@ export function renderScratchpadView(view) {
                       .max_h(100)
                       .p(6)
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .overflow_y_scrollbar()
                       .text_size(uiTextSize(10.5))
                       .text_color(C.muted)

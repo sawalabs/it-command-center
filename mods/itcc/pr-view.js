@@ -8,6 +8,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { pickFolder } from "herdr";
 import { C, sectionBadge, retroButton, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -105,8 +106,7 @@ export function renderPullRequestsView(host, project) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.gitBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.gitBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.gitBanner.ok ? C.green : C.amber)
           .child(host.gitBanner.text),
@@ -144,8 +144,7 @@ export function renderPullRequestsView(host, project) {
           .p(12)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.amber)
+          .when(true, chalkBorderOr(C.amber))
           .child(div().text_size(uiTextSize(12.5)).font_semibold().text_color(C.amber).child("No Git Repository Detected"))
           .child(
             div()
@@ -171,8 +170,7 @@ export function renderPullRequestsView(host, project) {
               .p(9)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .overflow_y_scrollbar()
               .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.text).child(`REPO: ${snap.repoPath}`))
               .child(
@@ -226,8 +224,7 @@ export function renderPullRequestsView(host, project) {
                     .p(5)
                     .gap(1)
                     .bg(C.bg)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .child(
                       h_flex()
                         .justify_between()
@@ -247,8 +244,7 @@ export function renderPullRequestsView(host, project) {
               .p(9)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .overflow_y_scrollbar()
               .child(
                 h_flex()
@@ -283,8 +279,7 @@ export function renderPullRequestsView(host, project) {
                   .w_full()
                   .p(8)
                   .bg(C.bg)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .text_size(uiTextSize(11))
                   .text_color(C.muted)
                   .child(host.activeDiffText || snap.diffPreview || "Clean working tree — no pending diff."),
@@ -308,15 +303,13 @@ export function renderPullRequestsView(host, project) {
               .gap(8)
               .items_center()
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(div().text_size(uiTextSize(11)).text_color(C.muted).child("NEW BRANCH:"))
               .child(
                 div()
                   .flex_1()
                   .bg(C.bg)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .px(6)
                   .py(2)
                   .child(Input.new(host.newBranchInput)),
@@ -350,8 +343,7 @@ export function renderPullRequestsView(host, project) {
                 .items_center()
                 .justify_between()
                 .bg(b.current ? C.hover : C.card)
-                .border_1()
-                .border_color(b.current ? C.sage : C.borderInner)
+                .when(true, chalkBorderOr(b.current ? C.sage : C.borderInner))
                 .child(
                   h_flex()
                     .items_center()
@@ -390,8 +382,7 @@ export function renderPullRequestsView(host, project) {
                 .w_full()
                 .p(7)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(11))
                 .text_color(C.muted)
                 .child(`${w.path}  [${w.branch || (w.detached ? "detached" : "bare")}]`),
@@ -414,8 +405,7 @@ export function renderPullRequestsView(host, project) {
               .p(9)
               .gap(6)
               .bg(C.card)
-              .border_1()
-              .border_color(C.sage)
+              .when(true, chalkBorderOr(C.sage))
               .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(`PREPARE LOCAL PR DRAFT (${snap.branch} -> ${host.prTargetBranch ?? "main"})`))
               .child(
                 h_flex()
@@ -425,8 +415,7 @@ export function renderPullRequestsView(host, project) {
                     div()
                       .flex_1()
                       .bg(C.bg)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .px(6)
                       .py(2)
                       .child(Input.new(host.prTitleInput)),
@@ -467,8 +456,7 @@ export function renderPullRequestsView(host, project) {
                 .w_full()
                 .p(10)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No local PR drafts prepared yet."),
@@ -482,8 +470,7 @@ export function renderPullRequestsView(host, project) {
                 .p(9)
                 .gap(4)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(
                   h_flex()
                     .w_full()
@@ -543,8 +530,7 @@ export function renderPullRequestsView(host, project) {
                 .p(10)
                 .gap(4)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.amber)
+                .when(true, chalkBorderOr(C.amber))
                 .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.amber).child(`GITHUB PR ADAPTER: ${(prList?.status ?? "disconnected").toUpperCase()}`))
                 .child(
                   div()
@@ -560,8 +546,7 @@ export function renderPullRequestsView(host, project) {
                 .w_full()
                 .p(10)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("Connected to GitHub — no open pull requests found."),
@@ -575,8 +560,7 @@ export function renderPullRequestsView(host, project) {
                 .p(9)
                 .gap(4)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(
                   h_flex()
                     .w_full()

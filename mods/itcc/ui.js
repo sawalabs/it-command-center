@@ -296,7 +296,10 @@ export function chalkboardLayer(opacity = null) {
   const prefs = getAppearanceSettings();
   const isClassicChalk = prefs.theme === "classic-chalkboard";
   const isChalkStyle = prefs.themeStyle === "chalk";
-  const op = opacity ?? (isClassicChalk ? 0.9 : isChalkStyle ? 0.45 : prefs.chalkTextureIntensity ?? 0);
+  if (!isClassicChalk && !isChalkStyle) {
+    return div().w(0).h(0);
+  }
+  const op = opacity ?? (isClassicChalk ? 0.9 : 0.45);
   const bgPath = isClassicChalk
     ? resolveThemeAssetPath("classic-chalkboard", "background")
     : CHALK_TEX_PATH;
@@ -337,6 +340,10 @@ export function themedBorder(el, opts = {}) {
     );
   }
   return el.border_1().border_color(opts.borderColor ?? uiBorderColor(Boolean(opts.focused)));
+}
+
+export function chalkBorderOr(borderColor = null, opacity = 0.62) {
+  return (el) => themedBorder(el, { borderColor, opacity });
 }
 
 export function cardBox(id, opts = {}) {
@@ -468,10 +475,10 @@ export function pixelAvatar(name, w = 24, h = 24) {
 
 export function panelBox(id, opts = {}) {
   const prefs = getAppearanceSettings();
+  const isClassicChalk = prefs.theme === "classic-chalkboard";
   const isChalk = prefs.themeStyle === "chalk";
-  const defaultTex =
-    prefs.theme === "classic-chalkboard" ? 0.9 : isChalk ? 0.45 : prefs.chalkTextureIntensity ?? 0;
-  const texOp = opts.textureOpacity ?? defaultTex;
+  const defaultTex = isClassicChalk ? 0.9 : isChalk ? 0.45 : 0;
+  const texOp = isClassicChalk || isChalk ? (opts.textureOpacity ?? defaultTex) : 0;
   let el = v_flex()
     .id(id)
     .relative()

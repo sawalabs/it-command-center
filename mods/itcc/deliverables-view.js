@@ -7,6 +7,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { shared, setShared } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   DELIVERABLE_CATEGORIES,
@@ -130,8 +131,7 @@ export function renderDeliverablesView(view) {
           .px(8)
           .py(4)
           .bg(C.card)
-          .border_1()
-          .border_color(view.delBanner.isErr ? C.red : C.green)
+          .when(true, chalkBorderOr(view.delBanner.isErr ? C.red : C.green))
           .text_size(uiTextSize(11))
           .text_color(view.delBanner.isErr ? C.red : C.green)
           .child(view.delBanner.msg),
@@ -143,8 +143,7 @@ export function renderDeliverablesView(view) {
           .w_full()
           .p(8)
           .bg(C.panel)
-          .border_1()
-          .border_color(C.sage)
+          .when(true, chalkBorderOr(C.sage))
           .gap(6)
           .child(div().text_size(uiTextSize(11)).font_semibold().text_color(C.sage).child("REGISTER EXISTING WORKSPACE FILE"))
           .child(
@@ -255,8 +254,7 @@ export function renderDeliverablesView(view) {
             .w(300)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(8)
             .gap(4)
             .overflow_y_scrollbar()
@@ -271,8 +269,7 @@ export function renderDeliverablesView(view) {
                   .w_full()
                   .p(7)
                   .bg(active ? C.activeNav : C.card)
-                  .border_1()
-                  .border_color(active ? C.sage : C.borderInner)
+                  .when(true, chalkBorderOr(active ? C.sage : C.borderInner))
                   .cursor_pointer()
                   .on_click((_e, cx) => {
                     view.selectedDeliverableId = d.deliverable_id;
@@ -303,8 +300,7 @@ export function renderDeliverablesView(view) {
             .min_w(0)
             .h_full()
             .bg(C.panel)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .p(10)
             .gap(6)
             .overflow_y_scrollbar()
@@ -433,8 +429,7 @@ export function renderDeliverablesView(view) {
                       .min_h(120)
                       .p(8)
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .overflow_y_scrollbar()
                       .text_size(uiTextSize(11))
                       .text_color(C.text)

@@ -6,6 +6,7 @@ import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { CONSULTATION_STATES } from "./consultation-service.js";
 import {
@@ -50,8 +51,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
     .id("itcc-consultation-modal")
     .size_full()
     .bg(C.bg)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .p(12)
     .gap(8)
     .child(
@@ -84,8 +84,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
           .px(8)
           .py(4)
           .bg(C.card)
-          .border_1()
-          .border_color(view.consultBanner.isErr ? C.red : C.green)
+          .when(true, chalkBorderOr(view.consultBanner.isErr ? C.red : C.green))
           .text_size(uiTextSize(11))
           .text_color(view.consultBanner.isErr ? C.red : C.green)
           .child(view.consultBanner.msg),
@@ -96,8 +95,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
         .w_full()
         .p(8)
         .bg(C.panel)
-        .border_1()
-        .border_color(C.borderInner)
+        .when(true, chalkBorderOr(C.borderInner))
         .gap(6)
         .child(
           h_flex()
@@ -219,8 +217,7 @@ export function renderConsultationModal(view, targetRoleId, overlayId) {
               .w_full()
               .p(8)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .gap(4)
               .child(
                 h_flex()

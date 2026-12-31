@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { C, sectionBadge, retroButton, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -107,8 +108,7 @@ export function renderSecurityView(host, project) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.secBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.secBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.secBanner.ok ? C.green : C.amber)
           .child(host.secBanner.text),
@@ -160,8 +160,7 @@ export function renderSecurityView(host, project) {
                   .p(9)
                   .gap(3)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .child(div().text_size(uiTextSize(10)).text_color(C.muted).child(stat.label))
                   .child(div().text_size(uiTextSize(18)).font_semibold().text_color(stat.color).child(String(stat.value))),
               ),
@@ -175,8 +174,7 @@ export function renderSecurityView(host, project) {
             .p(10)
             .gap(6)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("RECENT SCANS & COVERAGE"))
             .when((secStore.scans ?? []).length === 0, (eEl) =>
               eEl.child(div().text_size(uiTextSize(11)).text_color(C.muted).child("No scans recorded yet. Click [ RUN WORKSPACE SCAN ] to inspect repository files.")),
@@ -242,8 +240,7 @@ export function renderSecurityView(host, project) {
                   .p(8)
                   .gap(4)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(f.severity === "critical" ? C.red : C.borderInner)
+                  .when(true, chalkBorderOr(f.severity === "critical" ? C.red : C.borderInner))
                   .child(
                     h_flex()
                       .justify_between()
@@ -335,8 +332,7 @@ export function renderSecurityView(host, project) {
                 .p(8)
                 .gap(2)
                 .bg(C.card)
-                .border_1()
-                .border_color(a.risk_level === "critical" ? C.red : C.borderInner)
+                .when(true, chalkBorderOr(a.risk_level === "critical" ? C.red : C.borderInner))
                 .child(
                   h_flex()
                     .justify_between()
@@ -386,8 +382,7 @@ export function renderSecurityView(host, project) {
                     .justify_between()
                     .items_center()
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child(m.name))
                     .child(
                       h_flex()
@@ -406,8 +401,7 @@ export function renderSecurityView(host, project) {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("EFFECTIVE WORKSPACE SECURITY POLICY"))
           .child(
             h_flex()
@@ -470,8 +464,7 @@ export function renderSecurityView(host, project) {
               div()
                 .p(6)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(10.5))
                 .text_color(C.muted)
                 .child(`[${formatActivityTime(h.timestamp)}] ${h.action} (${h.actor}) — ${h.detail}`),

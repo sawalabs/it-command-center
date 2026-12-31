@@ -13,6 +13,7 @@ import {
   retroButton,
   pixelAvatar,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { TASK_STATUSES, TASK_PRIORITIES, TASK_TYPES, getUnmetDependencies, canCompleteTask } from "./workflow.js";
 import { getSubtasks, detectExistingDuplicateReviewTasks } from "./task-service.js";
@@ -75,8 +76,7 @@ export function renderCreateTaskModal(view, project, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -94,8 +94,7 @@ export function renderCreateTaskModal(view, project, overlayId) {
           .w_full()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(view.taskBanner.isErr ? C.red : C.sage)
+          .when(true, chalkBorderOr(view.taskBanner.isErr ? C.red : C.sage))
           .text_size(uiTextSize(11.5))
           .text_color(view.taskBanner.isErr ? C.red : C.green)
           .child(view.taskBanner.msg),
@@ -266,8 +265,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
       .p(16)
       .gap(10)
       .bg(C.panel)
-      .border_1()
-      .border_color(C.border)
+      .when(true, chalkBorderOr(C.border))
       .child(div().text_size(uiTextSize(13)).text_color(C.amber).child(`Task ${taskId} not found.`))
       .child(retroButton("td-missing-close", "[ CLOSE ]", () => closeOverlay(overlayId)));
   }
@@ -315,8 +313,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
             .p(8)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.amber)
+            .when(true, chalkBorderOr(C.amber))
             .items_center()
             .justify_between()
             .child(
@@ -348,8 +345,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
             .p(8)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.purple)
+            .when(true, chalkBorderOr(C.purple))
             .items_center()
             .justify_between()
             .child(div().flex_1().text_size(uiTextSize(11)).text_color(C.purple).child(dupMatch.reason))
@@ -390,8 +386,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(5)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge("TASK INFORMATION"))
           .child(row("Requirement:", task.description || "(none)"))
           .child(
@@ -428,8 +423,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge("MANUAL STATUS SELECTOR"))
           .child(
             h_flex()
@@ -469,8 +463,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(8)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge("WORKFLOW CONTROLS"))
           .child(
             h_flex()
@@ -657,8 +650,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge(`EXECUTION & REVISION HISTORY (${execRecords.length} runs, ${revHistory.length} revisions)`))
           .when(execRecords.length === 0, (e) =>
             e.child(div().text_size(uiTextSize(11)).text_color(C.dim).child("No stage executions recorded yet.")),
@@ -721,8 +713,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge(`DEPENDENCIES (${task.dependencies.length})`))
           .when(task.dependencies.length === 0, (e) =>
             e.child(div().text_size(uiTextSize(11.5)).text_color(C.dim).child("No dependencies.")),
@@ -737,8 +728,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                 .justify_between()
                 .p(6)
                 .bg(C.panel)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(`${depId} — ${dep?.title ?? "Unknown"}`))
                 .child(div().text_size(uiTextSize(11)).font_semibold().text_color(met ? C.green : C.amber).child(met ? "MET (done)" : `UNMET (${dep?.status ?? "missing"})`));
             }),
@@ -750,8 +740,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .p(10)
           .gap(6)
           .bg(C.card)
-          .border_1()
-          .border_color(C.borderInner)
+          .when(true, chalkBorderOr(C.borderInner))
           .child(sectionBadge(`SUBTASKS (${subtasks.length})`))
           .when(subtasks.length === 0, (e) =>
             e.child(div().text_size(uiTextSize(11.5)).text_color(C.dim).child("No subtasks linked to this task.")),
@@ -765,8 +754,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
                 .justify_between()
                 .p(6)
                 .bg(C.panel)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .cursor_pointer()
                 .hover((s) => s.bg(C.hover))
                 .on_click(() => {
@@ -812,8 +800,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -880,8 +867,7 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
           .flex_none()
           .p(6)
           .bg(C.card)
-          .border_1()
-          .border_color(view.taskBanner.isErr ? C.red : C.sage)
+          .when(true, chalkBorderOr(view.taskBanner.isErr ? C.red : C.sage))
           .text_size(uiTextSize(11.5))
           .text_color(view.taskBanner.isErr ? C.red : C.green)
           .child(view.taskBanner.msg),

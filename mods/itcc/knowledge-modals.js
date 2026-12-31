@@ -8,6 +8,7 @@ import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton, panelBox,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { MEMORY_CATEGORIES, MEMORY_EVIDENCE_TYPES } from "./memory-service.js";
@@ -101,8 +102,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.modalBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.modalBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
@@ -121,8 +121,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
             .w_full()
             .p(7)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .text_size(uiTextSize(10.5))
             .text_color(C.muted)
             .child(
@@ -189,8 +188,7 @@ export function renderSkillDetailModal(host, skillId, overlayId) {
             .p(8)
             .gap(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(10.5)).font_semibold().text_color(C.text).child(`VERSION HISTORY (${(skill.versions ?? []).length})`))
             .children(
               [...(skill.versions ?? [])].reverse().slice(0, 6).map((v) =>
@@ -372,8 +370,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.modalBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.modalBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
@@ -392,8 +389,7 @@ export function renderMemoryDetailModal(host, memoryId, overlayId) {
             .w_full()
             .p(7)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .text_size(uiTextSize(10.5))
             .text_color(C.muted)
             .child(
@@ -555,8 +551,7 @@ export function renderSkillCreateModal(host, overlayId) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.modalBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.modalBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),
@@ -748,8 +743,7 @@ export function renderMemoryCreateModal(host, overlayId) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.modalBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.modalBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.modalBanner.ok ? C.green : C.amber)
           .child(host.modalBanner.text),

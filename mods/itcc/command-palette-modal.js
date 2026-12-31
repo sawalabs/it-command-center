@@ -7,6 +7,7 @@ import { v_flex, h_flex, Input } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import {
   buildCommandRegistry,
@@ -153,8 +154,7 @@ export function renderCommandPaletteModal(view, overlayId) {
     .id("itcc-command-palette-modal")
     .size_full()
     .bg(C.bg)
-    .border_1()
-    .border_color(C.sage)
+    .when(true, chalkBorderOr(C.sage))
     .p(12)
     .gap(8)
     .on_key_down((ev, cx) => {
@@ -248,8 +248,7 @@ export function renderCommandPaletteModal(view, overlayId) {
               .w_full()
               .p(16)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child(`No commands matching "${query}". Try searching for an agent, task, page, note, or preset.`),
@@ -267,8 +266,7 @@ export function renderCommandPaletteModal(view, overlayId) {
               .justify_between()
               .gap(8)
               .bg(selected ? C.activeNav : C.card)
-              .border_1()
-              .border_color(selected ? C.sage : C.borderInner)
+              .when(true, chalkBorderOr(selected ? C.sage : C.borderInner))
               .cursor_pointer()
               .hover((s) => s.bg(C.hover))
               .on_click((_e, cx) => {
@@ -286,8 +284,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                       .px(5)
                       .py(2)
                       .bg(C.panel)
-                      .border_1()
-                      .border_color(C.border)
+                      .when(true, chalkBorderOr(C.border))
                       .text_size(uiTextSize(10))
                       .text_color(C.sage)
                       .child(cmd.categoryLabel.toUpperCase()),
@@ -337,8 +334,7 @@ export function renderCommandPaletteModal(view, overlayId) {
                         .px(4)
                         .py(1)
                         .bg(C.panel)
-                        .border_1()
-                        .border_color(C.border)
+                        .when(true, chalkBorderOr(C.border))
                         .text_size(uiTextSize(9.5))
                         .text_color(C.muted)
                         .child(`WS: ${cmd.workspaceName}`),

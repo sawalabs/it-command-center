@@ -8,6 +8,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay, setShared } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { WATCHDOG_CONFIDENCE, getWorkspaceWatchdogConfig } from "./watchdog-service.js";
 import {
@@ -43,8 +44,7 @@ export function renderWatchdogModal(view, overlayId) {
     .id("itcc-watchdog-modal")
     .size_full()
     .bg(C.bg)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .p(12)
     .gap(8)
     .child(
@@ -107,8 +107,7 @@ export function renderWatchdogModal(view, overlayId) {
           .px(8)
           .py(4)
           .bg(C.card)
-          .border_1()
-          .border_color(view.watchdogBanner.isErr ? C.red : C.green)
+          .when(true, chalkBorderOr(view.watchdogBanner.isErr ? C.red : C.green))
           .text_size(uiTextSize(11))
           .text_color(view.watchdogBanner.isErr ? C.red : C.green)
           .child(view.watchdogBanner.msg),
@@ -126,8 +125,7 @@ export function renderWatchdogModal(view, overlayId) {
             div()
               .p(16)
               .bg(C.panel)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .text_size(uiTextSize(12))
               .text_color(C.muted)
               .child("No active Task Watchdog deviations detected in this workspace."),
@@ -140,8 +138,7 @@ export function renderWatchdogModal(view, overlayId) {
               .w_full()
               .p(10)
               .bg(C.panel)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .gap(5)
               .child(
                 h_flex()
@@ -172,8 +169,7 @@ export function renderWatchdogModal(view, overlayId) {
                     .w_full()
                     .p(6)
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .text_size(uiTextSize(10.5))
                     .text_color(C.muted)
                     .child(`Evidence: ${f.evidence.join(" | ")}`),

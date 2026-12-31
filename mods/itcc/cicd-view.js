@@ -6,6 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { C, STATUS_COLORS, sectionBadge, retroButton, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -112,8 +113,7 @@ export function renderCicdView(host, project) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.cicdBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.cicdBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.cicdBanner.ok ? C.green : C.amber)
           .child(host.cicdBanner.text),
@@ -134,8 +134,7 @@ export function renderCicdView(host, project) {
             .p(9)
             .gap(4)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.text).child("LOCAL INFRASTRUCTURE & WORKFLOW READINESS"))
             .child(
               div()
@@ -157,8 +156,7 @@ export function renderCicdView(host, project) {
               .p(10)
               .gap(4)
               .bg(C.card)
-              .border_1()
-              .border_color(C.amber)
+              .when(true, chalkBorderOr(C.amber))
               .child(div().text_size(uiTextSize(12)).font_semibold().text_color(C.amber).child(`REMOTE CI/CD PROVIDER: ${(cicd?.status ?? "disconnected").toUpperCase()}`))
               .child(
                 div()
@@ -177,8 +175,7 @@ export function renderCicdView(host, project) {
               .w_full()
               .p(10)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .text_size(uiTextSize(11.5))
               .text_color(C.muted)
               .child("Connected to GitHub Actions — no workflow runs recorded yet."),
@@ -200,8 +197,7 @@ export function renderCicdView(host, project) {
               .items_center()
               .justify_between()
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(
                 v_flex()
                   .gap(2)
@@ -229,8 +225,7 @@ export function renderCicdView(host, project) {
               .p(9)
               .gap(4)
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(
                 div()
                   .text_size(uiTextSize(11))

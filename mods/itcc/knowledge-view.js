@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input } from "gpui-base";
 import { C, sectionBadge, retroButton, panelBox, mockTag,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import {
@@ -134,8 +135,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
           .px(8)
           .py(4)
           .bg(C.bg)
-          .border_1()
-          .border_color(host.knBanner.ok ? C.green : C.amber)
+          .when(true, chalkBorderOr(host.knBanner.ok ? C.green : C.amber))
           .text_size(uiTextSize(11))
           .text_color(host.knBanner.ok ? C.green : C.amber)
           .child(host.knBanner.text),
@@ -253,8 +253,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
               .gap(8)
               .items_center()
               .bg(C.card)
-              .border_1()
-              .border_color(C.borderInner)
+              .when(true, chalkBorderOr(C.borderInner))
               .child(
                 div()
                   .flex_1()
@@ -308,8 +307,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   .p(8)
                   .gap(4)
                   .bg(C.card)
-                  .border_1()
-                  .border_color(s.revalidation_required ? C.amber : C.borderInner)
+                  .when(true, chalkBorderOr(s.revalidation_required ? C.amber : C.borderInner))
                   .cursor_pointer()
                   .hover((st) => st.bg(C.hover))
                   .on_click(() => host.openSkillDetail(s.skill_id))
@@ -433,8 +431,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .w_full()
                 .p(10)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No learning evaluations recorded yet. Learning runs automatically only after explicit Product Owner task acceptance."),
@@ -448,8 +445,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .p(8)
                 .gap(3)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .child(
                   h_flex()
                     .w_full()
@@ -485,8 +481,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .w_full()
                 .p(10)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.borderInner)
+                .when(true, chalkBorderOr(C.borderInner))
                 .text_size(uiTextSize(11.5))
                 .text_color(C.muted)
                 .child("No pending skill drafts or revalidations."),
@@ -500,8 +495,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                 .p(9)
                 .gap(4)
                 .bg(C.card)
-                .border_1()
-                .border_color(C.amber)
+                .when(true, chalkBorderOr(C.amber))
                 .child(
                   h_flex()
                     .w_full()
@@ -733,8 +727,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                     .items_center()
                     .justify_between()
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .child(
                       v_flex()
                         .flex_1()
@@ -820,8 +813,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                       .items_center()
                       .justify_between()
                       .bg(C.card)
-                      .border_1()
-                      .border_color(C.borderInner)
+                      .when(true, chalkBorderOr(C.borderInner))
                       .child(
                         v_flex()
                           .flex_1()
@@ -864,8 +856,7 @@ export function renderKnowledgeView(host, project, opts = {}) {
                     .items_center()
                     .justify_between()
                     .bg(C.card)
-                    .border_1()
-                    .border_color(C.borderInner)
+                    .when(true, chalkBorderOr(C.borderInner))
                     .child(
                       v_flex()
                         .flex_1()

@@ -6,6 +6,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { closeOverlay } from "herdr";
 import { C, sectionBadge, retroButton,
   uiTextSize,
+  chalkBorderOr,
 } from "./ui.js";
 import { formatActivityTime } from "./activity.js";
 import { previewCheckpointRestoration } from "./checkpoint-service.js";
@@ -45,8 +46,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
     .p(14)
     .gap(10)
     .bg(C.panel)
-    .border_1()
-    .border_color(C.border)
+    .when(true, chalkBorderOr(C.border))
     .child(
       h_flex()
         .w_full()
@@ -115,8 +115,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
                   .p(8)
                   .gap(2)
                   .bg(c.checkpoint_id === selectedCk?.checkpoint_id ? C.hover : C.card)
-                  .border_1()
-                  .border_color(c.checkpoint_id === selectedCk?.checkpoint_id ? C.sage : C.borderInner)
+                  .when(true, chalkBorderOr(c.checkpoint_id === selectedCk?.checkpoint_id ? C.sage : C.borderInner))
                   .cursor_pointer()
                   .on_click((_e, cx) => {
                     host.selectedCheckpointId = c.checkpoint_id;
@@ -135,8 +134,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
             .p(10)
             .gap(8)
             .bg(C.card)
-            .border_1()
-            .border_color(C.borderInner)
+            .when(true, chalkBorderOr(C.borderInner))
             .child(div().text_size(uiTextSize(11.5)).font_semibold().text_color(C.amber).child(`INTERRUPTED / ACTIVE INCIDENTS (${activeIncidents.length})`))
             .children(
               activeIncidents.slice(0, 4).map((inc) =>
@@ -145,8 +143,7 @@ export function renderRecoveryCenterModal(host, overlayId) {
                   .items_center()
                   .p(6)
                   .bg(C.bg)
-                  .border_1()
-                  .border_color(C.borderInner)
+                  .when(true, chalkBorderOr(C.borderInner))
                   .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(`${inc.agent_id}: ${inc.category} (${inc.state})`))
                   .child(
                     retroButton(
