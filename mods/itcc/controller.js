@@ -4692,13 +4692,14 @@ export async function reindexWorkspaceCodeAction() {
   const escapedRoot = String(root).replace(/'/g, "''");
   const ps = [
     "$ErrorActionPreference='SilentlyContinue'",
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
     `$root = (Resolve-Path -LiteralPath '${escapedRoot}').Path.TrimEnd('\\','/')`,
     "if (-not $root) { '[]'; exit 0 }",
     "$skipDir = '(\\\\|/)(node_modules|\\.git|backups|dist|build|target|\\.next)(\\\\|/)'",
     "$binExt = '\\.(png|jpe?g|gif|webp|ico|bmp|svg|woff2?|ttf|eot|exe|dll|so|dylib|zip|tar|gz|7z|pdf|mp3|mp4|wav|wasm|lock)$'",
     "$files = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.FullName -notmatch $skipDir -and $_.Name -notmatch $binExt -and $_.Length -le 524288 } | Select-Object -First 80",
-    "$out = @($files | ForEach-Object { $rel = $_.FullName.Substring($root.Length).TrimStart('\\','/'); $txt = [System.IO.File]::ReadAllText($_.FullName); [pscustomobject]@{ path=$rel; mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds); content=$txt } })",
-    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 3}",
+    "$out = @($files | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring($root.Length).TrimStart('\\','/'); fullPath=$_.FullName; mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds) } })",
+    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 2}",
   ].join("\n");
 
   const execRes = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 15000 });
@@ -4706,12 +4707,29 @@ export async function reindexWorkspaceCodeAction() {
     return { ok: false, error: execRes?.stderr || "Indexing failed." };
   }
 
-  let files = [];
+  let entries = [];
   try {
     const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
-    files = Array.isArray(parsed) ? parsed : [parsed];
+    entries = Array.isArray(parsed) ? parsed : [parsed];
   } catch (err) {
     return { ok: false, error: `Index parse error: ${err?.message ?? err}` };
+  }
+
+  const files = [];
+  for (const entry of entries) {
+    if (!entry?.path || !entry?.fullPath) continue;
+    try {
+      const content = await readTextFile(entry.fullPath);
+      if (typeof content === "string" && !content.includes("\u0000")) {
+        files.push({
+          path: entry.path,
+          mtimeMs: entry.mtimeMs,
+          content,
+        });
+      }
+    } catch {
+      // Skip unreadable or non-UTF8 files without failing the entire workspace index.
+    }
   }
 
   const res = indexWorkspaceFiles(getCodeIntelStore(), wsId, files);
