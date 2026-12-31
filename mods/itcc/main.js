@@ -465,6 +465,7 @@ export default class ItCommandCenter extends View {
       cx.spawn(async (cx) => {
         await hydrateStores();
         this.prevRuntime = getLiveRuntime();
+        await syncRuntimeTransitions(null, this.prevRuntime);
         cx.notify();
       });
 

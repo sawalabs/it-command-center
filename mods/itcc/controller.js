@@ -1047,14 +1047,14 @@ async function readLatestTerminalOutput(sessionId) {
 function readTerminalSnippet(sessionId) {
   if (!sessionId) return "";
   try {
-    const view = terminalRows(sessionId, 0, 24);
+    const view = terminalRows(sessionId, 0, 40);
     if (!view || !Array.isArray(view.rows)) return "";
     return view.rows
-      .slice(-12)
+      .slice(-26)
       .map((r) => (r.cells ?? []).map((c) => c.text ?? "").join("").trimEnd())
       .filter(Boolean)
       .join("\n")
-      .slice(0, 600);
+      .slice(0, 1500);
   } catch {
     return "";
   }
@@ -1415,10 +1415,95 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
     }
   }
 
+  // Ensure any live terminal currently in awaiting_input/blocked has a pending approval entry
+  // (covers terminals that were already blocked before startup or missed a transition).
+  await syncPendingBlockedApprovals(nextSnapshot);
+
   // Verify resolution of any pending provider_permission approvals against live terminals.
   await verifyPendingProviderApprovals();
 
   await runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force: emitted.length > 0 });
+}
+
+async function syncPendingBlockedApprovals(snapshot) {
+  if (!snapshot) return;
+  const fallbackProject = resolveProject(shared("itcc.project"));
+  const existingPending = (getApprovalsStore()?.approvals ?? []).filter(
+    (a) => a.status === APPROVAL_STATES.PENDING,
+  );
+  const existingBySession = new Set(existingPending.map((a) => a.session_id).filter(Boolean));
+
+  for (const [roleId, rt] of Object.entries(snapshot)) {
+    if (!rt?.sessionId) continue;
+    if (rt.status !== "awaiting_input" && rt.rawStatus !== "blocked") continue;
+    if (existingBySession.has(rt.sessionId)) continue;
+
+    const eventProject = resolveBackgroundEventProject(
+      { agent_id: roleId, session_id: rt.sessionId },
+      fallbackProject,
+    );
+    const snippet = readTerminalSnippet(rt.sessionId);
+    const team = getActiveProjectTeam(eventProject);
+    const roleObj = (team.roles ?? []).find((r) => r.id === roleId);
+    const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+      (w) => w.name === eventProject || w.workspace_id === eventProject,
+    );
+    const detected = detectPendingTerminalRequest(snippet, {
+      working_directory: rt.cwd || ws?.root_dir || "Unavailable",
+    });
+    if (detected.is_clarification || detected.request_type === REQUEST_TYPES.CLARIFICATION_REQUEST) {
+      continue;
+    }
+
+    const activeTasks = getTasksStore().tasks.filter(
+      (t) =>
+        t.project_id === eventProject &&
+        !t.archived &&
+        t.status === "in_progress" &&
+        (t.assigned_agent === roleId || t.current_executing_agent === roleId),
+    );
+    const activeTask = activeTasks[0] ?? null;
+    const riskEval = classifyApprovalRisk({
+      request_type: detected.request_type,
+      requested_operation: detected.requested_operation,
+      command_arguments: detected.command_arguments,
+      working_directory: detected.working_directory,
+      workspace_root: ws?.root_dir ?? null,
+    });
+    const typeLabel = REQUEST_TYPE_LABELS[detected.request_type] ?? "Permission Request";
+    await createApprovalRequestAction({
+      project_id: eventProject,
+      workspace_id: ws?.workspace_id ?? eventProject,
+      component_id: activeTask?.component_id ?? null,
+      task_id: activeTask?.task_id ?? null,
+      requesting_agent_id: roleId,
+      agent_role: roleObj?.name ?? roleId,
+      provider: roleObj?.provider ?? "Unknown",
+      session_id: rt.sessionId,
+      category:
+        detected.request_type === REQUEST_TYPES.FILE_MODIFICATION
+          ? "file_workspace_access"
+          : "other_permission",
+      governance_type: GOVERNANCE_TYPES.PROVIDER_PERMISSION,
+      request_type: detected.request_type,
+      input_kind: detected.input_kind,
+      title: `${roleObj?.name ?? roleId}: ${typeLabel}`,
+      description:
+        snippet ||
+        `Live session ${rt.sessionId} reported awaiting input. Focus terminal to respond natively.`,
+      requested_action: detected.requested_operation,
+      requested_operation: detected.requested_operation,
+      command_arguments: detected.command_arguments,
+      working_directory: detected.working_directory,
+      requested_scope: eventProject,
+      risk_level: riskEval.risk_level,
+      risk_reason: riskEval.risk_reason,
+      detection_confidence: detected.detection_confidence,
+      source_evidence: `hc:${rt.sessionId}`,
+      native_handoff_required: true,
+    });
+    existingBySession.add(rt.sessionId);
+  }
 }
 
 async function verifyPendingProviderApprovals() {

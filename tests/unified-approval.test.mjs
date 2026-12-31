@@ -63,6 +63,15 @@ test("Pending request detection classifies command, file, trust, clarification, 
   assert.equal(cmd.detection_confidence, "high");
   assert.equal(cmd.is_clarification, false);
 
+  const agyCmd = detectPendingTerminalRequest(
+    "Requesting permission for:\n  foreach ($sub in @('icons')) {\n    New-Item -ItemType Directory\n  }\nRun this command?\n> 1. Yes, run command",
+    { working_directory: "D:\\herdr\\scholar" },
+  );
+  assert.equal(agyCmd.request_type, REQUEST_TYPES.COMMAND_EXECUTION);
+  assert.match(agyCmd.requested_operation, /foreach \(\$sub in @\('icons'\)\)/);
+  assert.equal(agyCmd.detection_confidence, "high");
+  assert.equal(agyCmd.is_clarification, false);
+
   const fileMod = detectPendingTerminalRequest("Permission to write file src/app.ts? [y/N]");
   assert.equal(fileMod.request_type, REQUEST_TYPES.FILE_MODIFICATION);
   assert.equal(fileMod.is_clarification, false);

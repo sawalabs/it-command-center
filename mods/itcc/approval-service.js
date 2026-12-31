@@ -188,10 +188,20 @@ export function detectPendingTerminalRequest(contextText = "", meta = {}) {
   }
 
   const hasPermVerb =
-    /(allow|approve|permission|confirm running|run command|execute|\[y\/n\]|\(y\/n\)|allow once|always allow|deny)/i.test(
+    /(requesting permission for:|run this command\?|yes, run command|yes, and always allow|allow|approve|permission|confirm running|run command|execute|\[y\/n\]|\(y\/n\)|allow once|always allow|deny)/i.test(
       lower,
     );
+  const reqPermBlock = raw.match(/Requesting permission for:\s*\r?\n([\s\S]*?)(?:\r?\n\s*Run this command\?|$)/i);
+  const reqPermFirstLine = reqPermBlock
+    ? reqPermBlock[1]
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !/^\.\.\.\s*\(\d+\s+lines?\s+hidden\)/i.test(l))
+        .join(" ")
+        .slice(0, 300)
+    : null;
   const cmdMatch =
+    (reqPermFirstLine ? [null, reqPermFirstLine] : null) ??
     raw.match(/(?:run|execute|command|cmd)\s*:\s*(.+)/i) ??
     raw.match(/^\s*\$\s+(.+)$/m) ??
     raw.match(/\b((?:npm|pnpm|yarn|node|git|cargo|pytest|python|pwsh|powershell|rm|mkdir|cp|mv)\s+[^\n]+)/i);
