@@ -41,11 +41,13 @@ test("Adaptive polling, transition dedup, concise comms, and smart context deliv
       execution_result: "Updated computeAdaptivePollIntervalMs in execution-efficiency-service.js",
     },
     relevantFiles: ["mods/itcc/main.js"],
+    contextText: "--- PROJECT KNOWLEDGE ---\n- Polling rule: Use adaptive polling backoff",
   });
   assert.ok(msg.includes("[TASK_ASSIGNMENT | id:OPT-01]"));
   assert.ok(msg.includes("Description: Ensure polling slows down"));
   assert.ok(msg.includes("Clean logs"));
   assert.ok(msg.includes("Implementation Result: Updated computeAdaptivePollIntervalMs"));
+  assert.ok(msg.includes("Polling rule: Use adaptive polling backoff"));
   assert.equal(msg.includes("Hello"), false);
 
   const ctx = buildSmartTaskContext({

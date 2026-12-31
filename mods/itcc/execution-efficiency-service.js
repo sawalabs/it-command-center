@@ -109,6 +109,7 @@ export function formatConciseTaskAssignment({
   relevantFiles = [],
   constraints = [],
   executionResult = null,
+  contextText = null,
 }) {
   const criteria =
     Array.isArray(task?.acceptance_criteria) && task.acceptance_criteria.length > 0
@@ -122,6 +123,7 @@ export function formatConciseTaskAssignment({
         ? task.changed_files
         : [];
   const resultText = redactSensitive(String(executionResult ?? task?.execution_result ?? "")).trim();
+  const extraContext = String(contextText ?? "").trim();
   return [
     `[TASK_ASSIGNMENT | id:${task?.task_id ?? "none"}]`,
     `Objective: ${task?.title ?? ""}`,
@@ -130,6 +132,7 @@ export function formatConciseTaskAssignment({
     constraints.length > 0 ? `Constraints: ${constraints.join("; ")}` : "",
     `Criteria: ${criteria}`,
     resultText ? `Implementation Result: ${resultText.slice(0, 800)}` : "",
+    extraContext ? `\n${extraContext}` : "",
   ]
     .filter(Boolean)
     .join("\n");

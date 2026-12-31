@@ -1485,9 +1485,11 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
                 : { reusable: false };
               if (reuseCheck.reusable && !checking()) {
                 dispatchedHandoffs.add(`${activeTask.task_id}:qa_review`);
+                const qaCtxRes = await resolveContextAndManifestAction(handoff.targetAgentId, activeTask.task_id);
                 const msg = formatConciseTaskAssignment({
                   task: activeTask,
                   executionResult: activeTask.execution_result || doneSnippet || null,
+                  contextText: qaCtxRes?.text || null,
                   constraints: ["Immediate QA handoff", "Report PASS or CHANGES REQUESTED"],
                 });
                 try {
@@ -2839,6 +2841,7 @@ export async function startKanbanTaskAction(taskId) {
     ctxRes?.manifest?.skills?.length > 0
       ? ` Active skills loaded (${ctxRes.manifest.manifest_id}): ${ctxRes.manifest.skills.map((s) => `${s.slug}@v${s.version}`).join(", ")}.`
       : "";
+  const resolvedContextBlock = ctxRes?.text?.trim() ? `\n\n${ctxRes.text.trim()}` : "";
 
   const criteriaText =
     task.acceptance_criteria.length > 0
@@ -2848,7 +2851,7 @@ export async function startKanbanTaskAction(taskId) {
   const coordId = resolveCoordinatorRoleId(task.project_id);
   const delegated = await delegateTaskToRole({
     title: task.title,
-    objective: `${task.description || task.title}${criteriaText}${manifestHint}`,
+    objective: `${task.description || task.title}${criteriaText}${manifestHint}${resolvedContextBlock}`,
     assignedBy: coordId,
     assignedTo: task.assigned_agent,
   });
@@ -2932,6 +2935,8 @@ export async function submitKanbanTaskForReviewAction(taskId, implementationSumm
     task.project_id,
   );
   if (qaRt?.sessionId) {
+    const qaCtxRes = await resolveContextAndManifestAction(reviewerId, taskId);
+    const qaContextBlock = qaCtxRes?.text?.trim() ? `\n\n${qaCtxRes.text.trim()}` : "";
     await deliverInterAgentMessage({
       messages: getOrchestrationStore().messages,
       input: {
@@ -2940,7 +2945,7 @@ export async function submitKanbanTaskForReviewAction(taskId, implementationSumm
         project_id: task.project_id,
         task_id: taskId,
         message_type: "review_request",
-        content: `Review ${taskId} (${task.title}, round ${currentRound}). Criteria: ${(task.acceptance_criteria ?? []).join("; ") || "match requirement"}. Summary: ${updatedTask.execution_result}. Files: ${filesList}.`,
+        content: `Review ${taskId} (${task.title}, round ${currentRound}). Criteria: ${(task.acceptance_criteria ?? []).join("; ") || "match requirement"}. Summary: ${updatedTask.execution_result}. Files: ${filesList}.${qaContextBlock}`,
       },
       targetAddress: qaRt.sessionId,
       replyAddress: coordSession,
