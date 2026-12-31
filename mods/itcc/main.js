@@ -524,6 +524,16 @@ export default class ItCommandCenter extends View {
               await refreshGitLiveSnapshotAction();
             }
             const nextRt = getLiveRuntime();
+            if (!checking() && this.prevRuntime && !this.syncing) {
+              const prevSnapshot = this.prevRuntime;
+              this.prevRuntime = nextRt;
+              this.syncing = true;
+              try {
+                await syncRuntimeTransitions(prevSnapshot, nextRt);
+              } finally {
+                this.syncing = false;
+              }
+            }
             const stillActive = Object.values(nextRt).some(
               (r) => r?.status === "working" || r?.status === "starting",
             );

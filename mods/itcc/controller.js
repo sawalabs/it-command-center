@@ -960,6 +960,7 @@ export async function hydrateStores() {
   setShared("itcc.approvals", approvals);
   setShared("itcc.git", gitStore);
   setShared("itcc.workspaces", wsStore);
+  await syncAwaitingApprovalTasks(tasks.tasks);
   setShared("itcc.memory", memStore);
   setShared("itcc.changes", chgStore);
   const recSch = reconcileSchedulerOnRestart(rawSchStore, liveIds);
@@ -1043,32 +1044,7 @@ export async function refreshExternalStores() {
 
   // Sync any Kanban task moved to "awaiting_approval" externally (e.g. by Tech Leader/QA)
   // into Approval Center so pending task approvals always appear there.
-  const latestAprs = getApprovalsStore().approvals ?? [];
-  for (const t of tasks.tasks ?? []) {
-    if (t.archived || t.status !== "awaiting_approval") continue;
-    if (t.approval_status === "approved" || t.approval_status === "rejected") continue;
-    const hasPending = latestAprs.some(
-      (a) => a.task_id === t.task_id && a.status === APPROVAL_STATES.PENDING,
-    );
-    if (!hasPending) {
-      await createApprovalRequestAction({
-        project_id: t.project_id,
-        task_id: t.task_id,
-        requesting_agent_id: t.assigned_agent ?? "tech-leader",
-        category: "task_result",
-        governance_type: GOVERNANCE_TYPES.TASK_RESULT,
-        title: `Approve task result: ${t.title || t.task_id}`,
-        description:
-          t.review_result ||
-          t.execution_result ||
-          `Task ${t.task_id} is awaiting Product Owner approval.`,
-        requested_action: `Accept or reject deliverable for ${t.task_id}`,
-        requested_scope: t.project_id,
-        risk_level: t.priority === "P0" || t.priority === "P1" ? "high" : "medium",
-        source_evidence: `task:${t.task_id}`,
-      });
-    }
-  }
+  await syncAwaitingApprovalTasks(tasks.tasks);
   const curWl = getWorklogStore();
   if (
     worklog.updatedAt !== curWl.updatedAt ||
@@ -1149,10 +1125,43 @@ async function readLatestTerminalOutput(sessionId) {
   } catch {}
   return readTerminalSnippet(sessionId);
 }
-function readTerminalSnippet(sessionId) {
+async function syncAwaitingApprovalTasks(tasksList) {
+  const latestAprs = getApprovalsStore().approvals ?? [];
+  for (const t of tasksList ?? []) {
+    if (t.archived || t.status !== "awaiting_approval") continue;
+    if (t.approval_status === "approved" || t.approval_status === "rejected") continue;
+    const hasPending = latestAprs.some(
+      (a) => a.task_id === t.task_id && a.status === APPROVAL_STATES.PENDING,
+    );
+    if (!hasPending) {
+      await createApprovalRequestAction({
+        project_id: t.project_id,
+        task_id: t.task_id,
+        requesting_agent_id: t.assigned_agent ?? "tech-leader",
+        category: "task_result",
+        governance_type: GOVERNANCE_TYPES.TASK_RESULT,
+        title: `Approve task result: ${t.title || t.task_id}`,
+        description:
+          t.review_result ||
+          t.execution_result ||
+          `Task ${t.task_id} is awaiting Product Owner approval.`,
+        requested_action: `Accept or reject deliverable for ${t.task_id}`,
+        requested_scope: t.project_id,
+        risk_level: t.priority === "P0" || t.priority === "P1" ? "high" : "medium",
+        source_evidence: `task:${t.task_id}`,
+      });
+    }
+  }
+}
+
+export function readTerminalSnippet(sessionId, rowsReader = terminalRows) {
   if (!sessionId) return "";
   try {
-    const view = terminalRows(sessionId, 0, 40);
+    const head = rowsReader(sessionId, 0, 1);
+    const total = Number(head?.total ?? 0);
+    const count = 40;
+    const from = total > count ? total - count : 0;
+    const view = total > 1 ? rowsReader(sessionId, from, count) : head;
     if (!view || !Array.isArray(view.rows)) return "";
     return view.rows
       .slice(-26)
@@ -1582,6 +1591,77 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
   await runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force: emitted.length > 0 });
 }
 
+async function createBlockedTerminalApproval({
+  roleId,
+  sessionId,
+  cwd,
+  eventProject,
+  existingBySession,
+}) {
+  if (!sessionId || existingBySession.has(sessionId)) return;
+  const snippet = readTerminalSnippet(sessionId);
+  const team = getActiveProjectTeam(eventProject);
+  const roleObj = (team.roles ?? []).find((r) => r.id === roleId);
+  const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+    (w) => w.name === eventProject || w.workspace_id === eventProject || (w.legacy_project_aliases ?? []).includes(eventProject),
+  );
+  const detected = detectPendingTerminalRequest(snippet, {
+    working_directory: cwd || ws?.root_dir || "Unavailable",
+  });
+  if (detected.is_clarification || detected.request_type === REQUEST_TYPES.CLARIFICATION_REQUEST) {
+    return;
+  }
+
+  const activeTasks = getTasksStore().tasks.filter(
+    (t) =>
+      t.project_id === eventProject &&
+      !t.archived &&
+      t.status === "in_progress" &&
+      (t.assigned_agent === roleId || t.current_executing_agent === roleId),
+  );
+  const activeTask = activeTasks[0] ?? null;
+  const riskEval = classifyApprovalRisk({
+    request_type: detected.request_type,
+    requested_operation: detected.requested_operation,
+    command_arguments: detected.command_arguments,
+    working_directory: detected.working_directory,
+    workspace_root: ws?.root_dir ?? null,
+  });
+  const typeLabel = REQUEST_TYPE_LABELS[detected.request_type] ?? "Permission Request";
+  await createApprovalRequestAction({
+    project_id: eventProject,
+    workspace_id: ws?.workspace_id ?? eventProject,
+    component_id: activeTask?.component_id ?? null,
+    task_id: activeTask?.task_id ?? null,
+    requesting_agent_id: roleId,
+    agent_role: roleObj?.name ?? roleId,
+    provider: roleObj?.provider ?? "Unknown",
+    session_id: sessionId,
+    category:
+      detected.request_type === REQUEST_TYPES.FILE_MODIFICATION
+        ? "file_workspace_access"
+        : "other_permission",
+    governance_type: GOVERNANCE_TYPES.PROVIDER_PERMISSION,
+    request_type: detected.request_type,
+    input_kind: detected.input_kind,
+    title: `${roleObj?.name ?? roleId}: ${typeLabel}`,
+    description:
+      snippet ||
+      `Live session ${sessionId} reported awaiting input. Focus terminal to respond natively.`,
+    requested_action: detected.requested_operation,
+    requested_operation: detected.requested_operation,
+    command_arguments: detected.command_arguments,
+    working_directory: detected.working_directory,
+    requested_scope: eventProject,
+    risk_level: riskEval.risk_level,
+    risk_reason: riskEval.risk_reason,
+    detection_confidence: detected.detection_confidence,
+    source_evidence: `hc:${sessionId}`,
+    native_handoff_required: true,
+  });
+  existingBySession.add(sessionId);
+}
+
 async function syncPendingBlockedApprovals(snapshot) {
   if (!snapshot) return;
   const fallbackProject = resolveProject(shared("itcc.project"));
@@ -1593,73 +1673,55 @@ async function syncPendingBlockedApprovals(snapshot) {
   for (const [roleId, rt] of Object.entries(snapshot)) {
     if (!rt?.sessionId) continue;
     if (rt.status !== "awaiting_input" && rt.rawStatus !== "blocked") continue;
-    if (existingBySession.has(rt.sessionId)) continue;
-
     const eventProject = resolveBackgroundEventProject(
-      { agent_id: roleId, session_id: rt.sessionId },
+      { agent_id: roleId, session_id: rt.sessionId, cwd: rt.cwd },
       fallbackProject,
     );
-    const snippet = readTerminalSnippet(rt.sessionId);
-    const team = getActiveProjectTeam(eventProject);
-    const roleObj = (team.roles ?? []).find((r) => r.id === roleId);
-    const ws = (getWorkspacesStore()?.workspaces ?? []).find(
-      (w) => w.name === eventProject || w.workspace_id === eventProject,
-    );
-    const detected = detectPendingTerminalRequest(snippet, {
-      working_directory: rt.cwd || ws?.root_dir || "Unavailable",
+    await createBlockedTerminalApproval({
+      roleId,
+      sessionId: rt.sessionId,
+      cwd: rt.cwd,
+      eventProject,
+      existingBySession,
     });
-    if (detected.is_clarification || detected.request_type === REQUEST_TYPES.CLARIFICATION_REQUEST) {
-      continue;
-    }
+  }
 
-    const activeTasks = getTasksStore().tasks.filter(
-      (t) =>
-        t.project_id === eventProject &&
-        !t.archived &&
-        t.status === "in_progress" &&
-        (t.assigned_agent === roleId || t.current_executing_agent === roleId),
-    );
-    const activeTask = activeTasks[0] ?? null;
-    const riskEval = classifyApprovalRisk({
-      request_type: detected.request_type,
-      requested_operation: detected.requested_operation,
-      command_arguments: detected.command_arguments,
-      working_directory: detected.working_directory,
-      workspace_root: ws?.root_dir ?? null,
+  // Also scan ALL live blocked terminals across workspaces so cross-workspace
+  // or unmapped agent sessions never miss Approval Center detection.
+  const allWs = getWorkspacesStore()?.workspaces ?? [];
+  for (const term of terminals() ?? []) {
+    if (term?.state !== "live" || !term.address) continue;
+    const st = typeof term.status === "string" ? term.status : term.status?.state;
+    if (st !== "blocked") continue;
+    if (existingBySession.has(term.address)) continue;
+
+    let bestWs = null;
+    let bestScore = 0;
+    for (const w of allWs) {
+      const sc = scoreTerminalForWorkspace(term, w);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestWs = w;
+      }
+    }
+    const termCwd = term.foreground?.cwd ?? term.cwd ?? null;
+    const eventProject =
+      bestScore >= 2 && bestWs
+        ? bestWs.legacy_project_aliases?.[0] ?? bestWs.name
+        : resolveBackgroundEventProject({ session_id: term.address, cwd: termCwd }, fallbackProject);
+    const roleId =
+      term.labels?.["itcc.role"] ??
+      term.labels?.role ??
+      term.template ??
+      term.name ??
+      term.address;
+    await createBlockedTerminalApproval({
+      roleId,
+      sessionId: term.address,
+      cwd: termCwd,
+      eventProject,
+      existingBySession,
     });
-    const typeLabel = REQUEST_TYPE_LABELS[detected.request_type] ?? "Permission Request";
-    await createApprovalRequestAction({
-      project_id: eventProject,
-      workspace_id: ws?.workspace_id ?? eventProject,
-      component_id: activeTask?.component_id ?? null,
-      task_id: activeTask?.task_id ?? null,
-      requesting_agent_id: roleId,
-      agent_role: roleObj?.name ?? roleId,
-      provider: roleObj?.provider ?? "Unknown",
-      session_id: rt.sessionId,
-      category:
-        detected.request_type === REQUEST_TYPES.FILE_MODIFICATION
-          ? "file_workspace_access"
-          : "other_permission",
-      governance_type: GOVERNANCE_TYPES.PROVIDER_PERMISSION,
-      request_type: detected.request_type,
-      input_kind: detected.input_kind,
-      title: `${roleObj?.name ?? roleId}: ${typeLabel}`,
-      description:
-        snippet ||
-        `Live session ${rt.sessionId} reported awaiting input. Focus terminal to respond natively.`,
-      requested_action: detected.requested_operation,
-      requested_operation: detected.requested_operation,
-      command_arguments: detected.command_arguments,
-      working_directory: detected.working_directory,
-      requested_scope: eventProject,
-      risk_level: riskEval.risk_level,
-      risk_reason: riskEval.risk_reason,
-      detection_confidence: detected.detection_confidence,
-      source_evidence: `hc:${rt.sessionId}`,
-      native_handoff_required: true,
-    });
-    existingBySession.add(rt.sessionId);
   }
 }
 
