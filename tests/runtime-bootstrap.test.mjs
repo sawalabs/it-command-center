@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRoleBootstrapPrompt, startAgentSession } from "../mods/itcc/runtime.js";
+import { buildRoleBootstrapPrompt, matchTerminalRole, startAgentSession } from "../mods/itcc/runtime.js";
 import { buildCompletionRelayMessage } from "../mods/itcc/comms.js";
 
 test("buildRoleBootstrapPrompt includes resolved ITCC Kanban paths and workspace scoping", () => {
@@ -190,4 +190,38 @@ test("buildCompletionRelayMessage formats structured completion relay for coordi
   assert.match(msg, /^\[ITCC AGENT_COMPLETED \| agent:ktp-reader-os12-android-dev \| session:t55 \| task:task-101 \| project:ktp-reader-os12\]/);
   assert.match(msg, /Android Developer \(ktp-reader-os12-android-dev\) finished \(idle\)\./);
   assert.match(msg, /Latest output: Build succeeded All 4 tests passed\./);
+});
+
+test("matchTerminalRole maps generic tech-leader label to workspace-scoped <ws>-tech-leader", () => {
+  const ws = { workspace_id: "ws-my-app", name: "My App", legacy_project_aliases: ["My App"] };
+  const term = {
+    address: "t12",
+    state: "live",
+    name: "tech-leader",
+    labels: { "itcc.workspace": "ws-my-app", "itcc.role": "tech-leader" },
+  };
+  const matched = matchTerminalRole(term, ["my-app-tech-leader", "my-app-programmer"], ws);
+  assert.equal(matched, "my-app-tech-leader");
+});
+
+test("buildRoleBootstrapPrompt includes COORDINATOR DELEGATION RULE for workspace-scoped coordinator", () => {
+  const prompt = buildRoleBootstrapPrompt({
+    roleCfg: {
+      id: "my-app-tech-leader",
+      name: "Tech Leader",
+      enabled: true,
+      archived: false,
+      reports_to: "product-owner",
+    },
+    projectId: "My App",
+    workspaceId: "ws-my-app",
+    workspaceName: "My App",
+    teamRoles: [
+      { id: "my-app-tech-leader", name: "Tech Leader", enabled: true, archived: false },
+      { id: "my-app-programmer", name: "Programmer", enabled: true, archived: false },
+    ],
+    primaryCoordinatorId: "my-app-tech-leader",
+  });
+  assert.match(prompt, /COORDINATOR DELEGATION RULE:/);
+  assert.match(prompt, /hc send <your_session>/);
 });

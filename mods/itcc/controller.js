@@ -1128,8 +1128,31 @@ async function relayAgentCompletionToCoordinator({
   if (!coordId || coordId === agentId) return { ok: false, skipped: true };
 
   const rtMap = snapshot ?? getLiveRuntime();
-  const coordRt = rtMap?.[coordId] ?? null;
-  const coordSession = coordRt?.sessionId ?? null;
+  let coordRt = rtMap?.[coordId] ?? null;
+  let coordSession = coordRt?.sessionId ?? null;
+  if (!coordSession) {
+    // Fallback: scan live terminals belonging to this workspace/project for the coordinator role
+    // (including generic "tech-leader" label when coordinator ID is workspace-prefixed).
+    const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+      (w) =>
+        w.name === eventProject ||
+        w.workspace_id === eventProject ||
+        (w.legacy_project_aliases ?? []).includes(eventProject),
+    );
+    const liveTerms = (terminals() ?? []).filter((t) => t.state === "live");
+    const coordTerm = liveTerms.find((t) => {
+      if (ws && scoreTerminalForWorkspace(t, ws) < 2) return false;
+      const r = t.labels?.["itcc.role"] ?? t.labels?.role ?? "";
+      return r === coordId || (coordId.endsWith("-tech-leader") && r === "tech-leader");
+    });
+    if (coordTerm?.address) {
+      coordSession = coordTerm.address;
+      const st = typeof coordTerm.status === "string" ? coordTerm.status : coordTerm.status?.state;
+      if (st === "blocked") {
+        return { ok: false, skipped: true, reason: "coordinator_awaiting_input" };
+      }
+    }
+  }
   if (!coordSession) return { ok: false, skipped: true };
   if (coordRt?.status === "awaiting_input" || coordRt?.rawStatus === "blocked") {
     return { ok: false, skipped: true, reason: "coordinator_awaiting_input" };

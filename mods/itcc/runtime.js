@@ -49,6 +49,21 @@ export function matchTerminalRole(term, roleIds, activeWorkspace = null) {
   for (const id of roleIds) {
     if (name === id || name.startsWith(`${id}-`)) return id;
   }
+  // Fallback for workspace-scoped coordinator roles (e.g. "<ws>-tech-leader") when a live
+  // terminal in the same workspace carries the generic "tech-leader" label or name.
+  if (!set.has("tech-leader")) {
+    const scopedLeader = roleIds.find((id) => id.endsWith("-tech-leader"));
+    if (
+      scopedLeader &&
+      (itccRole === "tech-leader" ||
+        genericRole === "tech-leader" ||
+        term.template === "tech-leader" ||
+        name === "tech-leader" ||
+        name.startsWith("tech-leader-"))
+    ) {
+      return scopedLeader;
+    }
+  }
   return null;
 }
 
@@ -307,6 +322,11 @@ export function buildRoleBootstrapPrompt({
     `To inspect live agents in this workspace, run: hc ls --json (check labels["itcc.workspace"] == "${workspaceId || ""}" or labels["itcc.project"] == "${projectId}").`,
     `To start or message a workspace agent, use hc run --bg --keep --label itcc.workspace=${workspaceId || ""} --label itcc.project="${projectId}" --label itcc.role=<role_id> --name <unique_name> -- <cmd> or hc send <address> "<msg>".`,
   ];
+  if (isCoordinator) {
+    lines.push(
+      `COORDINATOR DELEGATION RULE: When you delegate work to another agent via hc run or hc send, always find your own live session address via \`hc ls --json\` (matching labels["itcc.workspace"] == "${workspaceId || ""}") and instruct the worker to report back via \`hc send <your_session> "[ITCC RESULT_REPORT | task:<task_id> | status:completed|blocked | files:<paths> | tests:<summary> | blockers:<none>] <summary>"\` when finished.`,
+    );
+  }
   if (!isCoordinator && (resolvedCoordId || coordinatorSessionId)) {
     const coordLabel = resolvedCoordId
       ? `"${resolvedCoordName}" (role: ${resolvedCoordId}${coordinatorSessionId ? `, live session: ${coordinatorSessionId}` : ""})`
@@ -317,8 +337,12 @@ export function buildRoleBootstrapPrompt({
         `CRITICAL REPORTING RULE: Whenever you finish a task, hit a blocker, or need clarification, you MUST report back to your Tech Leader via: hc send ${coordinatorSessionId} "[ITCC RESULT_REPORT | task:<task_id or none> | status:completed|blocked | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <concise summary>".`,
       );
     } else {
+      const roleFilter =
+        resolvedCoordId && resolvedCoordId.endsWith("-tech-leader")
+          ? `"${resolvedCoordId}" or "tech-leader"`
+          : `"${resolvedCoordId}"`;
       lines.push(
-        `CRITICAL REPORTING RULE: Whenever you finish a task, hit a blocker, or need clarification, find your Tech Leader's live session via \`hc ls --json\` (matching labels["itcc.workspace"] == "${workspaceId || ""}" and labels["itcc.role"] == "${resolvedCoordId}") and report back via: hc send <coordinator_session> "[ITCC RESULT_REPORT | task:<task_id or none> | status:completed|blocked | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <concise summary>".`,
+        `CRITICAL REPORTING RULE: Whenever you finish a task, hit a blocker, or need clarification, find your Tech Leader's live session via \`hc ls --json\` (matching labels["itcc.workspace"] == "${workspaceId || ""}" and labels["itcc.role"] == ${roleFilter}) and report back via: hc send <coordinator_session> "[ITCC RESULT_REPORT | task:<task_id or none> | status:completed|blocked | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <concise summary>".`,
       );
     }
   }
