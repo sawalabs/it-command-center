@@ -4689,15 +4689,22 @@ export async function reindexWorkspaceCodeAction() {
   const root = ws?.root_dir || detectRepoPathForProject(project);
   if (!root) return { ok: false, error: "No workspace directory configured." };
 
+  const escapedRoot = String(root).replace(/'/g, "''");
   const ps = [
     "$ErrorActionPreference='SilentlyContinue'",
-    `$files = Get-ChildItem -Path '${root.replace(/'/g, "''")}' -Recurse -File | Where-Object { $_.FullName -notmatch 'node_modules|\\\\.git|backups|dist' } | Select-Object -First 60`,
-    "$out = @($files | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring(" + root.length + ").TrimStart('\\','/'); mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds); content=(Get-Content $_.FullName -Raw) } })",
+    `$root = (Resolve-Path -LiteralPath '${escapedRoot}').Path.TrimEnd('\\','/')`,
+    "if (-not $root) { '[]'; exit 0 }",
+    "$skipDir = '(\\\\|/)(node_modules|\\.git|backups|dist|build|target|\\.next)(\\\\|/)'",
+    "$binExt = '\\.(png|jpe?g|gif|webp|ico|bmp|svg|woff2?|ttf|eot|exe|dll|so|dylib|zip|tar|gz|7z|pdf|mp3|mp4|wav|wasm|lock)$'",
+    "$files = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.FullName -notmatch $skipDir -and $_.Name -notmatch $binExt -and $_.Length -le 524288 } | Select-Object -First 80",
+    "$out = @($files | ForEach-Object { $rel = $_.FullName.Substring($root.Length).TrimStart('\\','/'); $txt = [System.IO.File]::ReadAllText($_.FullName); [pscustomobject]@{ path=$rel; mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds); content=$txt } })",
     "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 3}",
   ].join("\n");
 
-  const execRes = await exec("pwsh", ["-NoProfile", "-Command", ps], { timeout: 15000 });
-  if (!execRes?.ok) return { ok: false, error: execRes?.stderr || "Indexing failed." };
+  const execRes = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 15000 });
+  if (!execRes || execRes.code !== 0) {
+    return { ok: false, error: execRes?.stderr || "Indexing failed." };
+  }
 
   let files = [];
   try {
