@@ -927,6 +927,35 @@ export async function refreshExternalStores() {
   ) {
     setShared("itcc.approvals", approvals);
   }
+
+  // Sync any Kanban task moved to "awaiting_approval" externally (e.g. by Tech Leader/QA)
+  // into Approval Center so pending task approvals always appear there.
+  const latestAprs = getApprovalsStore().approvals ?? [];
+  for (const t of tasks.tasks ?? []) {
+    if (t.archived || t.status !== "awaiting_approval") continue;
+    if (t.approval_status === "approved" || t.approval_status === "rejected") continue;
+    const hasPending = latestAprs.some(
+      (a) => a.task_id === t.task_id && a.status === APPROVAL_STATES.PENDING,
+    );
+    if (!hasPending) {
+      await createApprovalRequestAction({
+        project_id: t.project_id,
+        task_id: t.task_id,
+        requesting_agent_id: t.assigned_agent ?? "tech-leader",
+        category: "task_result",
+        governance_type: GOVERNANCE_TYPES.TASK_RESULT,
+        title: `Approve task result: ${t.title || t.task_id}`,
+        description:
+          t.review_result ||
+          t.execution_result ||
+          `Task ${t.task_id} is awaiting Product Owner approval.`,
+        requested_action: `Accept or reject deliverable for ${t.task_id}`,
+        requested_scope: t.project_id,
+        risk_level: t.priority === "P0" || t.priority === "P1" ? "high" : "medium",
+        source_evidence: `task:${t.task_id}`,
+      });
+    }
+  }
   const curWl = getWorklogStore();
   if (
     worklog.updatedAt !== curWl.updatedAt ||
@@ -1200,6 +1229,15 @@ async function relayAgentCompletionToCoordinator({
   try {
     const res = await hc(["send", coordSession, wireText]);
     if (res && res.code === 0) {
+      await sendInboxMessageAction({
+        projectId: eventProject,
+        senderId: agentId,
+        recipientId: coordId,
+        taskId: relatedTaskId,
+        messageType: "completion_report",
+        content: wireText,
+        deliverNow: false,
+      });
       await recordActivity({
         project_id: eventProject,
         agent_id: agentId,
@@ -1965,6 +2003,16 @@ export async function ingestAgentReport({ agentId, taskId = null, reportText, se
   }
 
   await saveWorklog({ ...wl, workItems: nextWorkItems, conversations: nextConvs });
+
+  await sendInboxMessageAction({
+    projectId: project,
+    senderId: agentId,
+    recipientId: convKind === "clarification_request" ? "product-owner" : resolveCoordinatorRoleId(project),
+    taskId: resolvedTaskId,
+    messageType: convKind === "clarification_request" ? "clarification_request" : "status_update",
+    content: parsed?.summary ?? reportText,
+    deliverNow: false,
+  });
 
   if (convKind === "final_report" && String(reportText ?? "").trim().length >= 15) {
     const summaryText = parsed?.summary ?? reportText;
@@ -2966,11 +3014,12 @@ export async function decideCentralApprovalAction(approvalId, { decision, feedba
   if (
     target.governance_type === GOVERNANCE_TYPES.PROVIDER_PERMISSION &&
     target.session_id &&
-    !liveSession
+    !liveSession &&
+    decision === APPROVAL_STATES.APPROVED
   ) {
     return {
       ok: false,
-      error: `Provider session ${target.session_id} is no longer live; approval cannot be applied to an exited session.`,
+      error: `Provider session ${target.session_id} is no longer live; approval cannot be applied to an exited session. You can Reject/Cancel it instead.`,
     };
   }
   const linkedTask = target.task_id
