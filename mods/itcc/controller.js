@@ -4553,6 +4553,55 @@ export async function sampleSystemResourcesAction() {
   return { ok: true, snapshot: snap, alerts: check.alerts };
 }
 
+async function collectWorkspaceTextFiles(root, { limit = 80, includeExts = null } = {}) {
+  const escapedRoot = String(root).replace(/'/g, "''");
+  const extFilter = Array.isArray(includeExts) && includeExts.length > 0
+    ? ` -and ($_.Extension -in @(${includeExts.map((e) => `'${e}'`).join(",")}))`
+    : "";
+  const ps = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+    `$root = (Resolve-Path -LiteralPath '${escapedRoot}').Path.TrimEnd('\\','/')`,
+    "if (-not $root) { '[]'; exit 0 }",
+    "$skipDir = '(\\\\|/)(node_modules|\\.git|backups|dist|build|target|\\.next)(\\\\|/)'",
+    "$binExt = '\\.(png|jpe?g|gif|webp|ico|bmp|svg|woff2?|ttf|eot|exe|dll|so|dylib|zip|tar|gz|7z|pdf|mp3|mp4|wav|wasm|lock)$'",
+    `$files = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.FullName -notmatch $skipDir -and $_.Name -notmatch $binExt -and $_.Length -le 524288${extFilter} } | Select-Object -First ${limit}`,
+    "$out = @($files | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring($root.Length).TrimStart('\\','/'); fullPath=$_.FullName; mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds) } })",
+    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 2}",
+  ].join("\n");
+
+  const execRes = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 15000 });
+  if (!execRes || execRes.code !== 0) {
+    return { ok: false, error: execRes?.stderr || "Workspace file scan failed.", files: [] };
+  }
+
+  let entries = [];
+  try {
+    const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
+    entries = Array.isArray(parsed) ? parsed : [parsed];
+  } catch (err) {
+    return { ok: false, error: `Output parse error: ${err?.message ?? err}`, files: [] };
+  }
+
+  const files = [];
+  for (const entry of entries) {
+    if (!entry?.path || !entry?.fullPath) continue;
+    try {
+      const content = await readTextFile(entry.fullPath);
+      if (typeof content === "string" && !content.includes("\u0000")) {
+        files.push({
+          path: entry.path,
+          mtimeMs: entry.mtimeMs,
+          content,
+        });
+      }
+    } catch {
+      // Skip unreadable or non-UTF8 files without failing the entire scan.
+    }
+  }
+  return { ok: true, files };
+}
+
 export async function runSecurityScanAction() {
   if (checking()) return { ok: false, error: "Unavailable in check mode." };
   const ws = getActiveWorkspace();
@@ -4561,35 +4610,23 @@ export async function runSecurityScanAction() {
   const root = ws?.root_dir || detectRepoPathForProject(project);
   if (!root) return { ok: false, error: "No workspace directory configured." };
 
-  const ps = [
-    "$ErrorActionPreference='SilentlyContinue'",
-    `$files = Get-ChildItem -Path '${root.replace(/'/g, "''")}' -Recurse -File -Include *.js,*.mjs,*.ts,*.tsx,*.py,*.json | Where-Object { $_.FullName -notmatch 'node_modules|\\\\.git|backups|dist' } | Select-Object -First 40`,
-    "$out = @($files | ForEach-Object { [pscustomobject]@{ file=$_.FullName.Substring(" + root.length + ").TrimStart('\\','/'); content=(Get-Content $_.FullName -Raw) } })",
-    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 3}",
-  ].join("\n");
-
-  const execRes = await exec("pwsh", ["-NoProfile", "-Command", ps], { timeout: 15000 });
-  if (!execRes?.ok) return { ok: false, error: execRes?.stderr || "Security scan failed." };
-
-  let files = [];
-  try {
-    const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
-    files = Array.isArray(parsed) ? parsed : [parsed];
-  } catch (err) {
-    return { ok: false, error: `Scan output parse error: ${err?.message ?? err}` };
-  }
+  const collected = await collectWorkspaceTextFiles(root, {
+    limit: 60,
+    includeExts: [".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".json", ".yaml", ".yml", ".env", ".kt", ".java", ".go", ".rs"],
+  });
+  if (!collected.ok) return { ok: false, error: collected.error };
 
   const allFindings = [];
-  for (const f of files) {
-    if (!f?.file || !f?.content) continue;
-    allFindings.push(...scanSourceContent({ workspaceId: wsId, file: f.file, content: f.content }));
+  for (const f of collected.files) {
+    if (!f?.path || !f?.content) continue;
+    allFindings.push(...scanSourceContent({ workspaceId: wsId, file: f.path, content: f.content }));
   }
 
   const rec = recordSecurityFindings(getSecurityStore(), allFindings, {
     scanMeta: {
       workspace_id: wsId,
       tool_used: "static+secret-scanner",
-      coverage: `${files.length} file(s) scanned`,
+      coverage: `${collected.files.length} file(s) scanned`,
       finding_count: allFindings.length,
     },
   });
@@ -4603,12 +4640,12 @@ export async function runSecurityScanAction() {
       event_type: "agent_failed",
       severity: "critical",
       title: `Security Scan: ${rec.addedCount} new finding(s)`,
-      description: `Detected ${critOrHigh} critical/high finding(s) across ${files.length} scanned files.`,
+      description: `Detected ${critOrHigh} critical/high finding(s) across ${collected.files.length} scanned files.`,
       source_reference: `scan:${wsId}`,
     });
   }
 
-  return { ok: true, scannedFiles: files.length, addedCount: rec.addedCount, reopenedCount: rec.reopenedCount };
+  return { ok: true, scannedFiles: collected.files.length, addedCount: rec.addedCount, reopenedCount: rec.reopenedCount };
 }
 
 export async function transitionFindingStatusAction(findingId, nextStatus, opts = {}) {
@@ -4689,50 +4726,10 @@ export async function reindexWorkspaceCodeAction() {
   const root = ws?.root_dir || detectRepoPathForProject(project);
   if (!root) return { ok: false, error: "No workspace directory configured." };
 
-  const escapedRoot = String(root).replace(/'/g, "''");
-  const ps = [
-    "$ErrorActionPreference='SilentlyContinue'",
-    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-    `$root = (Resolve-Path -LiteralPath '${escapedRoot}').Path.TrimEnd('\\','/')`,
-    "if (-not $root) { '[]'; exit 0 }",
-    "$skipDir = '(\\\\|/)(node_modules|\\.git|backups|dist|build|target|\\.next)(\\\\|/)'",
-    "$binExt = '\\.(png|jpe?g|gif|webp|ico|bmp|svg|woff2?|ttf|eot|exe|dll|so|dylib|zip|tar|gz|7z|pdf|mp3|mp4|wav|wasm|lock)$'",
-    "$files = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.FullName -notmatch $skipDir -and $_.Name -notmatch $binExt -and $_.Length -le 524288 } | Select-Object -First 80",
-    "$out = @($files | ForEach-Object { [pscustomobject]@{ path=$_.FullName.Substring($root.Length).TrimStart('\\','/'); fullPath=$_.FullName; mtimeMs=[int64](($_.LastWriteTimeUtc - [datetime]'1970-01-01').TotalMilliseconds) } })",
-    "if($out.Count -eq 0){'[]'}else{ConvertTo-Json -InputObject @($out) -Compress -Depth 2}",
-  ].join("\n");
+  const collected = await collectWorkspaceTextFiles(root, { limit: 80 });
+  if (!collected.ok) return { ok: false, error: collected.error };
 
-  const execRes = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 15000 });
-  if (!execRes || execRes.code !== 0) {
-    return { ok: false, error: execRes?.stderr || "Indexing failed." };
-  }
-
-  let entries = [];
-  try {
-    const parsed = JSON.parse((execRes.stdout || "[]").trim() || "[]");
-    entries = Array.isArray(parsed) ? parsed : [parsed];
-  } catch (err) {
-    return { ok: false, error: `Index parse error: ${err?.message ?? err}` };
-  }
-
-  const files = [];
-  for (const entry of entries) {
-    if (!entry?.path || !entry?.fullPath) continue;
-    try {
-      const content = await readTextFile(entry.fullPath);
-      if (typeof content === "string" && !content.includes("\u0000")) {
-        files.push({
-          path: entry.path,
-          mtimeMs: entry.mtimeMs,
-          content,
-        });
-      }
-    } catch {
-      // Skip unreadable or non-UTF8 files without failing the entire workspace index.
-    }
-  }
-
-  const res = indexWorkspaceFiles(getCodeIntelStore(), wsId, files);
+  const res = indexWorkspaceFiles(getCodeIntelStore(), wsId, collected.files);
   await saveCodeIntelStore(res.store);
   return res;
 }
