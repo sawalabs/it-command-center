@@ -113,6 +113,30 @@ export function getPrimaryCoordinator(team) {
   );
 }
 
+function syncReportsToOnCoordinatorChange(roles, prevCoordinatorId, nextCoordinatorId) {
+  if (!Array.isArray(roles) || !nextCoordinatorId) return roles ?? [];
+  const roleIds = new Set(roles.map((r) => r.id));
+  return roles.map((r) => {
+    if (r.id === nextCoordinatorId) {
+      if (
+        r.reports_to === nextCoordinatorId ||
+        (prevCoordinatorId && r.reports_to === prevCoordinatorId) ||
+        (r.reports_to === "tech-leader" && !roleIds.has("tech-leader"))
+      ) {
+        return { ...r, reports_to: "product-owner" };
+      }
+      return r;
+    }
+    const pointsToOldCoord =
+      (prevCoordinatorId && r.reports_to === prevCoordinatorId) ||
+      (r.reports_to === "tech-leader" && nextCoordinatorId !== "tech-leader" && !roleIds.has("tech-leader"));
+    if (pointsToOldCoord) {
+      return { ...r, reports_to: nextCoordinatorId };
+    }
+    return r;
+  });
+}
+
 export function setPrimaryCoordinator(team, roleId) {
   const target = (team?.roles ?? []).find((r) => r.id === roleId);
   if (!target) return { ok: false, error: `Role "${roleId}" not found.`, team };
@@ -123,9 +147,11 @@ export function setPrimaryCoordinator(team, roleId) {
       team,
     };
   }
+  const prevPrimary = team?.primary_coordinator_id ?? null;
+  const nextRoles = syncReportsToOnCoordinatorChange(team?.roles ?? [], prevPrimary, roleId);
   return {
     ok: true,
-    team: { ...team, primary_coordinator_id: roleId },
+    team: { ...team, primary_coordinator_id: roleId, roles: nextRoles },
   };
 }
 
@@ -251,13 +277,16 @@ export function archiveRoleInTeam(team, roleId, { activeTasks = [], confirmed = 
     }
   }
 
-  const nextRoles = existing.map((r) =>
+  let nextRoles = existing.map((r) =>
     r.id === roleId ? { ...r, archived: true, enabled: false } : r,
   );
   let nextPrimary = team.primary_coordinator_id;
   if (nextPrimary === roleId) {
     const fallback = nextRoles.find((r) => !r.archived && r.enabled);
     nextPrimary = fallback?.id ?? null;
+    if (nextPrimary) {
+      nextRoles = syncReportsToOnCoordinatorChange(nextRoles, roleId, nextPrimary);
+    }
   }
 
   const reassignedTaskIds = activeForRole.map((t) => t.task_id);
@@ -333,13 +362,16 @@ export function deleteRolePermanentlyInTeam(
     }
   }
 
-  const nextRoles = existing
+  let nextRoles = existing
     .filter((r) => r.id !== roleId)
     .map((r, idx) => ({ ...r, order: idx }));
   let nextPrimary = team.primary_coordinator_id;
   if (nextPrimary === roleId) {
     const fallback = nextRoles.find((r) => !r.archived && r.enabled) ?? nextRoles[0];
     nextPrimary = fallback?.id ?? null;
+    if (nextPrimary) {
+      nextRoles = syncReportsToOnCoordinatorChange(nextRoles, roleId, nextPrimary);
+    }
   }
 
   return {

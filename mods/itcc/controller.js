@@ -41,7 +41,7 @@ import {
   focusAgentSession,
 } from "./runtime.js";
 import { appendActivityEvent, EVIDENCE_TYPES } from "./activity.js";
-import { deliverInterAgentMessage } from "./comms.js";
+import { deliverInterAgentMessage, buildCompletionRelayMessage } from "./comms.js";
 import {
   createOrchestrationTask,
   updateTaskState,
@@ -1072,8 +1072,143 @@ export async function switchWorkspaceByProjectNameAction(projectName) {
   return { ok: true, workspace: null };
 }
 
+const pendingBootstrapBySession = new Map();
+const lastCompletionRelayByKey = new Map();
+const COMPLETION_RELAY_COOLDOWN_MS = 15000;
+
+function resolveCoordinatorRoleId(projectId = null) {
+  const team = getActiveProjectTeam(projectId);
+  const coord = getPrimaryCoordinator(team);
+  return coord?.id ?? team?.primary_coordinator_id ?? "tech-leader";
+}
+
+function resolveCoordinatorSession(snapshot = null, projectId = null) {
+  const rt = snapshot ?? getLiveRuntime();
+  const coordinatorId = resolveCoordinatorRoleId(projectId);
+  return {
+    coordinatorId,
+    sessionId: rt?.[coordinatorId]?.sessionId ?? null,
+    runtime: rt?.[coordinatorId] ?? null,
+  };
+}
+
+async function flushPendingBootstrap(sessionId) {
+  const entry = pendingBootstrapBySession.get(sessionId);
+  if (!entry) return false;
+  const rt = getLiveRuntime()[entry.roleId];
+  if (rt?.sessionId && rt.sessionId !== sessionId) {
+    pendingBootstrapBySession.delete(sessionId);
+    return false;
+  }
+  if (rt?.status === "awaiting_input" || rt?.rawStatus === "blocked") {
+    return false;
+  }
+  pendingBootstrapBySession.delete(sessionId);
+  try {
+    const res = await hc(["send", sessionId, entry.prompt]);
+    return Boolean(res && res.code === 0);
+  } catch {
+    return false;
+  }
+}
+
+async function relayAgentCompletionToCoordinator({
+  eventProject,
+  agentId,
+  sessionId,
+  executionStatus,
+  outputSnippet = "",
+  snapshot = null,
+}) {
+  if (!agentId || !sessionId) return { ok: false, skipped: true };
+  const team = getActiveProjectTeam(eventProject);
+  const coord = getPrimaryCoordinator(team);
+  const coordId = coord?.id ?? team?.primary_coordinator_id ?? null;
+  if (!coordId || coordId === agentId) return { ok: false, skipped: true };
+
+  const rtMap = snapshot ?? getLiveRuntime();
+  const coordRt = rtMap?.[coordId] ?? null;
+  const coordSession = coordRt?.sessionId ?? null;
+  if (!coordSession) return { ok: false, skipped: true };
+  if (coordRt?.status === "awaiting_input" || coordRt?.rawStatus === "blocked") {
+    return { ok: false, skipped: true, reason: "coordinator_awaiting_input" };
+  }
+
+  const now = Date.now();
+  const relayKey = `${eventProject}:${agentId}:${sessionId}`;
+  const lastAt = lastCompletionRelayByKey.get(relayKey) ?? 0;
+  if (now - lastAt < COMPLETION_RELAY_COOLDOWN_MS) {
+    return { ok: false, skipped: true, reason: "cooldown" };
+  }
+
+  // Skip auto-relay if a structured/final report from this agent was already ingested recently.
+  const wl = getWorklogStore();
+  const recentReport = (wl.conversations ?? []).some((c) => {
+    if (c.sender !== agentId || c.kind !== "final_report") return false;
+    const ts = Date.parse(c.timestamp ?? "") || 0;
+    return now - ts < COMPLETION_RELAY_COOLDOWN_MS;
+  });
+  if (recentReport) {
+    return { ok: false, skipped: true, reason: "already_reported" };
+  }
+
+  const activeTasks = getTasksStore().tasks.filter(
+    (t) =>
+      t.project_id === eventProject &&
+      !t.archived &&
+      (t.status === "in_progress" || t.status === "in_review") &&
+      (t.assigned_agent === agentId || t.reviewer === agentId || t.current_executing_agent === agentId),
+  );
+  const relatedTaskId = activeTasks[0]?.task_id ?? null;
+  const agentRole = (team?.roles ?? []).find((r) => r.id === agentId);
+
+  const wireText = buildCompletionRelayMessage({
+    agentId,
+    agentName: agentRole?.name ?? agentId,
+    sessionId,
+    projectId: eventProject,
+    taskId: relatedTaskId,
+    executionStatus: executionStatus || "completed",
+    outputSnippet,
+  });
+
+  lastCompletionRelayByKey.set(relayKey, now);
+  try {
+    const res = await hc(["send", coordSession, wireText]);
+    if (res && res.code === 0) {
+      await recordActivity({
+        project_id: eventProject,
+        agent_id: agentId,
+        session_id: sessionId,
+        task_id: relatedTaskId,
+        event_type: "agent_completed",
+        description: `Auto-relayed completion of ${agentId} (${sessionId}) to coordinator ${coordId} (${coordSession}).`,
+        execution_status: executionStatus || "completed",
+        source_reference: `hc:${coordSession}`,
+        evidence_type: EVIDENCE_TYPES.SYSTEM_ORCHESTRATION,
+      });
+      return { ok: true, coordId, coordSession, taskId: relatedTaskId };
+    }
+    return { ok: false, error: res?.stderr || res?.stdout || "hc send failed" };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? String(err) };
+  }
+}
+
 export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
   const fallbackProject = resolveProject(shared("itcc.project"));
+
+  // Deliver queued bootstrap prompts for non-agy providers as soon as their terminal is idle.
+  if (pendingBootstrapBySession.size > 0 && nextSnapshot) {
+    for (const [sid, entry] of [...pendingBootstrapBySession.entries()]) {
+      const rt = nextSnapshot[entry.roleId];
+      if (!rt || rt.sessionId !== sid) continue;
+      if (rt.status === "idle" || rt.status === "completed") {
+        await flushPendingBootstrap(sid);
+      }
+    }
+  }
+
   const emitted = detectRuntimeTransitions(prevSnapshot, nextSnapshot, fallbackProject);
   for (const evt of emitted) {
     const eventProject = resolveBackgroundEventProject(evt, fallbackProject);
@@ -1110,7 +1245,20 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         verified: true,
       });
     } else if (scopedEvt.event_type === "agent_completed" || scopedEvt.event_type === "agent_stopped") {
+      if (scopedEvt.event_type === "agent_stopped" && scopedEvt.session_id) {
+        pendingBootstrapBySession.delete(scopedEvt.session_id);
+      }
       const doneSnippet = scopedEvt.session_id ? await readLatestTerminalOutput(scopedEvt.session_id) : "";
+      if (scopedEvt.event_type === "agent_completed" && scopedEvt.session_id) {
+        await relayAgentCompletionToCoordinator({
+          eventProject,
+          agentId: scopedEvt.agent_id,
+          sessionId: scopedEvt.session_id,
+          executionStatus: scopedEvt.execution_status,
+          outputSnippet: doneSnippet,
+          snapshot: nextSnapshot,
+        });
+      }
       await triggerAutomaticLearningAction({
         trigger: LEARNING_TRIGGERS.SESSION_COMPLETED,
         projectId: eventProject,
@@ -1332,6 +1480,11 @@ export async function launchRole(roleId, opts = {}) {
   const sep = home.includes("\\") ? "\\" : "/";
   const itccDataDir = home ? `${home}${sep}data${sep}itcc` : null;
 
+  const liveSnapshot = getLiveRuntime();
+  const coord = getPrimaryCoordinator(team);
+  const coordId = coord?.id ?? team.primary_coordinator_id ?? null;
+  const coordinatorSessionId = coordId ? liveSnapshot[coordId]?.sessionId ?? null : null;
+
   const res = await startAgentSession({
     roleCfg: role,
     currentRuntime: runtime,
@@ -1339,6 +1492,8 @@ export async function launchRole(roleId, opts = {}) {
     workspaceId: activeWs?.workspace_id ?? null,
     workspaceName: activeWs?.name ?? project,
     teamRoles: team.roles ?? [],
+    primaryCoordinatorId: coordId,
+    coordinatorSessionId,
     dataDir: itccDataDir,
     cwdOverride: effectiveCwdOverride,
     initialTask: opts.initialTask ?? null,
@@ -1354,6 +1509,19 @@ export async function launchRole(roleId, opts = {}) {
   if (res.ok) {
     if (!checking() && opts.attach !== false) {
       run("terminal.keep", { terminal: res.sessionId, place: "tab" });
+    }
+    if (!res.bootstrapDeliveredViaFlag && res.bootstrapPrompt && res.sessionId) {
+      pendingBootstrapBySession.set(res.sessionId, {
+        prompt: res.bootstrapPrompt,
+        roleId,
+        projectId: project,
+        queuedAt: Date.now(),
+      });
+      if (!checking() && typeof setTimeout === "function") {
+        setTimeout(() => {
+          flushPendingBootstrap(res.sessionId).catch(() => {});
+        }, 2500);
+      }
     }
     await recordActivity({
       project_id: project,
@@ -1491,14 +1659,19 @@ export async function delegateTaskToRole({
     buildTaskActivityEvent(
       task,
       "task_assigned",
-      `${assignedBy} assigned "${task.title}" to ${assignedTo}.`,
+      `${effectiveSender} assigned "${task.title}" to ${assignedTo}.`,
       task.status,
     ),
   );
 
   let snapshot = getLiveRuntime();
   let targetSession = snapshot[assignedTo]?.sessionId ?? null;
-  const leadSession = snapshot["tech-leader"]?.sessionId ?? null;
+  const { sessionId: coordSession } = resolveCoordinatorSession(snapshot, project);
+  const leadSession =
+    (effectiveSender && effectiveSender !== "product-owner"
+      ? snapshot[effectiveSender]?.sessionId
+      : null) ??
+    coordSession;
   const effectiveCwd = worktreePath || snapshot[assignedTo]?.cwd || null;
 
   // Create grouped Work History record immediately.
@@ -1510,7 +1683,7 @@ export async function delegateTaskToRole({
     objective: task.objective,
     instruction: objective,
     agent_id: assignedTo,
-    assigned_by: assignedBy,
+    assigned_by: effectiveSender,
     session_id: targetSession,
     cwd: effectiveCwd,
     started_at: task.started_at,
@@ -1519,7 +1692,7 @@ export async function delegateTaskToRole({
       {
         timestamp: task.started_at,
         kind: "delegation",
-        description: `Assigned by ${assignedBy} to ${assignedTo}.`,
+        description: `Assigned by ${effectiveSender} to ${assignedTo}.`,
         evidence_type: EVIDENCE_TYPES.SYSTEM_ORCHESTRATION,
         source_reference: `task:${task.task_id}`,
       },
@@ -1531,8 +1704,8 @@ export async function delegateTaskToRole({
     agent_id: assignedTo,
     session_id: targetSession,
     task_id: task.task_id,
-    kind: assignedBy === "product-owner" ? "user_prompt" : "task_delegation",
-    sender: assignedBy,
+    kind: effectiveSender === "product-owner" ? "user_prompt" : "task_delegation",
+    sender: effectiveSender,
     recipient: assignedTo,
     content: objective,
     delivery_status: "pending",
@@ -1579,7 +1752,7 @@ export async function delegateTaskToRole({
   const delivered = await deliverInterAgentMessage({
     messages: nextMessages,
     input: {
-      sender_agent: assignedBy,
+      sender_agent: effectiveSender,
       recipient_agent: assignedTo,
       project_id: project,
       task_id: task.task_id,
@@ -1734,7 +1907,7 @@ export async function ingestAgentReport({ agentId, taskId = null, reportText, se
     task_id: resolvedTaskId,
     kind: convKind,
     sender: agentId,
-    recipient: "tech-leader",
+    recipient: resolveCoordinatorRoleId(project),
     content: parsed?.summary ?? reportText,
     delivery_status: "received",
     evidence_type: EVIDENCE_TYPES.AGENT_REPORTED,
@@ -2052,10 +2225,11 @@ export async function startKanbanTaskAction(taskId) {
       ? ` Acceptance criteria: ${task.acceptance_criteria.join("; ")}.`
       : "";
 
+  const coordId = resolveCoordinatorRoleId(task.project_id);
   const delegated = await delegateTaskToRole({
     title: task.title,
     objective: `${task.description || task.title}${criteriaText}${manifestHint}`,
-    assignedBy: "tech-leader",
+    assignedBy: coordId,
     assignedTo: task.assigned_agent,
   });
 
@@ -2084,7 +2258,7 @@ export async function startKanbanTaskAction(taskId) {
     objective: task.description || task.title,
     instruction: `${task.description || task.title}${criteriaText}`,
     agent_id: task.assigned_agent,
-    assigned_by: "tech-leader",
+    assigned_by: coordId,
     session_id: delegated.sessionId ?? null,
     status: "in_progress",
   });
@@ -2131,12 +2305,17 @@ export async function submitKanbanTaskForReviewAction(taskId, implementationSumm
   const filesList = (workRec?.files_changed ?? []).map((f) => f.path).join(", ") || "none recorded";
 
   // Deliver review request for the SAME task_id if QA Reviewer is active.
-  const qaRt = getLiveRuntime()[reviewerId];
+  const runtimeSnapshot = getLiveRuntime();
+  const qaRt = runtimeSnapshot[reviewerId];
+  const { coordinatorId: coordId, sessionId: coordSession } = resolveCoordinatorSession(
+    runtimeSnapshot,
+    task.project_id,
+  );
   if (qaRt?.sessionId) {
     await deliverInterAgentMessage({
       messages: getOrchestrationStore().messages,
       input: {
-        sender_agent: "tech-leader",
+        sender_agent: coordId,
         recipient_agent: reviewerId,
         project_id: task.project_id,
         task_id: taskId,
@@ -2144,7 +2323,7 @@ export async function submitKanbanTaskForReviewAction(taskId, implementationSumm
         content: `Review ${taskId} (${task.title}, round ${currentRound}). Criteria: ${(task.acceptance_criteria ?? []).join("; ") || "match requirement"}. Summary: ${updatedTask.execution_result}. Files: ${filesList}.`,
       },
       targetAddress: qaRt.sessionId,
-      replyAddress: getLiveRuntime()["tech-leader"]?.sessionId ?? null,
+      replyAddress: coordSession,
       hcFn: hc,
     });
   }

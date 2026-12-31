@@ -264,14 +264,28 @@ export function buildRoleBootstrapPrompt({
   workspaceId = null,
   workspaceName = null,
   teamRoles = [],
+  primaryCoordinatorId = null,
+  coordinatorSessionId = null,
   dataDir = null,
   initialTask = null,
 }) {
   const wsLabel = workspaceName || projectId || "default";
-  const enabledRoster = (teamRoles ?? [])
-    .filter((r) => !r.archived && r.enabled)
+  const activeRoles = (teamRoles ?? []).filter((r) => !r.archived && r.enabled);
+  const enabledRoster = activeRoles
     .map((r) => `${r.id} (${r.name})`)
     .join(", ");
+
+  const coordRole =
+    activeRoles.find((r) => r.id === primaryCoordinatorId) ??
+    (roleCfg.reports_to && roleCfg.reports_to !== "product-owner"
+      ? activeRoles.find((r) => r.id === roleCfg.reports_to)
+      : null) ??
+    null;
+  const resolvedCoordId = coordRole?.id ?? primaryCoordinatorId ?? null;
+  const resolvedCoordName = coordRole?.name ?? resolvedCoordId ?? "Tech Leader";
+  const isCoordinator =
+    Boolean(resolvedCoordId && roleCfg.id === resolvedCoordId) ||
+    (!resolvedCoordId && roleCfg.reports_to === "product-owner");
 
   const itccDataDir = resolveItccDataDir(dataDir);
   const tasksPath = joinDataPath(itccDataDir, "tasks.v1.json");
@@ -293,6 +307,21 @@ export function buildRoleBootstrapPrompt({
     `To inspect live agents in this workspace, run: hc ls --json (check labels["itcc.workspace"] == "${workspaceId || ""}" or labels["itcc.project"] == "${projectId}").`,
     `To start or message a workspace agent, use hc run --bg --keep --label itcc.workspace=${workspaceId || ""} --label itcc.project="${projectId}" --label itcc.role=<role_id> --name <unique_name> -- <cmd> or hc send <address> "<msg>".`,
   ];
+  if (!isCoordinator && (resolvedCoordId || coordinatorSessionId)) {
+    const coordLabel = resolvedCoordId
+      ? `"${resolvedCoordName}" (role: ${resolvedCoordId}${coordinatorSessionId ? `, live session: ${coordinatorSessionId}` : ""})`
+      : `live session ${coordinatorSessionId}`;
+    lines.push(`Primary Coordinator / Tech Leader: ${coordLabel}.`);
+    if (coordinatorSessionId) {
+      lines.push(
+        `CRITICAL REPORTING RULE: Whenever you finish a task, hit a blocker, or need clarification, you MUST report back to your Tech Leader via: hc send ${coordinatorSessionId} "[ITCC RESULT_REPORT | task:<task_id or none> | status:completed|blocked | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <concise summary>".`,
+      );
+    } else {
+      lines.push(
+        `CRITICAL REPORTING RULE: Whenever you finish a task, hit a blocker, or need clarification, find your Tech Leader's live session via \`hc ls --json\` (matching labels["itcc.workspace"] == "${workspaceId || ""}" and labels["itcc.role"] == "${resolvedCoordId}") and report back via: hc send <coordinator_session> "[ITCC RESULT_REPORT | task:<task_id or none> | status:completed|blocked | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <concise summary>".`,
+      );
+    }
+  }
   if (roleCfg.instructions) {
     lines.push(`Role instructions: ${roleCfg.instructions}`);
   }
@@ -314,6 +343,8 @@ export async function startAgentSession({
   workspaceId = null,
   workspaceName = null,
   teamRoles = [],
+  primaryCoordinatorId = null,
+  coordinatorSessionId = null,
   dataDir = null,
   componentId = null,
   cwdOverride = null,
@@ -396,16 +427,19 @@ export async function startAgentSession({
 
   args.push("--", ...built.argv);
   const provider = getProvider(roleCfg.provider);
-  if (provider?.interactivePromptFlag) {
-    const bootstrap = buildRoleBootstrapPrompt({
-      roleCfg,
-      projectId,
-      workspaceId,
-      workspaceName,
-      teamRoles,
-      dataDir,
-      initialTask,
-    });
+  const bootstrap = buildRoleBootstrapPrompt({
+    roleCfg,
+    projectId,
+    workspaceId,
+    workspaceName,
+    teamRoles,
+    primaryCoordinatorId,
+    coordinatorSessionId,
+    dataDir,
+    initialTask,
+  });
+  const bootstrapDeliveredViaFlag = Boolean(provider?.interactivePromptFlag);
+  if (bootstrapDeliveredViaFlag) {
     args.push(provider.interactivePromptFlag, bootstrap);
   } else if (initialTask) {
     args.push(initialTask);
@@ -432,6 +466,8 @@ export async function startAgentSession({
       sessionName,
       executablePath: probe.path,
       firstMessage: parsed?.first_message ?? null,
+      bootstrapPrompt: bootstrap,
+      bootstrapDeliveredViaFlag,
     };
   } catch (err) {
     return { ok: false, error: redactSensitive(err?.message ?? String(err)) };

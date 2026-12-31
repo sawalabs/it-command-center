@@ -101,6 +101,30 @@ export function formatWireMessage(record, replyAddress = null) {
 }
 
 /**
+ * Formats an automatic system completion relay sent to the active coordinator
+ * when a worker session transitions to completed/idle without sending an explicit report.
+ */
+export function buildCompletionRelayMessage({
+  agentId,
+  agentName = null,
+  sessionId,
+  projectId,
+  taskId = null,
+  executionStatus = "completed",
+  outputSnippet = "",
+}) {
+  const label = agentName && agentName !== agentId ? `${agentName} (${agentId})` : agentId;
+  const cleanedSnippet = redactSensitive(String(outputSnippet ?? ""))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 280);
+  const tail = cleanedSnippet
+    ? ` Latest output: ${cleanedSnippet}`
+    : " Inspect its terminal or Kanban task to verify results.";
+  return `[ITCC AGENT_COMPLETED | agent:${agentId} | session:${sessionId ?? "unknown"} | task:${taskId ?? "none"} | project:${projectId}] ${label} finished (${executionStatus}).${tail}`;
+}
+
+/**
  * Sends a structured message to a live Herdr terminal using the `hc` CLI adapter.
  * Never uses `--force` so blocked/approval-waiting terminals are respected.
  */
