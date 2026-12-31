@@ -64,6 +64,16 @@ export const THEMES = {
 
 export const THEME_ORDER = ["slate-terminal", "darcula"];
 
+export const DEFAULT_APPROVAL_SHORTCUTS = {
+  openCenter: "Ctrl+Shift+A",
+  startReview: "Ctrl+Shift+R",
+  nextRequest: "Alt+Right",
+  prevRequest: "Alt+Left",
+  focusTerminal: "Alt+F",
+  skipRequest: "Alt+S",
+  exitQueue: "Escape",
+};
+
 export const DEFAULT_APPEARANCE = {
   theme: "slate-terminal",
   fontSize: 13,
@@ -71,6 +81,13 @@ export const DEFAULT_APPEARANCE = {
   borderIntensity: "normal",  // subtle | normal | chalk
   chalkTextureIntensity: 0,   // 0 | 0.04 | 0.08
   panelDensity: "standard",   // compact | standard
+  approvalAutoFocusNext: false,
+  approvalRestorePreviousTerminal: true,
+  approvalNotificationSound: true,
+  approvalShowPendingCount: true,
+  approvalQueueSorting: "oldest_first", // oldest_first | highest_risk | agent
+  approvalShowAllWorkspaces: false,
+  approvalShortcuts: { ...DEFAULT_APPROVAL_SHORTCUTS },
 };
 
 export function getAppearanceSettings() {

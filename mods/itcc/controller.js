@@ -73,6 +73,7 @@ import {
   unarchiveKanbanTask,
   consolidateDuplicateReviewTask,
   linkWorkHistoryToTask,
+  hasTasksStoreChanged,
 } from "./task-service.js";
 import {
   ensureProjectTeam,
@@ -116,6 +117,7 @@ import {
   markAllNotificationsRead,
   updateNotificationPreferences,
   shouldDeliverAlert,
+  resolveApprovalNotifications,
 } from "./notification-service.js";
 import {
   createDefaultApprovalsStore,
@@ -125,6 +127,12 @@ import {
   recordApprovalExecutionOutcome,
   reconcileInterruptedApprovals,
   classifyAwaitingInput,
+  detectPendingTerminalRequest,
+  verifyNativeTerminalResolution,
+  skipApprovalRequest,
+  classifyApprovalRisk,
+  REQUEST_TYPES,
+  REQUEST_TYPE_LABELS,
   GOVERNANCE_TYPES,
   APPROVAL_STATES,
 } from "./approval-service.js";
@@ -906,7 +914,7 @@ export async function refreshExternalStores() {
   ]);
 
   const curTasks = getTasksStore();
-  if (tasks.updatedAt !== curTasks.updatedAt || tasks.tasks.length !== curTasks.tasks.length) {
+  if (hasTasksStoreChanged(tasks, curTasks)) {
     setShared("itcc.tasks", tasks);
   }
   const curMsgs = getMessagesStore();
@@ -1329,9 +1337,17 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         verified: true,
       });
     } else if (scopedEvt.event_type === "approval_requested" && scopedEvt.session_id) {
-      // Inspect available terminal context to distinguish Clarification Request vs Native Provider Permission.
+      // Inspect available terminal context to classify request type & separate Clarification vs Permission.
       const snippet = readTerminalSnippet(scopedEvt.session_id);
-      const inputKind = classifyAwaitingInput(snippet);
+      const rtInfo = nextSnapshot?.[scopedEvt.agent_id] ?? {};
+      const team = getActiveProjectTeam(eventProject);
+      const roleObj = (team.roles ?? []).find((r) => r.id === scopedEvt.agent_id);
+      const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+        (w) => w.name === eventProject || w.workspace_id === eventProject,
+      );
+      const detected = detectPendingTerminalRequest(snippet, {
+        working_directory: rtInfo.cwd || ws?.root_dir || "Unavailable",
+      });
       const activeTasks = getTasksStore().tasks.filter(
         (t) =>
           t.project_id === eventProject &&
@@ -1339,9 +1355,10 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
           t.status === "in_progress" &&
           (t.assigned_agent === scopedEvt.agent_id || t.current_executing_agent === scopedEvt.agent_id),
       );
-      const relatedTaskId = activeTasks[0]?.task_id ?? null;
+      const activeTask = activeTasks[0] ?? null;
+      const relatedTaskId = activeTask?.task_id ?? null;
 
-      if (inputKind === "clarification_question" || inputKind === "clarification") {
+      if (detected.is_clarification || detected.request_type === REQUEST_TYPES.CLARIFICATION_REQUEST) {
         // Clarification requests belong in Inbox + Notification Center, NOT as command permission approvals.
         await sendInboxMessageAction({
           projectId: eventProject,
@@ -1355,21 +1372,42 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
           deliverNow: false,
         });
       } else {
+        const riskEval = classifyApprovalRisk({
+          request_type: detected.request_type,
+          requested_operation: detected.requested_operation,
+          command_arguments: detected.command_arguments,
+          working_directory: detected.working_directory,
+          workspace_root: ws?.root_dir ?? null,
+        });
+        const typeLabel = REQUEST_TYPE_LABELS[detected.request_type] ?? "Permission Request";
         await createApprovalRequestAction({
           project_id: eventProject,
+          workspace_id: ws?.workspace_id ?? eventProject,
+          component_id: activeTask?.component_id ?? null,
           task_id: relatedTaskId,
           requesting_agent_id: scopedEvt.agent_id,
+          agent_role: roleObj?.name ?? scopedEvt.agent_id,
+          provider: roleObj?.provider ?? "Unknown",
           session_id: scopedEvt.session_id,
-          category: "other_permission",
+          category:
+            detected.request_type === REQUEST_TYPES.FILE_MODIFICATION
+              ? "file_workspace_access"
+              : "other_permission",
           governance_type: GOVERNANCE_TYPES.PROVIDER_PERMISSION,
-          input_kind: inputKind,
-          title: `${scopedEvt.agent_id} awaiting input (${inputKind.replace(/_/g, " ")})`,
+          request_type: detected.request_type,
+          input_kind: detected.input_kind,
+          title: `${roleObj?.name ?? scopedEvt.agent_id}: ${typeLabel}`,
           description:
             snippet ||
-            `Live session ${scopedEvt.session_id} reported OSC 7501 blocked/awaiting_input. Focus terminal to respond natively.`,
-          requested_action: `Native provider input (${inputKind.replace(/_/g, " ")}) in session ${scopedEvt.session_id}`,
+            `Live session ${scopedEvt.session_id} reported awaiting input. Focus terminal to respond natively.`,
+          requested_action: detected.requested_operation,
+          requested_operation: detected.requested_operation,
+          command_arguments: detected.command_arguments,
+          working_directory: detected.working_directory,
           requested_scope: eventProject,
-          risk_level: inputKind === "permission_approval" ? "high" : "medium",
+          risk_level: riskEval.risk_level,
+          risk_reason: riskEval.risk_reason,
+          detection_confidence: detected.detection_confidence,
           source_evidence: `hc:${scopedEvt.session_id}`,
           native_handoff_required: true,
         });
@@ -1377,7 +1415,115 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
     }
   }
 
+  // Verify resolution of any pending provider_permission approvals against live terminals.
+  await verifyPendingProviderApprovals();
+
   await runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force: emitted.length > 0 });
+}
+
+async function verifyPendingProviderApprovals() {
+  const aprStore = getApprovalsStore();
+  const pendingProvider = (aprStore.approvals ?? []).filter(
+    (a) =>
+      a.status === APPROVAL_STATES.PENDING &&
+      a.governance_type === GOVERNANCE_TYPES.PROVIDER_PERMISSION &&
+      a.session_id,
+  );
+  if (pendingProvider.length === 0) return;
+
+  const liveTerms = new Map((terminals() ?? []).map((t) => [t.address, t]));
+  let nextStore = aprStore;
+  let changed = false;
+  const resolvedItems = [];
+
+  for (const apr of pendingProvider) {
+    const term = liveTerms.get(apr.session_id) ?? null;
+    const snippet = term?.state === "live" ? readTerminalSnippet(apr.session_id) : "";
+    const ver = verifyNativeTerminalResolution({
+      approval: apr,
+      term,
+      terminalText: snippet,
+    });
+    if (!ver.resolved) continue;
+
+    changed = true;
+    const updatedApr = {
+      ...apr,
+      status: ver.nextStatus,
+      decision:
+        ver.nextStatus === APPROVAL_STATES.APPROVED || ver.nextStatus === APPROVAL_STATES.REJECTED
+          ? ver.nextStatus
+          : null,
+      decision_at: ver.decidedAt ?? new Date().toISOString(),
+      decision_maker: ver.crashed || ver.mutated ? "system" : "native-terminal",
+      resolution_evidence: ver.evidence,
+      execution_outcome:
+        ver.nextStatus === APPROVAL_STATES.APPROVED
+          ? "executed"
+          : ver.nextStatus === APPROVAL_STATES.EXPIRED || ver.nextStatus === APPROVAL_STATES.REJECTED
+            ? "not_executed"
+            : "pending",
+      execution_notes: ver.evidence,
+    };
+    nextStore = {
+      ...nextStore,
+      approvals: nextStore.approvals.map((a) =>
+        a.approval_id === apr.approval_id ? updatedApr : a,
+      ),
+    };
+    resolvedItems.push(updatedApr);
+  }
+
+  if (!changed) return;
+  await saveApprovals(nextStore);
+
+  let notifStore = getNotificationsStore();
+  let notifChanged = false;
+  for (const apr of resolvedItems) {
+    const resNotif = resolveApprovalNotifications(notifStore, apr.approval_id, apr.status);
+    if (resNotif.changed) {
+      notifStore = resNotif.store;
+      notifChanged = true;
+    }
+    const wl = getWorklogStore();
+    const nextExecs = appendExecutionRecord(wl.executions, {
+      project_id: apr.project_id,
+      agent_id: apr.requesting_agent_id,
+      session_id: apr.session_id,
+      task_id: apr.task_id,
+      kind: "approval_resolution",
+      summary: `Native approval ${apr.approval_id} -> ${apr.status}: ${apr.resolution_evidence ?? ""}`,
+      status: apr.status,
+      source_reference: `approval:${apr.approval_id}`,
+      evidence_type: EVIDENCE_TYPES.VERIFIED_RUNTIME,
+    }).executions;
+    await saveWorklog({ ...wl, executions: nextExecs });
+  }
+  if (notifChanged) {
+    setShared("itcc.notifications", notifStore);
+    await makeStore().save("notifications", notifStore);
+  }
+
+  // Trigger Auto Focus Next if a sequential review session is active.
+  if (shared("itcc.reviewSessionActive")) {
+    const appCfg = shared("itcc.appearance") ?? {};
+    if (appCfg.approvalAutoFocusNext) {
+      const remaining = (nextStore.approvals ?? []).filter(
+        (a) => a.status === APPROVAL_STATES.PENDING,
+      );
+      if (remaining.length > 0) {
+        const nextApr = remaining[0];
+        setShared("itcc.selectedApprovalId", nextApr.approval_id);
+        if (nextApr.session_id) {
+          focusApprovalTerminalAction(nextApr.approval_id);
+        }
+      } else if (appCfg.approvalRestorePreviousTerminal !== false) {
+        restoreTerminalFocusContext(shared("itcc.reviewSavedContext"));
+        setShared("itcc.reviewSessionActive", false);
+        setShared("itcc.reviewSavedContext", null);
+      }
+    }
+  }
 }
 
 async function saveProjectTeam(nextTeam, projectId = null) {
@@ -1647,6 +1793,64 @@ export function focusRole(roleId) {
   if (!runtime?.sessionId) return false;
   setShared("itcc.agent", roleId);
   return focusAgentSession(runtime, run, spaces());
+}
+
+export function captureTerminalFocusContext() {
+  const allSpaces = spaces() ?? [];
+  const activeSpace = allSpaces.find((s) => s.active) ?? null;
+  const activeTab = (activeSpace?.tabs ?? []).find((t) => t.active) ?? null;
+  const allPanes = panes() ?? [];
+  const focusedPane = allPanes.find((p) => p.focused) ?? null;
+  return {
+    nav: shared("itcc.nav") ?? "overview",
+    agent: shared("itcc.agent") ?? null,
+    spaceId: activeSpace?.id ?? null,
+    tabId: activeTab?.id ?? null,
+    paneId: focusedPane?.pane ?? null,
+    terminalId: focusedPane?.terminal ?? null,
+  };
+}
+
+export function restoreTerminalFocusContext(ctx) {
+  if (!ctx) return false;
+  if (ctx.nav) setShared("itcc.nav", ctx.nav);
+  if (ctx.agent) setShared("itcc.agent", ctx.agent);
+  if (ctx.spaceId) run("space.select", { id: ctx.spaceId });
+  if (ctx.tabId) run("tab.select", { id: ctx.tabId });
+  if (ctx.paneId) {
+    run("pane.focus", { pane: ctx.paneId });
+  } else if (ctx.terminalId) {
+    run("pane.focus", { terminal: ctx.terminalId });
+  }
+  return true;
+}
+
+export function focusApprovalTerminalAction(approvalId) {
+  const apr = getApprovalsStore().approvals.find((a) => a.approval_id === approvalId);
+  if (!apr) return { ok: false, error: "Approval not found." };
+  if (!apr.session_id) {
+    return { ok: false, error: "No terminal session associated with this request." };
+  }
+  const allPanes = panes() ?? [];
+  const paneInfo = allPanes.find((p) => p.terminal === apr.session_id) ?? null;
+  const ok = focusAgentSession(
+    {
+      sessionId: apr.session_id,
+      hasPane: Boolean(paneInfo),
+      paneId: paneInfo?.pane ?? null,
+      tabId: paneInfo?.tab ?? null,
+    },
+    run,
+    spaces(),
+  );
+  return { ok, sessionId: apr.session_id };
+}
+
+export async function skipCentralApprovalAction(approvalId) {
+  const res = skipApprovalRequest(getApprovalsStore(), approvalId);
+  if (!res.ok) return res;
+  await saveApprovals(res.store);
+  return { ok: true, approval: res.approval };
 }
 
 /**
@@ -3044,6 +3248,13 @@ export async function decideCentralApprovalAction(approvalId, { decision, feedba
 
   const apr = res.approval;
 
+  // Mark any unread notifications for this approval as resolved.
+  const resNotif = resolveApprovalNotifications(getNotificationsStore(), apr.approval_id, decision);
+  if (resNotif.changed) {
+    setShared("itcc.notifications", resNotif.store);
+    await makeStore().save("notifications", resNotif.store);
+  }
+
   // Synchronize with Kanban task when applicable (without creating duplicate tasks).
   if (apr.task_id) {
     if (apr.category === "task_result" && (decision === APPROVAL_STATES.APPROVED || decision === APPROVAL_STATES.REJECTED)) {
@@ -4068,10 +4279,17 @@ export async function runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force 
     }
 
     // 3. Evidence-based stall evaluation
+    const hasPendingApr = (getApprovalsStore()?.approvals ?? []).some(
+      (a) =>
+        a.status === APPROVAL_STATES.PENDING &&
+        a.requesting_agent_id === role.id &&
+        (a.project_id === project || a.workspace_id === wsId),
+    );
     const stall = evaluateStallSignal({
       runtimeSnapshot: rt,
       heartbeat: updatedBeat,
       activeTask,
+      hasPendingApproval: hasPendingApr,
       config: hStore.config,
       nowMs,
     });

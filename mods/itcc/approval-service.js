@@ -5,6 +5,8 @@
 // and action/scope mutation after request creation.
 
 import { redactSensitive } from "./security.js";
+import { classifyCommandRisk } from "./security-center-service.js";
+import { getProviderCapabilities } from "./providers.js";
 import { SCHEMA_VERSION } from "./storage.js";
 
 export const APPROVAL_CATEGORIES = [
@@ -24,11 +26,35 @@ export const APPROVAL_STATES = {
   PENDING: "pending",
   APPROVED: "approved",
   REJECTED: "rejected",
+  SKIPPED: "skipped",
   CHANGES_REQUESTED: "changes_requested",
   CANCELLED: "cancelled",
   EXPIRED: "expired",
+  RESOLUTION_UNKNOWN: "resolution_unknown",
   EXECUTED: "executed",
   FAILED: "failed",
+};
+
+export const REQUEST_TYPES = {
+  COMMAND_EXECUTION: "command_execution",
+  FILE_MODIFICATION: "file_modification",
+  WORKSPACE_TRUST: "workspace_trust",
+  SECURITY_APPROVAL: "security_approval",
+  AGENT_RECOVERY: "agent_recovery",
+  PRODUCT_ACCEPTANCE: "product_acceptance",
+  CLARIFICATION_REQUEST: "clarification_request",
+  UNKNOWN_INPUT: "unknown_input",
+};
+
+export const REQUEST_TYPE_LABELS = {
+  command_execution: "Command Execution Permission",
+  file_modification: "File Modification Permission",
+  workspace_trust: "Workspace Trust Permission",
+  security_approval: "Security Approval",
+  agent_recovery: "Agent Recovery Approval",
+  product_acceptance: "Product Owner Task Acceptance",
+  clarification_request: "Clarification Request",
+  unknown_input: "Unknown Input Request",
 };
 
 export const GOVERNANCE_TYPES = {
@@ -45,12 +71,13 @@ export const AWAITING_INPUT_KINDS = {
   OTHER_INTERACTIVE_INPUT: "other_interactive_input",
 };
 
-export const RISK_LEVELS = ["low", "medium", "high", "critical"];
+export const RISK_LEVELS = ["low", "medium", "high", "critical", "unknown"];
 
 const VALID_CATEGORIES = new Set(APPROVAL_CATEGORIES);
 const VALID_STATES = new Set(Object.values(APPROVAL_STATES));
 const VALID_RISKS = new Set(RISK_LEVELS);
 const VALID_GOV = new Set(Object.values(GOVERNANCE_TYPES));
+const VALID_REQUEST_TYPES = new Set(Object.values(REQUEST_TYPES));
 
 let aprSeq = 0;
 
@@ -111,6 +138,147 @@ export function classifyAwaitingInput(contextText = "") {
   return AWAITING_INPUT_KINDS.OTHER_INTERACTIVE_INPUT;
 }
 
+/**
+ * Extracts structured pending request details from terminal text + runtime metadata.
+ * Uses "Unknown" or "Unavailable" when details cannot be reliably obtained.
+ * Never fabricates command arguments or treats every input as a command permission.
+ */
+export function detectPendingTerminalRequest(contextText = "", meta = {}) {
+  const raw = redactSensitive(String(contextText ?? "").trim());
+  const lower = raw.toLowerCase();
+  const workingDir = meta.working_directory
+    ? redactSensitive(String(meta.working_directory))
+    : "Unavailable";
+
+  if (!raw) {
+    return {
+      request_type: REQUEST_TYPES.UNKNOWN_INPUT,
+      input_kind: AWAITING_INPUT_KINDS.OTHER_INTERACTIVE_INPUT,
+      requested_operation: "Unknown",
+      command_arguments: "Unavailable",
+      working_directory: workingDir,
+      detection_confidence: "low",
+      is_clarification: false,
+    };
+  }
+
+  if (/(trust this folder|trust workspace|workspace trust|do you trust the authors)/i.test(lower)) {
+    return {
+      request_type: REQUEST_TYPES.WORKSPACE_TRUST,
+      input_kind: AWAITING_INPUT_KINDS.WORKSPACE_TRUST,
+      requested_operation: "Workspace Trust confirmation",
+      command_arguments: "Unavailable",
+      working_directory: workingDir,
+      detection_confidence: "high",
+      is_clarification: false,
+    };
+  }
+
+  if (/(write file|edit file|modify file|delete file|create file|apply patch|overwrite)/i.test(lower)) {
+    const fileMatch = raw.match(/(?:write|edit|modify|delete|create|overwrite)\s+(?:file\s+)?([^\s\n]+)/i);
+    return {
+      request_type: REQUEST_TYPES.FILE_MODIFICATION,
+      input_kind: AWAITING_INPUT_KINDS.PERMISSION_APPROVAL,
+      requested_operation: fileMatch ? `Modify ${fileMatch[1]}` : "File modification prompt",
+      command_arguments: fileMatch?.[1] ?? "Unavailable",
+      working_directory: workingDir,
+      detection_confidence: fileMatch ? "high" : "medium",
+      is_clarification: false,
+    };
+  }
+
+  const hasPermVerb =
+    /(allow|approve|permission|confirm running|run command|execute|\[y\/n\]|\(y\/n\)|allow once|always allow|deny)/i.test(
+      lower,
+    );
+  const cmdMatch =
+    raw.match(/(?:run|execute|command|cmd)\s*:\s*(.+)/i) ??
+    raw.match(/^\s*\$\s+(.+)$/m) ??
+    raw.match(/\b((?:npm|pnpm|yarn|node|git|cargo|pytest|python|pwsh|powershell|rm|mkdir|cp|mv)\s+[^\n]+)/i);
+
+  if (hasPermVerb || cmdMatch) {
+    const fullCmd = cmdMatch ? cmdMatch[1].trim() : "Unknown";
+    const parts = fullCmd !== "Unknown" ? fullCmd.split(/\s+/) : [];
+    const argsStr = parts.length > 1 ? parts.slice(1).join(" ") : "Unavailable";
+    return {
+      request_type: REQUEST_TYPES.COMMAND_EXECUTION,
+      input_kind: AWAITING_INPUT_KINDS.PERMISSION_APPROVAL,
+      requested_operation: fullCmd,
+      command_arguments: argsStr,
+      working_directory: workingDir,
+      detection_confidence: cmdMatch && hasPermVerb ? "high" : "medium",
+      is_clarification: false,
+    };
+  }
+
+  if (/(clarif|which option|would you like|please specify|ambiguous|\?)/i.test(lower)) {
+    return {
+      request_type: REQUEST_TYPES.CLARIFICATION_REQUEST,
+      input_kind: AWAITING_INPUT_KINDS.CLARIFICATION_QUESTION,
+      requested_operation: raw.split(/\r?\n/).slice(-1)[0]?.slice(0, 140) || "Clarification needed",
+      command_arguments: "Unavailable",
+      working_directory: workingDir,
+      detection_confidence: "medium",
+      is_clarification: true,
+    };
+  }
+
+  return {
+    request_type: REQUEST_TYPES.UNKNOWN_INPUT,
+    input_kind: classifyAwaitingInput(raw),
+    requested_operation: raw.split(/\r?\n/).slice(-1)[0]?.slice(0, 140) || "Unknown",
+    command_arguments: "Unavailable",
+    working_directory: workingDir,
+    detection_confidence: "low",
+    is_clarification: false,
+  };
+}
+
+/**
+ * Classifies approval risk by inspecting operation, arguments, working directory,
+ * and workspace boundary. Advisory only; never bypasses native permissions.
+ */
+export function classifyApprovalRisk({
+  request_type,
+  category,
+  requested_operation,
+  command_arguments,
+  working_directory,
+  workspace_root = null,
+} = {}) {
+  const op = String(requested_operation ?? "").trim();
+  if (!op || op === "Unknown" || op === "Unavailable") {
+    if (request_type === REQUEST_TYPES.SECURITY_APPROVAL) {
+      return { risk_level: "high", risk_reason: "Security approval requires explicit review." };
+    }
+    if (request_type === REQUEST_TYPES.PRODUCT_ACCEPTANCE || category === "task_result") {
+      return { risk_level: "low", risk_reason: "Product Owner task acceptance gate." };
+    }
+    return { risk_level: "unknown", risk_reason: "Exact operation could not be extracted." };
+  }
+
+  if (request_type === REQUEST_TYPES.PRODUCT_ACCEPTANCE || category === "task_result") {
+    return { risk_level: "low", risk_reason: "Product Owner task acceptance gate." };
+  }
+  if (request_type === REQUEST_TYPES.AGENT_RECOVERY) {
+    return { risk_level: "medium", risk_reason: "Agent recovery action affects live session state." };
+  }
+
+  const fullCmd =
+    command_arguments && command_arguments !== "Unavailable" && !op.includes(command_arguments)
+      ? `${op} ${command_arguments}`
+      : op;
+  const cmdRisk = classifyCommandRisk(fullCmd, {
+    workspaceRoot: workspace_root || (working_directory && working_directory !== "Unavailable" ? working_directory : null),
+    executionPath: "itcc_controlled",
+  });
+
+  return {
+    risk_level: VALID_RISKS.has(cmdRisk.risk_level) ? cmdRisk.risk_level : "unknown",
+    risk_reason: (cmdRisk.reasons ?? []).join(" ") || "Inspected operation and arguments.",
+  };
+}
+
 export function createDefaultApprovalsStore() {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -141,9 +309,6 @@ export function normalizeApprovalRecord(input) {
       : input?.native_handoff_required
         ? GOVERNANCE_TYPES.PROVIDER_PERMISSION
         : GOVERNANCE_TYPES.PLATFORM_WORKFLOW;
-  const risk = VALID_RISKS.has(input?.risk_level)
-    ? input.risk_level
-    : defaultRiskForCategory(category);
   const requestedAction = redactSensitive(input?.requested_action ?? input?.summary ?? "");
   const commandDetails = input?.command_details ? redactSensitive(input.command_details) : null;
   const requestedScope = redactSensitive(input?.requested_scope ?? input?.project_id ?? "workspace");
@@ -163,30 +328,68 @@ export function normalizeApprovalRecord(input) {
       task_id: taskId,
     });
 
+  const requestType = VALID_REQUEST_TYPES.has(input?.request_type)
+    ? input.request_type
+    : inferRequestType({ category, governance, input_kind: input?.input_kind, source_evidence: input?.source_evidence });
+  const requestedOperation = redactSensitive(
+    input?.requested_operation ?? input?.command_details ?? input?.requested_action ?? input?.summary ?? "Unknown",
+  ) || "Unknown";
+  const commandArguments = input?.command_arguments
+    ? redactSensitive(String(input.command_arguments))
+    : "Unavailable";
+  const workingDirectory = input?.working_directory
+    ? redactSensitive(String(input.working_directory))
+    : "Unavailable";
+  const riskEval = input?.risk_reason
+    ? { risk_level: VALID_RISKS.has(input?.risk_level) ? input.risk_level : "unknown", risk_reason: redactSensitive(String(input.risk_reason)) }
+    : classifyApprovalRisk({
+        request_type: requestType,
+        category,
+        requested_operation: requestedOperation,
+        command_arguments: commandArguments,
+        working_directory: workingDirectory,
+      });
+  const risk = VALID_RISKS.has(input?.risk_level) ? input.risk_level : riskEval.risk_level;
+  const riskReason = redactSensitive(String(input?.risk_reason ?? riskEval.risk_reason ?? "Unavailable"));
+
   return {
     approval_id: input?.approval_id ?? createCentralApprovalId(Date.parse(ts) || Date.now()),
     project_id: String(input?.project_id ?? "default"),
     workspace_id: input?.workspace_id ? String(input.workspace_id) : String(input?.project_id ?? "default"),
+    component_id: input?.component_id ? String(input.component_id) : null,
     task_id: taskId,
     implementation_revision:
       Number.isFinite(Number(input?.implementation_revision))
         ? Number(input.implementation_revision)
         : null,
     requesting_agent_id: String(input?.requesting_agent_id ?? input?.agent_id ?? "tech-leader"),
+    agent_role: String(input?.agent_role ?? input?.requesting_agent_id ?? input?.agent_id ?? "Unknown"),
+    provider: String(input?.provider ?? (governance === GOVERNANCE_TYPES.PROVIDER_PERMISSION ? "Unknown" : "itcc_internal")),
     session_id: sessionId,
     category,
     governance_type: governance,
+    request_type: requestType,
     input_kind: input?.input_kind ?? null,
     title: redactSensitive(input?.title ?? `Approval: ${category.replace(/_/g, " ")}`),
     description: redactSensitive(input?.description ?? input?.summary ?? ""),
     requested_action: requestedAction,
+    requested_operation: requestedOperation,
+    command_arguments: commandArguments,
+    working_directory: workingDirectory,
     command_details: commandDetails,
     requested_scope: requestedScope,
     affected_resources: Array.isArray(input?.affected_resources)
       ? input.affected_resources.map((r) => redactSensitive(r))
       : [],
     risk_level: risk,
+    risk_reason: riskReason,
+    detection_confidence: ["high", "medium", "low", "unknown"].includes(input?.detection_confidence)
+      ? input.detection_confidence
+      : governance === GOVERNANCE_TYPES.PROVIDER_PERMISSION
+        ? "medium"
+        : "high",
     source_evidence: input?.source_evidence ? redactSensitive(input.source_evidence) : null,
+    resolution_evidence: input?.resolution_evidence ? redactSensitive(input.resolution_evidence) : null,
     action_fingerprint: fingerprint,
     status,
     created_at: ts,
@@ -198,7 +401,34 @@ export function normalizeApprovalRecord(input) {
     execution_outcome: input?.execution_outcome ?? (status === "executed" ? "executed" : status === "failed" ? "failed" : "pending"),
     execution_notes: input?.execution_notes ? redactSensitive(input.execution_notes) : null,
     native_handoff_required: Boolean(input?.native_handoff_required),
+    skip_count: Number.isFinite(Number(input?.skip_count)) ? Number(input.skip_count) : 0,
+    skipped_at: input?.skipped_at ?? null,
   };
+}
+
+function inferRequestType({ category, governance, input_kind, source_evidence }) {
+  if (category === "task_result" || governance === GOVERNANCE_TYPES.TASK_RESULT) {
+    return REQUEST_TYPES.PRODUCT_ACCEPTANCE;
+  }
+  if (typeof source_evidence === "string" && source_evidence.startsWith("incident:")) {
+    return REQUEST_TYPES.AGENT_RECOVERY;
+  }
+  if (category === "deployment_request" || category === "git_operation" || category === "sensitive_command") {
+    return REQUEST_TYPES.SECURITY_APPROVAL;
+  }
+  if (input_kind === AWAITING_INPUT_KINDS.WORKSPACE_TRUST) {
+    return REQUEST_TYPES.WORKSPACE_TRUST;
+  }
+  if (input_kind === AWAITING_INPUT_KINDS.CLARIFICATION_QUESTION) {
+    return REQUEST_TYPES.CLARIFICATION_REQUEST;
+  }
+  if (category === "file_workspace_access") {
+    return REQUEST_TYPES.FILE_MODIFICATION;
+  }
+  if (input_kind === AWAITING_INPUT_KINDS.PERMISSION_APPROVAL || category === "dependency_installation") {
+    return REQUEST_TYPES.COMMAND_EXECUTION;
+  }
+  return REQUEST_TYPES.UNKNOWN_INPUT;
 }
 
 function mapLegacyActionTypeToCategory(actionType) {
@@ -479,20 +709,63 @@ export function reconcileInterruptedApprovals(store, liveSessionIds = new Set(),
   return { changed, store: changed ? { ...store, approvals: next } : store };
 }
 
-export function filterApprovals(approvals, filters = {}) {
-  const todayStr = new Date().toISOString().slice(0, 10);
+export function filterApprovals(approvals, filters = {}, nowMs = Date.now()) {
+  const todayStr = new Date(nowMs).toISOString().slice(0, 10);
   return (approvals ?? []).filter((a) => {
-    if (filters.project_id && filters.project_id !== "all" && a.project_id !== filters.project_id) {
+    if (filters.tab && filters.tab !== "all") {
+      if (filters.tab === "permissions") {
+        if (
+          a.request_type !== REQUEST_TYPES.COMMAND_EXECUTION &&
+          a.request_type !== REQUEST_TYPES.FILE_MODIFICATION &&
+          a.request_type !== REQUEST_TYPES.WORKSPACE_TRUST &&
+          a.governance_type !== GOVERNANCE_TYPES.PROVIDER_PERMISSION
+        ) {
+          return false;
+        }
+      } else if (filters.tab === "product_acceptance") {
+        if (a.request_type !== REQUEST_TYPES.PRODUCT_ACCEPTANCE && a.category !== "task_result") {
+          return false;
+        }
+      } else if (filters.tab === "security") {
+        if (a.request_type !== REQUEST_TYPES.SECURITY_APPROVAL && a.risk_level !== "high" && a.risk_level !== "critical") {
+          return false;
+        }
+      } else if (filters.tab === "recovery") {
+        if (a.request_type !== REQUEST_TYPES.AGENT_RECOVERY) {
+          return false;
+        }
+      } else if (filters.tab === "history") {
+        if (a.status === APPROVAL_STATES.PENDING) {
+          return false;
+        }
+      }
+    }
+    if (filters.project_id && filters.project_id !== "all" && a.project_id !== filters.project_id && a.workspace_id !== filters.project_id) {
       return false;
     }
     if (filters.agent_id && filters.agent_id !== "all" && a.requesting_agent_id !== filters.agent_id) {
       return false;
     }
+    if (filters.provider && filters.provider !== "all" && a.provider !== filters.provider) {
+      return false;
+    }
+    if (filters.request_type && filters.request_type !== "all" && a.request_type !== filters.request_type) {
+      return false;
+    }
     if (filters.category && filters.category !== "all" && a.category !== filters.category) {
+      return false;
+    }
+    if (filters.risk_level && filters.risk_level !== "all" && a.risk_level !== filters.risk_level) {
       return false;
     }
     if (filters.status && filters.status !== "all" && a.status !== filters.status) {
       return false;
+    }
+    if (filters.waiting_duration && filters.waiting_duration !== "all") {
+      const waitMs = getWaitingDurationMs(a, nowMs);
+      if (filters.waiting_duration === "gt_15s" && waitMs < 15_000) return false;
+      if (filters.waiting_duration === "gt_60s" && waitMs < 60_000) return false;
+      if (filters.waiting_duration === "gt_5m" && waitMs < 300_000) return false;
     }
     if (filters.date === "today" && !String(a.created_at ?? "").startsWith(todayStr)) {
       return false;
@@ -501,10 +774,152 @@ export function filterApprovals(approvals, filters = {}) {
   });
 }
 
+export function getWaitingDurationMs(approval, nowMs = Date.now()) {
+  const startMs = Date.parse(approval?.created_at ?? "");
+  if (!Number.isFinite(startMs)) return 0;
+  const endMs = approval?.decision_at ? Date.parse(approval.decision_at) : nowMs;
+  if (!Number.isFinite(endMs)) return Math.max(0, nowMs - startMs);
+  return Math.max(0, endMs - startMs);
+}
+
+export function formatWaitingDuration(ms) {
+  const secs = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const remS = secs % 60;
+  if (mins < 60) return `${mins}m ${remS}s`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ${mins % 60}m`;
+}
+
+export function supportsDirectApproval(approval) {
+  if (!approval) return false;
+  if (approval.governance_type === GOVERNANCE_TYPES.PROVIDER_PERMISSION || approval.native_handoff_required) {
+    const caps = getProviderCapabilities(approval.provider);
+    return Boolean(caps.programmaticApproval);
+  }
+  return true;
+}
+
+export function sortApprovalsForQueue(approvals, mode = "oldest_first") {
+  const list = [...(approvals ?? [])];
+  const riskOrder = { critical: 0, high: 1, medium: 2, low: 3, unknown: 4 };
+  list.sort((a, b) => {
+    // Skipped items go to the end of the pending queue so user isn't stuck on them.
+    const skipDiff = (a.skip_count ?? 0) - (b.skip_count ?? 0);
+    if (skipDiff !== 0) return skipDiff;
+    if (mode === "highest_risk") {
+      const rDiff = (riskOrder[a.risk_level] ?? 4) - (riskOrder[b.risk_level] ?? 4);
+      if (rDiff !== 0) return rDiff;
+    } else if (mode === "agent") {
+      const aDiff = String(a.requesting_agent_id).localeCompare(String(b.requesting_agent_id));
+      if (aDiff !== 0) return aDiff;
+    }
+    return Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? "");
+  });
+  return list;
+}
+
+export function skipApprovalRequest(store, approvalId, nowMs = Date.now()) {
+  const list = store?.approvals ?? [];
+  const target = list.find((a) => a.approval_id === approvalId);
+  if (!target || target.status !== APPROVAL_STATES.PENDING) {
+    return { ok: false, error: "Only pending requests can be skipped.", store };
+  }
+  const updated = {
+    ...target,
+    skip_count: (target.skip_count ?? 0) + 1,
+    skipped_at: new Date(nowMs).toISOString(),
+  };
+  return {
+    ok: true,
+    approval: updated,
+    store: {
+      ...store,
+      approvals: list.map((a) => (a.approval_id === approvalId ? updated : a)),
+    },
+  };
+}
+
+/**
+ * Verifies native terminal permission resolution using actual runtime evidence.
+ * Never assumes approval solely because terminal status changed.
+ */
+export function verifyNativeTerminalResolution({
+  approval,
+  term = null,
+  terminalText = "",
+  nowMs = Date.now(),
+} = {}) {
+  if (!approval || approval.status !== APPROVAL_STATES.PENDING) {
+    return { resolved: false, nextStatus: approval?.status ?? APPROVAL_STATES.PENDING, evidence: "Not pending." };
+  }
+
+  if (!term || term.state !== "live") {
+    return {
+      resolved: true,
+      crashed: true,
+      nextStatus: APPROVAL_STATES.EXPIRED,
+      evidence: `Session ${approval.session_id ?? "unknown"} is no longer live (${term?.reason ?? "ended"}).`,
+    };
+  }
+
+  const rawStatus = typeof term.status === "string" ? term.status : term.status?.state ?? null;
+  if (rawStatus === "blocked") {
+    // Still blocked; check if the operation mutated materially
+    if (terminalText && approval.requested_operation && approval.requested_operation !== "Unknown") {
+      const detected = detectPendingTerminalRequest(terminalText, { working_directory: approval.working_directory });
+      if (
+        detected.requested_operation !== "Unknown" &&
+        detected.requested_operation !== approval.requested_operation &&
+        detected.detection_confidence === "high"
+      ) {
+        return {
+          resolved: true,
+          mutated: true,
+          nextStatus: APPROVAL_STATES.EXPIRED,
+          evidence: `Pending operation changed from "${approval.requested_operation}" to "${detected.requested_operation}".`,
+        };
+      }
+    }
+    return { resolved: false, nextStatus: APPROVAL_STATES.PENDING, evidence: "Terminal remains blocked awaiting native input." };
+  }
+
+  const lower = String(terminalText ?? "").toLowerCase();
+  const promptStillVisible = /(allow once|always allow|\[y\/n\]|\(y\/n\)|confirm running|trust this folder)/i.test(lower);
+  const denialObserved = /(permission denied|rejected by user|cancelled by user|user declined|aborted)/i.test(lower);
+
+  if (denialObserved || rawStatus === "error") {
+    return {
+      resolved: true,
+      nextStatus: APPROVAL_STATES.REJECTED,
+      evidence: `Native denial or error observed (status=${rawStatus ?? "unknown"}).`,
+      decidedAt: new Date(nowMs).toISOString(),
+    };
+  }
+
+  if ((rawStatus === "working" || rawStatus === "done") && !promptStillVisible) {
+    return {
+      resolved: true,
+      nextStatus: APPROVAL_STATES.APPROVED,
+      evidence: `Verified runtime transition to "${rawStatus}" with permission prompt cleared.`,
+      decidedAt: new Date(nowMs).toISOString(),
+    };
+  }
+
+  return {
+    resolved: true,
+    uncertain: true,
+    nextStatus: APPROVAL_STATES.RESOLUTION_UNKNOWN,
+    evidence: `Terminal status changed to "${rawStatus ?? "unknown"}" without verifiable approval/rejection confirmation.`,
+    decidedAt: new Date(nowMs).toISOString(),
+  };
+}
+
 export function getPendingApprovalCount(store, projectId = null) {
   return (store?.approvals ?? []).filter((a) => {
     if (a.status !== APPROVAL_STATES.PENDING) return false;
-    if (projectId && projectId !== "all" && a.project_id !== projectId) return false;
+    if (projectId && projectId !== "all" && a.project_id !== projectId && a.workspace_id !== projectId) return false;
     return true;
   }).length;
 }

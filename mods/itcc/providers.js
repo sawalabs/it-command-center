@@ -58,6 +58,90 @@ export const PROVIDERS = [
   },
 ];
 
+export const PROVIDER_CAPABILITY_MATRIX = {
+  agy: {
+    provider: "agy",
+    label: "Antigravity CLI",
+    permissionDetection: "osc_7501_and_terminal",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "osc_7501_and_terminal",
+    terminalFocusing: true,
+    notes: "Uses OSC 7501 'blocked' status + interactive terminal prompt; requires native terminal focus.",
+  },
+  claude: {
+    provider: "claude",
+    label: "Claude Code",
+    permissionDetection: "terminal_text",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "terminal_text",
+    terminalFocusing: true,
+    notes: "Interactive TUI permission prompt; no Herdr programmatic approval RPC.",
+  },
+  codex: {
+    provider: "codex",
+    label: "OpenAI Codex CLI",
+    permissionDetection: "terminal_text",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "terminal_text",
+    terminalFocusing: true,
+    notes: "Interactive terminal prompt (--no-daemon); no programmatic approval RPC.",
+  },
+  gemini: {
+    provider: "gemini",
+    label: "Gemini CLI",
+    permissionDetection: "terminal_text",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "terminal_text",
+    terminalFocusing: true,
+    notes: "Interactive terminal prompt; no programmatic approval RPC.",
+  },
+  opencode: {
+    provider: "opencode",
+    label: "OpenCode",
+    permissionDetection: "terminal_text",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "terminal_text",
+    terminalFocusing: true,
+    notes: "Interactive terminal prompt; no programmatic approval RPC.",
+  },
+  custom: {
+    provider: "custom",
+    label: "Custom CLI",
+    permissionDetection: "terminal_text",
+    exactCommandExtraction: "terminal_text_best_effort",
+    programmaticApproval: false,
+    programmaticRejection: false,
+    resolutionDetection: "terminal_text",
+    terminalFocusing: true,
+    notes: "User-supplied CLI; terminal-based fallback only.",
+  },
+  itcc_internal: {
+    provider: "itcc_internal",
+    label: "ITCC Platform",
+    permissionDetection: "native_store",
+    exactCommandExtraction: "exact",
+    programmaticApproval: true,
+    programmaticRejection: true,
+    resolutionDetection: "direct",
+    terminalFocusing: false,
+    notes: "Platform workflow, task acceptance, security, and recovery approvals managed directly by ITCC.",
+  },
+};
+
+export function getProviderCapabilities(providerId) {
+  return PROVIDER_CAPABILITY_MATRIX[providerId] ?? PROVIDER_CAPABILITY_MATRIX.custom;
+}
+
 export function getProvider(id) {
   return PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[PROVIDERS.length - 1];
 }

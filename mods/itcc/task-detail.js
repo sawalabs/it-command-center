@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, Textarea } from "gpui-base";
-import { closeOverlay, terminals } from "herdr";
+import { closeOverlay, terminals, setShared } from "herdr";
 import {
   C,
   STATUS_COLORS,
@@ -22,8 +22,10 @@ import {
   renderExecutionHistoryList,
 } from "./history-views.js";
 import { formatActivityTime } from "./activity.js";
+import { APPROVAL_STATES } from "./approval-service.js";
 import {
   getActiveProjectRoles,
+  getApprovalsStore,
   getTasksStore,
   getWorklogStore,
   createTaskAction,
@@ -295,6 +297,9 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
     );
     const execRecords = task.execution_records ?? [];
     const revHistory = task.revision_history ?? [];
+    const taskPendingAprs = (getApprovalsStore()?.approvals ?? []).filter(
+      (a) => a.status === APPROVAL_STATES.PENDING && a.task_id === task.task_id,
+    );
 
     return v_flex()
       .flex_1()
@@ -302,6 +307,39 @@ export function renderTaskDetailModal(view, taskId, overlayId) {
       .w_full()
       .gap(10)
       .overflow_y_scrollbar()
+      .when(taskPendingAprs.length > 0, (el) =>
+        el.child(
+          h_flex()
+            .w_full()
+            .p(8)
+            .gap(8)
+            .bg(C.card)
+            .border_1()
+            .border_color(C.amber)
+            .items_center()
+            .justify_between()
+            .child(
+              div()
+                .flex_1()
+                .text_size(11.5)
+                .font_semibold()
+                .text_color(C.amber)
+                .child(`!${taskPendingAprs.length} Pending Approval Request (${taskPendingAprs[0].requested_operation ?? taskPendingAprs[0].title})`),
+            )
+            .child(
+              retroButton(
+                "td-open-apr",
+                "[ REVIEW ]",
+                () => {
+                  setShared("itcc.selectedApprovalId", taskPendingAprs[0].approval_id);
+                  setShared("itcc.nav", "approvals");
+                  closeOverlay(overlayId);
+                },
+                { active: true, size: 10.5, px: 7, py: 2 },
+              ),
+            ),
+        ),
+      )
       .when(Boolean(dupMatch), (el) =>
         el.child(
           h_flex()

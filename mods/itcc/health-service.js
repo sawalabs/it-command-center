@@ -325,12 +325,19 @@ export function evaluateStallSignal({
   runtimeSnapshot,
   heartbeat,
   activeTask = null,
+  hasPendingApproval = false,
   config = createDefaultMonitoringConfig(),
   nowMs = Date.now(),
 }) {
   const status = runtimeSnapshot?.status ?? RUNTIME_STATUSES.OFFLINE;
-  if (status !== RUNTIME_STATUSES.WORKING) {
-    return { stalled: false, possibleStall: false, elapsedMs: 0, thresholdMs: config.defaultTimeoutMs };
+  if (hasPendingApproval || status === RUNTIME_STATUSES.AWAITING_INPUT || status !== RUNTIME_STATUSES.WORKING) {
+    return {
+      stalled: false,
+      possibleStall: false,
+      awaitingApproval: Boolean(hasPendingApproval || status === RUNTIME_STATUSES.AWAITING_INPUT),
+      elapsedMs: 0,
+      thresholdMs: config.defaultTimeoutMs,
+    };
   }
 
   const opType = activeTask?.operation_type || activeTask?.task_type || "default";

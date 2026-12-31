@@ -256,6 +256,19 @@ export function recordMatchesWorkspace(record, workspace) {
   );
 }
 
+/**
+ * Filters a list of records (workItems, conversations, executions, events, approvals)
+ * to only those belonging to the active workspace/project.
+ */
+export function scopeRecordsToWorkspace(records, project, workspace = null) {
+  const list = Array.isArray(records) ? records : [];
+  return list.filter((rec) => {
+    if (!rec) return false;
+    if (workspace && recordMatchesWorkspace(rec, workspace)) return true;
+    return Boolean(project) && rec.project_id === project;
+  });
+}
+
 export function createWorkspace(store, input) {
   const name = String(input?.name ?? "").trim();
   if (!name) return { ok: false, error: "Workspace name is required.", store };

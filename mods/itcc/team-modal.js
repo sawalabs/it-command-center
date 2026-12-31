@@ -3,7 +3,7 @@
 // setting primary coordinator, and archiving with active-task reassignment protection.
 
 import { div } from "gpui-kit";
-import { v_flex, h_flex, Input } from "gpui-base";
+import { v_flex, h_flex, Input, Textarea } from "gpui-base";
 import { closeOverlay } from "herdr";
 import {
   C,
@@ -57,6 +57,18 @@ export function renderTeamManagementModal(view, project, overlayId) {
   const setBanner = (msg, isErr = false) => {
     view.teamBanner = { msg, isErr };
   };
+
+  const roleTextarea = (state, h = 64) =>
+    Textarea.new(state)
+      .w_full()
+      .h(h)
+      .px(8)
+      .py(6)
+      .bg(C.card)
+      .border_1()
+      .border_color(C.border)
+      .text_size(11.5)
+      .text_color(C.text);
 
   const cycleDraft = (key, values) => {
     const idx = values.indexOf(draft[key]);
@@ -510,49 +522,13 @@ export function renderTeamManagementModal(view, project, overlayId) {
           ),
       )
       .child(div().text_size(10.5).text_color(C.muted).child("Description"))
-      .child(
-        Input.new(view.rmDescInput)
-          .h(28)
-          .px(8)
-          .bg(C.card)
-          .border_1()
-          .border_color(C.border)
-          .text_size(12)
-          .text_color(C.text),
-      )
+      .child(roleTextarea(view.rmDescInput, 64))
       .child(div().text_size(10.5).text_color(C.muted).child("Capabilities / Skills (comma-separated, e.g. security, audit, owasp)"))
-      .child(
-        Input.new(view.rmCapsInput)
-          .h(28)
-          .px(8)
-          .bg(C.card)
-          .border_1()
-          .border_color(C.border)
-          .text_size(12)
-          .text_color(C.text),
-      )
+      .child(roleTextarea(view.rmCapsInput, 52))
       .child(div().text_size(10.5).text_color(C.muted).child("Responsibilities (semicolon-separated)"))
-      .child(
-        Input.new(view.rmRespInput)
-          .h(28)
-          .px(8)
-          .bg(C.card)
-          .border_1()
-          .border_color(C.border)
-          .text_size(12)
-          .text_color(C.text),
-      )
+      .child(roleTextarea(view.rmRespInput, 64))
       .child(div().text_size(10.5).text_color(C.muted).child("Custom Role Instructions"))
-      .child(
-        Input.new(view.rmInstInput)
-          .h(28)
-          .px(8)
-          .bg(C.card)
-          .border_1()
-          .border_color(C.border)
-          .text_size(12)
-          .text_color(C.text),
-      )
+      .child(roleTextarea(view.rmInstInput, 112))
       .child(
         h_flex()
           .w_full()

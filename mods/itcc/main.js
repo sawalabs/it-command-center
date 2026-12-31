@@ -50,6 +50,7 @@ import { ACTIVITY_TYPES, filterActivities, formatActivityTime } from "./activity
 import { getProvider } from "./providers.js";
 import {
   getConfigStore,
+  getActiveWorkspace,
   saveAppearanceAction,
   getActiveProjectTeam,
   getActiveProjectRoles,
@@ -76,6 +77,8 @@ import {
   focusRole,
   toggleRoleEnabled,
   decideApproval,
+  decideCentralApprovalAction,
+  focusApprovalTerminalAction,
   getWorkspaceHealthSnapshot,
   getHealthStore,
   getSchedulerStore,
@@ -86,8 +89,17 @@ import {
 import { summarizeScheduler } from "./scheduler-service.js";
 import { getUnreadMessageCount } from "./message-service.js";
 import { getUnreadNotificationCount } from "./notification-service.js";
-import { getPendingApprovalCount, APPROVAL_STATES } from "./approval-service.js";
+import {
+  getPendingApprovalCount,
+  APPROVAL_STATES,
+  REQUEST_TYPE_LABELS,
+  getWaitingDurationMs,
+  formatWaitingDuration,
+  supportsDirectApproval,
+  sortApprovalsForQueue,
+} from "./approval-service.js";
 import { filterRecords } from "./work-history.js";
+import { scopeRecordsToWorkspace } from "./workspace-service.js";
 import {
   renderHistoryViewTabs,
   renderWorkHistoryList,
@@ -199,10 +211,10 @@ export default class ItCommandCenter extends View {
       };
       this.rmNameInput = InputState.new({ value: "", placeholder: "e.g. Security Engineer" });
       this.rmIdInput = InputState.new({ value: "", placeholder: "e.g. security-engineer" });
-      this.rmDescInput = InputState.new({ value: "", placeholder: "Role description..." });
-      this.rmCapsInput = InputState.new({ value: "", placeholder: "security, audit, owasp" });
-      this.rmRespInput = InputState.new({ value: "", placeholder: "Threat modeling; Security review" });
-      this.rmInstInput = InputState.new({ value: "", placeholder: "Custom role instructions..." });
+      this.rmDescInput = TextareaState.new({ value: "", placeholder: "Role description...", rows: 3 });
+      this.rmCapsInput = TextareaState.new({ value: "", placeholder: "security, audit, owasp", rows: 2 });
+      this.rmRespInput = TextareaState.new({ value: "", placeholder: "Threat modeling; Security review", rows: 3 });
+      this.rmInstInput = TextareaState.new({ value: "", placeholder: "Custom role instructions...", rows: 5 });
       this.rmCmdInput = InputState.new({ value: "agy", placeholder: "e.g. agy, claude, gemini" });
       this.rmArgsInput = InputState.new({ value: "", placeholder: "e.g. --no-daemon" });
       this.rmModelInput = InputState.new({ value: "default", placeholder: "e.g. default, sonnet" });
@@ -489,6 +501,13 @@ export default class ItCommandCenter extends View {
             this.openMemoryCreate();
           } else if (cmd === "open-agent-detail") {
             this.openDetail("tech-leader", "overview");
+          } else if (cmd === "open-approval-center") {
+            setShared("itcc.nav", "approvals");
+            cx.notify();
+          } else if (cmd === "start-sequential-review") {
+            setShared("itcc.startSequentialReview", true);
+            setShared("itcc.nav", "approvals");
+            cx.notify();
           } else if (cmd === "tab-skills") {
             setShared("itcc.nav", "memory");
             this.knowledgeTab = "skills";
@@ -871,6 +890,18 @@ export default class ItCommandCenter extends View {
       : resolveBranch(shared("itcc.branch"));
     const unreadCount = getUnreadMessageCount(getMessagesStore(), project);
     const bellCount = getUnreadNotificationCount(getNotificationsStore(), project);
+    const appearance = getAppearanceSettings();
+    const approvalScope = appearance.approvalShowAllWorkspaces ? null : project;
+    const approvalCount = getPendingApprovalCount(getApprovalsStore(), approvalScope);
+    if (this.lastApprovalCount !== undefined && approvalCount > this.lastApprovalCount) {
+      this.approvalHighlight = true;
+    } else if (approvalCount === 0) {
+      this.approvalHighlight = false;
+    }
+    this.lastApprovalCount = approvalCount;
+    const approvalLabel = appearance.approvalShowPendingCount !== false
+      ? `[APPROVAL ${approvalCount}]`
+      : "[APPROVAL]";
 
     return h_flex()
       .id("itcc-topbar")
@@ -939,6 +970,18 @@ export default class ItCommandCenter extends View {
           .child(
             retroButton("btn-bell", `[BELL ${bellCount}]`, () =>
               this.openNotifications("list"),
+            ),
+          )
+          .child(
+            retroButton(
+              "btn-approval-global",
+              approvalLabel,
+              (_e, cx) => {
+                this.approvalHighlight = false;
+                setShared("itcc.nav", "approvals");
+                cx.notify();
+              },
+              { active: approvalCount > 0 || Boolean(this.approvalHighlight) },
             ),
           )
           .child(
@@ -1112,6 +1155,7 @@ export default class ItCommandCenter extends View {
     const runtime = getLiveRuntime();
     const actStore = getActivityStore();
     const wlStore = getEffectiveWorklogStore();
+    const activeWs = getActiveWorkspace();
     const roleById = new Map(team.roles.map((r) => [r.id, r]));
     const liveIds = new Set(
       terminals()
@@ -1119,11 +1163,16 @@ export default class ItCommandCenter extends View {
         .map((t) => t.address),
     );
 
+    const scopedWorkItems = scopeRecordsToWorkspace(wlStore.workItems, project, activeWs);
+    const scopedConversations = scopeRecordsToWorkspace(wlStore.conversations, project, activeWs);
+    const scopedExecutions = scopeRecordsToWorkspace(wlStore.executions, project, activeWs);
+    const scopedEvents = scopeRecordsToWorkspace(actStore.events, project, activeWs);
+
     const states = activeRoles.map((r) => runtime[r.id]).filter(Boolean);
     const activeCount = states.filter((s) => Boolean(s.sessionId)).length;
     const workingCount = states.filter((s) => s.status === "working").length;
-    const workCount = wlStore.workItems.length;
-    const execCount = wlStore.executions.length;
+    const workCount = scopedWorkItems.length;
+    const execCount = scopedExecutions.length;
     const healthSnap = getWorkspaceHealthSnapshot(project);
     const hSum = healthSnap.summary;
     const recentIncidents = (getHealthStore().incidents ?? [])
@@ -1133,39 +1182,34 @@ export default class ItCommandCenter extends View {
     const subView = this.overviewHistoryView ?? "work";
     const f = this.globalFilters;
 
-    const workItems = filterRecords(wlStore.workItems, {
-      project_id: f.project_id,
+    const workItems = filterRecords(scopedWorkItems, {
       agent_id: f.agent_id,
       task_id: f.task_id,
       date: f.date,
     });
-    const convItems = filterRecords(wlStore.conversations, {
-      project_id: f.project_id,
+    const convItems = filterRecords(scopedConversations, {
       agent_id: f.agent_id,
       task_id: f.task_id,
       date: f.date,
     });
-    const execItems = filterRecords(wlStore.executions, {
-      project_id: f.project_id,
+    const execItems = filterRecords(scopedExecutions, {
       agent_id: f.agent_id,
       task_id: f.task_id,
       date: f.date,
     });
-    const runtimeItems = filterActivities(actStore.events, f);
+    const runtimeItems = filterActivities(scopedEvents, {
+      agent_id: f.agent_id,
+      task_id: f.task_id,
+      event_type: f.event_type,
+      execution_status: f.execution_status,
+      date: f.date,
+    });
 
     const cycleGlobal = (key, values) => {
       const idx = values.indexOf(f[key]);
       this.globalFilters = { ...f, [key]: values[(idx + 1) % values.length] };
     };
 
-    const uniqueProjects = [
-      "all",
-      ...new Set([
-        project,
-        ...wlStore.workItems.map((w) => w.project_id),
-        ...actStore.events.map((e) => e.project_id),
-      ].filter(Boolean)),
-    ];
     const roleFilterOpts = ["all", ...activeRoles.map((r) => r.id)];
 
     return panelBox("itcc-overview")
@@ -1192,7 +1236,7 @@ export default class ItCommandCenter extends View {
               .child(
                 retroButton(
                   "ov-open-wf",
-                  `[ WORKFLOWS & QUEUE (${summarizeScheduler(getSchedulerStore()).queued}) ]`,
+                  `[ WORKFLOWS & QUEUE (${summarizeScheduler(getSchedulerStore(), healthSnap.workspaceId).queued}) ]`,
                   () => this.openWorkflowManager("workflows"),
                   { size: 10.5, px: 7, py: 2 },
                 ),
@@ -1302,17 +1346,6 @@ export default class ItCommandCenter extends View {
                 h_flex()
                   .items_center()
                   .gap(6)
-                  .child(
-                    retroButton(
-                      "gf-project",
-                      `Proj: ${f.project_id}`,
-                      (_e, cx) => {
-                        cycleGlobal("project_id", uniqueProjects);
-                        cx.notify();
-                      },
-                      { size: 10.5, px: 7, py: 2 },
-                    ),
-                  )
                   .child(
                     retroButton(
                       "gf-agent",
@@ -1545,6 +1578,12 @@ export default class ItCommandCenter extends View {
                       : C.dim;
               const activeInc = hEval?.activeIncident ?? null;
               const durSec = Math.round((hEval?.signals?.executionDurationMs ?? 0) / 1000);
+              const agentPendingAprs = (getApprovalsStore()?.approvals ?? []).filter(
+                (a) =>
+                  a.status === APPROVAL_STATES.PENDING &&
+                  a.requesting_agent_id === role.id &&
+                  (a.project_id === project || a.workspace_id === project),
+              );
 
               return h_flex()
                 .id(`agent-row-${role.id}`)
@@ -1595,6 +1634,26 @@ export default class ItCommandCenter extends View {
                                 .font_semibold()
                                 .text_color(hColor)
                                 .child(`[${hStatus.toUpperCase()}]`),
+                            )
+                            .when(agentPendingAprs.length > 0, (apEl) =>
+                              apEl.child(
+                                div()
+                                  .id(`agent-apr-ind-${role.id}`)
+                                  .px(5)
+                                  .py(1)
+                                  .bg(C.bg)
+                                  .border_1()
+                                  .border_color(C.amber)
+                                  .text_size(10)
+                                  .font_semibold()
+                                  .text_color(C.amber)
+                                  .cursor_pointer()
+                                  .on_click(() => {
+                                    setShared("itcc.selectedApprovalId", agentPendingAprs[0].approval_id);
+                                    setShared("itcc.nav", "approvals");
+                                  })
+                                  .child(`!${agentPendingAprs.length}`),
+                              ),
                             )
                             .when(Boolean(activeInc), (incEl) =>
                               incEl.child(
@@ -2002,6 +2061,83 @@ export default class ItCommandCenter extends View {
               .child("Click any agent in IT DIVISION or Agents to edit independent provider/model/permission settings."),
           )
           .child(
+            v_flex()
+              .w_full()
+              .p(10)
+              .gap(8)
+              .bg(C.card)
+              .border_1()
+              .border_color(C.border)
+              .child(
+                div()
+                  .text_size(uiFontSize(0))
+                  .font_semibold()
+                  .text_color(C.text)
+                  .child("APPROVAL & QUEUE SETTINGS"),
+              )
+              .child(
+                h_flex()
+                  .flex_wrap()
+                  .items_center()
+                  .gap(8)
+                  .child(
+                    retroButton(
+                      "set-apr-autofocus",
+                      `Auto Focus Next: ${appPrefs.approvalAutoFocusNext ? "ON" : "OFF"}`,
+                      (_e, cx) => applySetting("approvalAutoFocusNext", [false, true], cx),
+                      { active: Boolean(appPrefs.approvalAutoFocusNext) },
+                    ),
+                  )
+                  .child(
+                    retroButton(
+                      "set-apr-restore",
+                      `Restore Terminal: ${appPrefs.approvalRestorePreviousTerminal !== false ? "ON" : "OFF"}`,
+                      (_e, cx) => applySetting("approvalRestorePreviousTerminal", [true, false], cx),
+                      { active: appPrefs.approvalRestorePreviousTerminal !== false },
+                    ),
+                  )
+                  .child(
+                    retroButton(
+                      "set-apr-sound",
+                      `Approval Sound: ${appPrefs.approvalNotificationSound !== false ? "ON" : "OFF"}`,
+                      (_e, cx) => applySetting("approvalNotificationSound", [true, false], cx),
+                      { active: appPrefs.approvalNotificationSound !== false },
+                    ),
+                  )
+                  .child(
+                    retroButton(
+                      "set-apr-count",
+                      `Show Pending Count: ${appPrefs.approvalShowPendingCount !== false ? "ON" : "OFF"}`,
+                      (_e, cx) => applySetting("approvalShowPendingCount", [true, false], cx),
+                      { active: appPrefs.approvalShowPendingCount !== false },
+                    ),
+                  )
+                  .child(
+                    retroButton(
+                      "set-apr-sort",
+                      `Queue Sort: ${appPrefs.approvalQueueSorting ?? "oldest_first"}`,
+                      (_e, cx) => applySetting("approvalQueueSorting", ["oldest_first", "highest_risk", "agent"], cx),
+                    ),
+                  )
+                  .child(
+                    retroButton(
+                      "set-apr-allws",
+                      `All Workspaces: ${appPrefs.approvalShowAllWorkspaces ? "ON" : "OFF"}`,
+                      (_e, cx) => applySetting("approvalShowAllWorkspaces", [false, true], cx),
+                      { active: Boolean(appPrefs.approvalShowAllWorkspaces) },
+                    ),
+                  ),
+              )
+              .child(
+                div()
+                  .text_size(11)
+                  .text_color(C.muted)
+                  .child(
+                    "Shortcuts: Alt+Shift+6 (Open Approval Center) • Alt+Shift+R (Start Sequential Review) • Alt+Left/Right (Prev/Next) • Escape (Exit Queue). No conflicts with Herdr or provider keys.",
+                  ),
+              ),
+          )
+          .child(
             h_flex()
               .pt(4)
               .gap(8)
@@ -2075,6 +2211,9 @@ export default class ItCommandCenter extends View {
             enabledRoles.map((r) => {
               const rt = runtime[r.id] ?? { status: "offline", sessionId: null };
               const isSelected = r.id === activeTab;
+              const tabPendingCount = (getApprovalsStore()?.approvals ?? []).filter(
+                (a) => a.status === APPROVAL_STATES.PENDING && a.requesting_agent_id === r.id,
+              ).length;
               return h_flex()
                 .id(`tab-${r.id}`)
                 .px(8)
@@ -2083,7 +2222,7 @@ export default class ItCommandCenter extends View {
                 .items_center()
                 .bg(isSelected ? C.sage : C.card)
                 .border_1()
-                .border_color(isSelected ? C.border : C.borderInner)
+                .border_color(tabPendingCount > 0 ? C.amber : isSelected ? C.border : C.borderInner)
                 .cursor_pointer()
                 .hover((s) => s.bg(isSelected ? C.sage : C.hover))
                 .on_click(() => {
@@ -2101,6 +2240,15 @@ export default class ItCommandCenter extends View {
                     .font_semibold()
                     .text_color(isSelected ? C.darkText : C.text)
                     .child(r.tabLabel),
+                )
+                .when(tabPendingCount > 0, (tp) =>
+                  tp.child(
+                    div()
+                      .text_size(10.5)
+                      .font_semibold()
+                      .text_color(C.amber)
+                      .child(`!${tabPendingCount}`),
+                  ),
                 );
             }),
           ),
@@ -2122,11 +2270,12 @@ export default class ItCommandCenter extends View {
     const visibleRoles = getActiveProjectRoles();
     const runtime = getLiveRuntime();
     const activeTab = normalizeAgentTab(shared("itcc.agent"), visibleRoles);
+    const activeWs = getActiveWorkspace();
     const healthSnap = getWorkspaceHealthSnapshot(project);
-    const allTasks = getTasksStore().tasks ?? [];
+    const allTasks = scopeRecordsToWorkspace(getTasksStore().tasks, project, activeWs);
     const activeTasksByAgent = new Map();
     for (const t of allTasks) {
-      if (t.archived || t.project_id !== project) continue;
+      if (t.archived) continue;
       if ((t.status === "in_progress" || t.status === "in_review") && t.assigned_agent) {
         if (!activeTasksByAgent.has(t.assigned_agent)) {
           activeTasksByAgent.set(t.assigned_agent, t);
@@ -2135,14 +2284,28 @@ export default class ItCommandCenter extends View {
     }
 
     const aprStore = getApprovalsStore();
-    const pendingApprovals = (aprStore.approvals ?? []).filter(
-      (a) => a.status === APPROVAL_STATES.PENDING && (!a.project_id || a.project_id === project),
+    const appearance = getAppearanceSettings();
+    const rawPendingApprovals = appearance.approvalShowAllWorkspaces
+      ? (aprStore.approvals ?? []).filter((a) => a.status === APPROVAL_STATES.PENDING)
+      : scopeRecordsToWorkspace(
+          (aprStore.approvals ?? []).filter((a) => a.status === APPROVAL_STATES.PENDING),
+          project,
+          activeWs,
+        );
+    const pendingApprovals = sortApprovalsForQueue(
+      rawPendingApprovals,
+      appearance.approvalQueueSorting ?? "oldest_first",
     );
-    const topApr = pendingApprovals[0] ?? null;
+    const pendingAprsByAgent = new Map();
+    for (const a of pendingApprovals) {
+      if (!pendingAprsByAgent.has(a.requesting_agent_id)) {
+        pendingAprsByAgent.set(a.requesting_agent_id, []);
+      }
+      pendingAprsByAgent.get(a.requesting_agent_id).push(a);
+    }
 
     const wlStore = getEffectiveWorklogStore();
-    const recentWork = (wlStore.workItems ?? [])
-      .filter((w) => !w.project_id || w.project_id === project)
+    const recentWork = scopeRecordsToWorkspace(wlStore.workItems, project, activeWs)
       .filter((w) => !/^(agent_idle|agent_working)$/i.test(String(w.event_type ?? "")))
       .slice(0, 3);
 
@@ -2197,6 +2360,7 @@ export default class ItCommandCenter extends View {
                   const activeInc = hEval?.activeIncident ?? null;
                   const hStatus = hEval?.healthStatus ?? HEALTH_STATUSES.UNKNOWN;
                   const currentTask = activeTasksByAgent.get(r.id) ?? null;
+                  const rolePendingAprs = pendingAprsByAgent.get(r.id) ?? [];
                   const statusLabel = !r.enabled
                     ? "disabled"
                     : activeInc
@@ -2255,6 +2419,25 @@ export default class ItCommandCenter extends View {
                             .flex_none()
                             .items_center()
                             .gap(5)
+                            .when(rolePendingAprs.length > 0, (ap) =>
+                              ap.child(
+                                div()
+                                  .id(`div-apr-${r.id}`)
+                                  .px(4)
+                                  .bg(C.bg)
+                                  .border_1()
+                                  .border_color(C.amber)
+                                  .text_size(10)
+                                  .font_semibold()
+                                  .text_color(C.amber)
+                                  .cursor_pointer()
+                                  .on_click(() => {
+                                    setShared("itcc.selectedApprovalId", rolePendingAprs[0].approval_id);
+                                    setShared("itcc.nav", "approvals");
+                                  })
+                                  .child(`!${rolePendingAprs.length}`),
+                              ),
+                            )
                             .child(div().text_size(12).text_color(C.muted).child(":"))
                             .child(
                               div()
@@ -2302,11 +2485,11 @@ export default class ItCommandCenter extends View {
               .w_full()
               .items_center()
               .justify_between()
-              .child(sectionBadge("APPROVAL"))
+              .child(sectionBadge(`APPROVAL QUEUE (${pendingApprovals.length})`))
               .when(pendingApprovals.length > 0, (p) =>
                 p.child(
                   div()
-                    .text_size(10.5)
+                    .text_size(10)
                     .font_semibold()
                     .text_color(C.amber)
                     .child(`${pendingApprovals.length} pending`),
@@ -2314,35 +2497,142 @@ export default class ItCommandCenter extends View {
               ),
           )
           .child(
-            topApr
+            pendingApprovals.length > 0
               ? v_flex()
                   .w_full()
-                  .gap(5)
-                  .child(
-                    div()
-                      .w_full()
-                      .truncate()
-                      .text_size(11.5)
-                      .text_color(C.text)
-                      .child(topApr.title ?? topApr.summary ?? topApr.approval_id),
+                  .gap(6)
+                  .children(
+                    pendingApprovals.slice(0, 3).map((apr) => {
+                      const canDirect = supportsDirectApproval(apr);
+                      const roleObj = visibleRoles.find((r) => r.id === apr.requesting_agent_id);
+                      const waitTxt = formatWaitingDuration(getWaitingDurationMs(apr));
+                      const opTxt = apr.requested_operation || apr.requested_action || apr.title || apr.approval_id;
+                      const typeTxt = REQUEST_TYPE_LABELS[apr.request_type] ?? "Permission";
+                      return v_flex()
+                        .id(`qapr-${apr.approval_id}`)
+                        .w_full()
+                        .p(6)
+                        .gap(3)
+                        .bg(C.card)
+                        .border_1()
+                        .border_color(C.borderInner)
+                        .child(
+                          h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                              div()
+                                .text_size(11)
+                                .font_semibold()
+                                .text_color(C.text)
+                                .child(roleObj?.name ?? apr.requesting_agent_id),
+                            )
+                            .child(
+                              div()
+                                .text_size(10)
+                                .font_semibold()
+                                .text_color(
+                                  apr.risk_level === "high" || apr.risk_level === "critical"
+                                    ? C.red
+                                    : apr.risk_level === "medium"
+                                      ? C.amber
+                                      : C.green,
+                                )
+                                .child(`Risk: ${String(apr.risk_level ?? "unknown").toUpperCase()}`),
+                            ),
+                        )
+                        .child(
+                          div()
+                            .text_size(10)
+                            .text_color(C.muted)
+                            .child(`${typeTxt} • Waiting: ${waitTxt}`),
+                        )
+                        .child(
+                          div()
+                            .w_full()
+                            .truncate()
+                            .text_size(11)
+                            .text_color(C.text)
+                            .child(opTxt),
+                        )
+                        .child(
+                          h_flex()
+                            .w_full()
+                            .justify_end()
+                            .gap(4)
+                            .when(canDirect, (dEl) =>
+                              dEl
+                                .child(
+                                  retroButton(
+                                    `qapr-ok-${apr.approval_id}`,
+                                    "[ APPROVE ]",
+                                    (_e, cx) => {
+                                      cx.spawn(async (cx) => {
+                                        await decideCentralApprovalAction(apr.approval_id, {
+                                          decision: APPROVAL_STATES.APPROVED,
+                                        });
+                                        cx.notify();
+                                      });
+                                    },
+                                    { active: true, size: 9.5, px: 5, py: 1 },
+                                  ),
+                                )
+                                .child(
+                                  retroButton(
+                                    `qapr-rej-${apr.approval_id}`,
+                                    "[ REJECT ]",
+                                    (_e, cx) => {
+                                      cx.spawn(async (cx) => {
+                                        await decideCentralApprovalAction(apr.approval_id, {
+                                          decision: APPROVAL_STATES.REJECTED,
+                                        });
+                                        cx.notify();
+                                      });
+                                    },
+                                    { size: 9.5, px: 5, py: 1 },
+                                  ),
+                                ),
+                            )
+                            .child(
+                              retroButton(
+                                `qapr-rev-${apr.approval_id}`,
+                                "[ REVIEW ]",
+                                () => {
+                                  setShared("itcc.selectedApprovalId", apr.approval_id);
+                                  setShared("itcc.nav", "approvals");
+                                },
+                                { size: 9.5, px: 5, py: 1 },
+                              ),
+                            )
+                            .when(Boolean(apr.session_id), (fEl) =>
+                              fEl.child(
+                                retroButton(
+                                  `qapr-foc-${apr.approval_id}`,
+                                  "[ FOCUS ]",
+                                  () => focusApprovalTerminalAction(apr.approval_id),
+                                  { size: 9.5, px: 5, py: 1 },
+                                ),
+                              ),
+                            ),
+                        );
+                    }),
                   )
                   .child(
-                    h_flex()
-                      .w_full()
-                      .justify_end()
-                      .child(
-                        retroButton(
-                          "right-apr-review",
-                          "[ REVIEW ]",
-                          () => setShared("itcc.nav", "approvals"),
-                          { size: 10.5, px: 7, py: 2 },
-                        ),
-                      ),
+                    retroButton(
+                      "right-apr-review-all",
+                      "[ REVIEW ALL REQUESTS ]",
+                      () => {
+                        setShared("itcc.startSequentialReview", true);
+                        setShared("itcc.nav", "approvals");
+                      },
+                      { active: true, size: 10, px: 7, py: 2 },
+                    ),
                   )
               : div()
                   .text_size(11)
                   .text_color(C.dim)
-                  .child("No pending approvals."),
+                  .child("No pending approval requests."),
           ),
       )
       .child(

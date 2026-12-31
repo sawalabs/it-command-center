@@ -764,3 +764,16 @@ export function filterKanbanTasks(tasks, filters = {}) {
     return true;
   });
 }
+
+/**
+ * Detects whether a newly loaded tasks store differs from the in-memory store,
+ * including in-place task edits when root updatedAt and length are unchanged.
+ */
+export function hasTasksStoreChanged(nextStore, curStore) {
+  if (!nextStore || !curStore) return nextStore !== curStore;
+  if (nextStore.updatedAt !== curStore.updatedAt) return true;
+  const nextTasks = nextStore.tasks ?? [];
+  const curTasks = curStore.tasks ?? [];
+  if (nextTasks.length !== curTasks.length) return true;
+  return JSON.stringify(nextTasks) !== JSON.stringify(curTasks);
+}

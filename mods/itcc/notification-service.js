@@ -267,3 +267,25 @@ export function getUnreadNotificationCount(store, projectId = null) {
     return true;
   }).length;
 }
+
+export function resolveApprovalNotifications(store, approvalId, resolutionStatus, nowMs = Date.now()) {
+  if (!approvalId) return { changed: false, store };
+  let changed = false;
+  const next = (store?.notifications ?? []).map((n) => {
+    if (n.approval_id === approvalId && !n.read) {
+      changed = true;
+      return {
+        ...n,
+        read: true,
+        description: `${n.description ? `${n.description} — ` : ""}Resolved: ${String(resolutionStatus).toUpperCase()}`,
+      };
+    }
+    return n;
+  });
+  return {
+    changed,
+    store: changed
+      ? { ...store, updatedAt: new Date(nowMs).toISOString(), notifications: next }
+      : store,
+  };
+}
