@@ -1832,6 +1832,19 @@ export async function delegateTaskToRole({
     evidence_type: EVIDENCE_TYPES.VERIFIED_RUNTIME,
   });
 
+  if (delivered.ok && objective && String(objective).trim().length >= 10) {
+    await triggerAutomaticLearningAction({
+      trigger: LEARNING_TRIGGERS.USER_FEEDBACK,
+      projectId: project,
+      agentId: assignedTo,
+      task,
+      userFeedback: effectiveSender === "product-owner" ? objective : "",
+      rawText: `${title}\n${objective}`,
+      observations: [objective],
+      verified: true,
+    });
+  }
+
   return { ok: delivered.ok, error: delivered.reason, task, sessionId: targetSession };
 }
 
@@ -1952,6 +1965,20 @@ export async function ingestAgentReport({ agentId, taskId = null, reportText, se
   }
 
   await saveWorklog({ ...wl, workItems: nextWorkItems, conversations: nextConvs });
+
+  if (convKind === "final_report" && String(reportText ?? "").trim().length >= 15) {
+    const summaryText = parsed?.summary ?? reportText;
+    await triggerAutomaticLearningAction({
+      trigger: LEARNING_TRIGGERS.TASK_COMPLETED,
+      projectId: project,
+      agentId,
+      observations: [summaryText, parsed?.test_review_results].filter(Boolean),
+      successfulSolutions: parsed?.status === "completed" ? [summaryText] : [],
+      rawText: reportText,
+      verified: true,
+    });
+  }
+
   return { ok: true, parsed, taskId: resolvedTaskId };
 }
 
@@ -2797,6 +2824,17 @@ export async function sendInboxMessageAction({
     delivery_status: deliveryResult.record?.delivery_status ?? added.record.delivery_status,
   }).conversations;
   await saveWorklog({ ...wl, conversations: nextConvs });
+
+  if (senderId === "product-owner" && text.trim().length >= 10) {
+    await triggerAutomaticLearningAction({
+      trigger: LEARNING_TRIGGERS.USER_FEEDBACK,
+      projectId: project,
+      agentId: recipientId,
+      userFeedback: text,
+      rawText: text,
+      verified: true,
+    });
+  }
 
   if (senderId !== "product-owner") {
     await emitNotificationAction({
@@ -4260,7 +4298,12 @@ export async function triggerAutomaticLearningAction({
 } = {}) {
   try {
     const ws = projectId
-      ? getWorkspacesStore().workspaces.find((w) => w.name === projectId || w.workspace_id === projectId)
+      ? getWorkspacesStore().workspaces.find(
+          (w) =>
+            w.name === projectId ||
+            w.workspace_id === projectId ||
+            (w.legacy_project_aliases ?? []).includes(projectId),
+        )
       : getActiveWorkspace();
     const project = ws?.name ?? resolveProject(shared("itcc.project"));
     const wsId = ws?.workspace_id ?? project;
