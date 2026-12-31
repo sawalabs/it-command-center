@@ -104,14 +104,32 @@ export function shouldEmitTransitionOnce(seenMap, key, nowMs = Date.now(), coold
 /**
  * Concise structured communication builders (avoids greetings & full history dumps).
  */
-export function formatConciseTaskAssignment({ task, relevantFiles = [], constraints = [] }) {
-  const criteria = (task?.acceptance_criteria ?? []).slice(0, 4).join("; ") || "See task card";
+export function formatConciseTaskAssignment({
+  task,
+  relevantFiles = [],
+  constraints = [],
+  executionResult = null,
+}) {
+  const criteria =
+    Array.isArray(task?.acceptance_criteria) && task.acceptance_criteria.length > 0
+      ? task.acceptance_criteria.join("; ")
+      : "See task card";
+  const desc = redactSensitive(String(task?.description ?? "")).trim();
+  const filesList =
+    Array.isArray(relevantFiles) && relevantFiles.length > 0
+      ? relevantFiles
+      : Array.isArray(task?.changed_files) && task.changed_files.length > 0
+        ? task.changed_files
+        : [];
+  const resultText = redactSensitive(String(executionResult ?? task?.execution_result ?? "")).trim();
   return [
     `[TASK_ASSIGNMENT | id:${task?.task_id ?? "none"}]`,
     `Objective: ${task?.title ?? ""}`,
-    relevantFiles.length > 0 ? `Files: ${relevantFiles.slice(0, 8).join(", ")}` : "",
+    desc ? `Description: ${desc.slice(0, 1500)}` : "",
+    filesList.length > 0 ? `Files: ${filesList.slice(0, 20).join(", ")}` : "",
     constraints.length > 0 ? `Constraints: ${constraints.join("; ")}` : "",
     `Criteria: ${criteria}`,
+    resultText ? `Implementation Result: ${resultText.slice(0, 800)}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -161,7 +179,7 @@ export function buildSmartTaskContext({
   approvedMemories = [],
   approvedSkills = [],
   recentFailures = [],
-  maxChars = 2500,
+  maxChars = 6000,
 } = {}) {
   const keywords = new Set(
     `${task?.title ?? ""} ${task?.description ?? ""} ${(task?.labels ?? []).join(" ")}`
@@ -181,24 +199,25 @@ export function buildSmartTaskContext({
   const memSnippets = (approvedMemories ?? [])
     .filter((m) => m.status === "approved" && !m.archived)
     .filter((m) => (task?.component_id && m.component_id === task.component_id) || isRelevant(`${m.title} ${m.content}`))
-    .slice(0, 3)
-    .map((m) => `- ${m.title}: ${redactSensitive(String(m.content ?? "")).slice(0, 200)}`);
+    .slice(0, 5)
+    .map((m) => `- ${m.title}: ${redactSensitive(String(m.content ?? "")).slice(0, 500)}`);
 
   const skillSnippets = (approvedSkills ?? [])
     .filter((s) => s.status === "active" || s.status === "approved")
     .filter((s) => isRelevant(`${s.name} ${s.description}`))
-    .slice(0, 3)
-    .map((s) => `- ${s.name}: ${redactSensitive(String(s.description ?? "")).slice(0, 160)}`);
+    .slice(0, 5)
+    .map((s) => `- ${s.name}: ${redactSensitive(String(s.description ?? "")).slice(0, 400)}`);
 
   const failSnippets = (recentFailures ?? [])
     .filter((f) => f.task_id === task?.task_id)
     .slice(-2)
-    .map((f) => `- Prev failure: ${redactSensitive(String(f.error || f.summary || "")).slice(0, 160)}`);
+    .map((f) => `- Prev failure: ${redactSensitive(String(f.error || f.summary || "")).slice(0, 300)}`);
 
   const sections = [
     `Task: ${task?.task_id ?? ""} — ${task?.title ?? ""}`,
+    task?.description ? `Description: ${redactSensitive(String(task.description)).slice(0, 1500)}` : "",
     task?.acceptance_criteria?.length ? `Criteria: ${task.acceptance_criteria.join("; ")}` : "",
-    workspaceInstructions ? `Workspace Rules: ${redactSensitive(workspaceInstructions).slice(0, 400)}` : "",
+    workspaceInstructions ? `Workspace Rules: ${redactSensitive(workspaceInstructions).slice(0, 1200)}` : "",
     relevantFiles.length ? `Relevant Files: ${relevantFiles.slice(0, 10).join(", ")}` : "",
     memSnippets.length ? `Approved Memory:\n${memSnippets.join("\n")}` : "",
     skillSnippets.length ? `Applicable Skills:\n${skillSnippets.join("\n")}` : "",

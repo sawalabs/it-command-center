@@ -140,6 +140,50 @@ export const STARTER_SKILL_TEMPLATES = [
     expected_outputs: "Structured parent/subtask breakdown with dependencies and acceptance criteria.",
     validation_criteria: "Zero circular dependencies and zero redundant review cards.",
   },
+  {
+    skill_id: "tpl-caveman",
+    slug: "caveman",
+    name: "caveman",
+    description:
+      'Terse caveman voice: answer first, fluff gone, every technical fact kept. Use for /caveman, "caveman mode", "talk like caveman", "be brief", "less tokens". Stays on until "stop caveman" or "normal mode".',
+    category: "communication",
+    tags: ["communication", "brevity", "tokens", "caveman"],
+    ownership_scope: "global",
+    role_assignments: [],
+    capabilities: ["communication", "summarization"],
+    trigger_conditions: ["Skill enabled for all agents", "Inter-agent communication and summaries"],
+    source_references: ["https://github.com/JuliusBrussee/caveman/blob/main/skills/caveman/SKILL.md"],
+    instructions: [
+      "# caveman",
+      "",
+      "Respond terse like smart caveman. All technical substance stay. Only fluff die.",
+      "",
+      "Caveman is a voice, not broken grammar. Reader pays per token and reads in a terminal. Every word earns its place. Every fact survives.",
+      "",
+      "## Why",
+      "1. Every output token is billed and read. Filler costs twice.",
+      "2. Code, commands, paths, numbers, errors are the payload. One changed character breaks them.",
+      "3. Ceremony is expensive, grammar is cheap.",
+      "4. A dropped negation costs more than every token saved. Clarity beats compression.",
+      "",
+      "## Rules",
+      "1. Answer first: `[thing] [action] [reason]. [next step].`",
+      "2. Kill ceremony: no greeting, hedging, pleasantries, recap, or closer.",
+      "3. Short word: standard acronyms fine (DB, API, HTTP); no invented abbreviations.",
+      "4. Articles optional, meaning never: never drop not/never/no/only/except. Numbers and units exact.",
+      "5. One idea per sentence (20 words max, active voice). Clarity wins over compression.",
+      "6. Payload verbatim: code, commands, paths, API names, security findings, error lines, and test evidence stay exact.",
+      "7. Tool runs: bounded status — one line before multi-step run, one line per phase change, one line with result.",
+      "8. Never perform caveman: no roleplay prefixes or decorative emoji. Plain prose when shorter or clearer.",
+      "",
+      "## When to break rules (use plain prose)",
+      "1. Security warnings, irreversible actions, or step order a fragment could scramble.",
+      "2. Persisted artifacts outside chat (code, comments, commits, docs, tickets, memory files).",
+      "3. User questions/options or harness status lines.",
+    ].join("\n"),
+    expected_outputs: "Terse, token-efficient responses and inter-agent reports preserving all technical facts, paths, errors, security findings, and test evidence.",
+    validation_criteria: "Zero filler, zero dropped negations, and verbatim technical payloads.",
+  },
 ];
 
 export function createDefaultSkillsStore({ includeTemplates = false } = {}) {
@@ -632,6 +676,74 @@ export function exportSkillToMarkdown(skill) {
   ].join("\n");
 }
 
+/**
+ * Parses YAML frontmatter from a portable SKILL.md string, supporting both
+ * single-line `key: value` and multi-line folded/literal (`>` / `|`) scalars.
+ */
+export function parseSkillFrontmatter(markdownText) {
+  const text = String(markdownText ?? "");
+  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const meta = {};
+  const body = fmMatch ? fmMatch[2].trim() : text.trim();
+  if (!fmMatch) return { meta, body };
+
+  let currentKey = null;
+  let blockLines = [];
+  const flushBlock = () => {
+    if (currentKey) {
+      meta[currentKey] = blockLines.join(" ").trim();
+      currentKey = null;
+      blockLines = [];
+    }
+  };
+
+  for (const line of fmMatch[1].split(/\r?\n/)) {
+    if (currentKey && (/^\s+/.test(line) || line.trim() === "")) {
+      if (line.trim()) blockLines.push(line.trim());
+      continue;
+    }
+    flushBlock();
+    const idx = line.indexOf(":");
+    if (idx > 0) {
+      const key = line.slice(0, idx).trim();
+      const val = line.slice(idx + 1).trim();
+      if (val === ">" || val === "|") {
+        currentKey = key;
+        blockLines = [];
+      } else {
+        meta[key] = val;
+      }
+    }
+  }
+  flushBlock();
+  return { meta, body };
+}
+
+/**
+ * Resolves active, non-revalidation-required skills eligible for an agent's
+ * startup bootstrap prompt, deduplicated by slug.
+ */
+export function resolveBootstrapActiveSkills({ skillsStore, workspaceId = null, roleId = null } = {}) {
+  const seen = new Set();
+  const out = [];
+  for (const s of skillsStore?.skills ?? []) {
+    if (!s || s.status !== "active" || s.revalidation_required) continue;
+    if (s.ownership_scope === "workspace" && s.workspace_id !== workspaceId) continue;
+    if (s.ownership_scope === "component") continue;
+    if (roleId && (s.agent_exclusions ?? []).includes(roleId)) continue;
+    const roleMatch =
+      (s.role_assignments ?? []).length === 0 ||
+      (roleId && (s.role_assignments ?? []).includes(roleId)) ||
+      (roleId && (s.agent_assignments ?? []).includes(roleId));
+    if (!roleMatch) continue;
+    const key = s.slug || s.skill_id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
 export function importSkillFromMarkdown(
   store,
   markdownText,
@@ -643,18 +755,7 @@ export function importSkillFromMarkdown(
     activate = false,
   } = {},
 ) {
-  const text = String(markdownText ?? "");
-  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
-  const meta = {};
-  const body = fmMatch ? fmMatch[2].trim() : text.trim();
-  if (fmMatch) {
-    for (const line of fmMatch[1].split(/\r?\n/)) {
-      const idx = line.indexOf(":");
-      if (idx > 0) {
-        meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-      }
-    }
-  }
+  const { meta, body } = parseSkillFrontmatter(markdownText);
 
   const resolvedScope =
     scope && VALID_SCOPES.has(scope)

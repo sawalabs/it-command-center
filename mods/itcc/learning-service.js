@@ -517,12 +517,14 @@ export function resolveExecutionContextWithSkills({
   maxSkills = 4,
   maxMemoryChars = 2500,
   maxSkillChars = 3000,
+  alreadyInjectedSlugs = [],
   deliveryMethod = "task_context",
   deliveryStatus = "prepared",
 }) {
   const wsId = workspace?.workspace_id ?? "default";
   const compIds = new Set(components.map((c) => c.component_id));
   const roleId = role?.id ?? null;
+  const injectedSet = new Set((alreadyInjectedSlugs ?? []).map((x) => String(x)));
 
   // 1. Retrieve budgeted, non-stale scoped Memory
   const memCtx = retrieveRelevantProjectKnowledge({
@@ -537,6 +539,7 @@ export function resolveExecutionContextWithSkills({
   // 2. Filter strictly active, isolated, assigned skills
   const eligible = (skillsStore?.skills ?? []).filter((s) => {
     if (s.status !== "active" || s.revalidation_required) return false;
+    if (injectedSet.has(s.slug)) return false;
     if (s.ownership_scope === "workspace" && s.workspace_id !== wsId) return false;
     if (s.ownership_scope === "component") {
       if (s.workspace_id !== wsId) return false;
@@ -561,8 +564,10 @@ export function resolveExecutionContextWithSkills({
 
   for (const s of eligible) {
     if (selectedSkills.length >= maxSkills) break;
+    if (injectedSet.has(s.slug)) continue;
     const block = `[SKILL ${s.slug}@v${s.version} | ${s.ownership_scope}]\n${s.instructions}`;
-    if (skillChars + block.length > maxSkillChars && selectedSkills.length > 0) continue;
+    if (s.slug !== "caveman" && skillChars + block.length > maxSkillChars && selectedSkills.length > 0) continue;
+    injectedSet.add(s.slug);
     selectedSkills.push({
       skill_id: s.skill_id,
       slug: s.slug,

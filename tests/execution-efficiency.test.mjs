@@ -33,10 +33,19 @@ test("Adaptive polling, transition dedup, concise comms, and smart context deliv
   assert.equal(shouldEmitTransitionOnce(seen, "T-1:done", 2000, 5000), false);
 
   const msg = formatConciseTaskAssignment({
-    task: { task_id: "OPT-01", title: "Optimize polling", acceptance_criteria: ["Adaptive backoff"] },
+    task: {
+      task_id: "OPT-01",
+      title: "Optimize polling",
+      description: "Ensure polling slows down when idle and speeds up when active.",
+      acceptance_criteria: ["Adaptive backoff", "Active 2s", "Idle 15s", "Zero regression", "Clean logs"],
+      execution_result: "Updated computeAdaptivePollIntervalMs in execution-efficiency-service.js",
+    },
     relevantFiles: ["mods/itcc/main.js"],
   });
   assert.ok(msg.includes("[TASK_ASSIGNMENT | id:OPT-01]"));
+  assert.ok(msg.includes("Description: Ensure polling slows down"));
+  assert.ok(msg.includes("Clean logs"));
+  assert.ok(msg.includes("Implementation Result: Updated computeAdaptivePollIntervalMs"));
   assert.equal(msg.includes("Hello"), false);
 
   const ctx = buildSmartTaskContext({

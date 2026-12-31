@@ -249,6 +249,8 @@ import {
   promoteSkillRecord,
   flagSkillsForRevalidation,
   importSkillFromMarkdown,
+  parseSkillFrontmatter,
+  resolveBootstrapActiveSkills,
 } from "./skill-service.js";
 import {
   createDefaultLearningStore,
@@ -1485,6 +1487,7 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
                 dispatchedHandoffs.add(`${activeTask.task_id}:qa_review`);
                 const msg = formatConciseTaskAssignment({
                   task: activeTask,
+                  executionResult: activeTask.execution_result || doneSnippet || null,
                   constraints: ["Immediate QA handoff", "Report PASS or CHANGES REQUESTED"],
                 });
                 try {
@@ -2000,6 +2003,12 @@ export async function launchRole(roleId, opts = {}) {
   const coordId = coord?.id ?? team.primary_coordinator_id ?? null;
   const coordinatorSessionId = coordId ? liveSnapshot[coordId]?.sessionId ?? null : null;
 
+  const activeSkills = resolveBootstrapActiveSkills({
+    skillsStore: getSkillsStore(),
+    workspaceId: activeWs?.workspace_id ?? null,
+    roleId,
+  });
+
   const res = await startAgentSession({
     roleCfg: role,
     currentRuntime: runtime,
@@ -2012,6 +2021,7 @@ export async function launchRole(roleId, opts = {}) {
     dataDir: itccDataDir,
     cwdOverride: effectiveCwdOverride,
     initialTask: opts.initialTask ?? null,
+    activeSkills,
     allowDuplicate: allowDup,
     takenSessionNames: (terminals() ?? [])
       .filter((t) => t.state === "live" && t.name)
@@ -4141,6 +4151,14 @@ export async function resolveContextAndManifestAction(roleId, taskId = null) {
   const assignedComps = (ws?.components ?? []).filter(
     (c) => !c.archived && (c.assigned_agents.length === 0 || c.assigned_agents.includes(roleId)),
   );
+  const liveRt = getLiveRuntime()[roleId];
+  const alreadyInjectedSlugs = liveRt?.sessionId
+    ? resolveBootstrapActiveSkills({
+        skillsStore: getSkillsStore(),
+        workspaceId: ws?.workspace_id ?? null,
+        roleId,
+      }).map((s) => s.slug)
+    : [];
   const res = resolveExecutionContextWithSkills({
     workspace: ws,
     components: assignedComps,
@@ -4151,6 +4169,7 @@ export async function resolveContextAndManifestAction(roleId, taskId = null) {
     memoryStore: getMemoryStore(),
     skillsStore: getSkillsStore(),
     learningStore: getLearningStore(),
+    alreadyInjectedSlugs,
   });
   await saveSkills(res.skillsStore);
   await saveLearning(res.learningStore);
@@ -4166,17 +4185,7 @@ function isWinPlatform() {
 }
 
 function parseSkillMarkdownMeta(markdown, fallbackName = "Skill") {
-  const text = String(markdown ?? "");
-  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
-  const meta = {};
-  if (fmMatch) {
-    for (const line of fmMatch[1].split(/\r?\n/)) {
-      const idx = line.indexOf(":");
-      if (idx > 0) {
-        meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-      }
-    }
-  }
+  const { meta } = parseSkillFrontmatter(markdown);
   return {
     name: meta.name || fallbackName,
     description: meta.description || "",

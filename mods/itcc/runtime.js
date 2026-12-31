@@ -283,6 +283,7 @@ export function buildRoleBootstrapPrompt({
   coordinatorSessionId = null,
   dataDir = null,
   initialTask = null,
+  activeSkills = [],
 }) {
   const wsLabel = workspaceName || projectId || "default";
   const activeRoles = (teamRoles ?? []).filter((r) => !r.archived && r.enabled);
@@ -349,6 +350,19 @@ export function buildRoleBootstrapPrompt({
   if (roleCfg.instructions) {
     lines.push(`Role instructions: ${roleCfg.instructions}`);
   }
+  const seenSkillKeys = new Set();
+  for (const sk of activeSkills ?? []) {
+    if (!sk || sk.status !== "active" || !sk.instructions) continue;
+    const key = sk.slug || sk.skill_id || sk.name;
+    if (!key || seenSkillKeys.has(key)) continue;
+    seenSkillKeys.add(key);
+    lines.push(`[ACTIVE SKILL: ${sk.slug || key}@v${sk.version ?? 1}]\n${sk.instructions}`);
+    if (sk.slug === "caveman") {
+      lines.push(
+        `ITCC CAVEMAN RULE: Apply caveman brevity to inter-agent messages, delegation, progress updates, and task summaries; keep task IDs, file paths, security findings, error lines, and test evidence verbatim.`,
+      );
+    }
+  }
   if (initialTask) {
     lines.push(`Initial task: ${initialTask}`);
   }
@@ -373,6 +387,7 @@ export async function startAgentSession({
   componentId = null,
   cwdOverride = null,
   initialTask = null,
+  activeSkills = [],
   allowDuplicate = false,
   takenSessionNames = [],
   execFn,
@@ -461,6 +476,7 @@ export async function startAgentSession({
     coordinatorSessionId,
     dataDir,
     initialTask,
+    activeSkills,
   });
   const bootstrapDeliveredViaFlag = Boolean(provider?.interactivePromptFlag);
   if (bootstrapDeliveredViaFlag) {
