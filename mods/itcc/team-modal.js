@@ -11,7 +11,11 @@ import {
   retroButton,
   pixelAvatar,
 } from "./ui.js";
-import { AVAILABLE_AVATARS, ACTIVATION_POLICIES } from "./roles.js";
+import {
+  AVAILABLE_AVATARS,
+  ACTIVATION_POLICIES,
+  DEFAULT_ROLE_TEMPLATES,
+} from "./roles.js";
 import { PROVIDERS } from "./providers.js";
 import { getSortedRoles, buildWorkspaceScopedRoleId } from "./team-service.js";
 import {
@@ -62,6 +66,7 @@ export function renderTeamManagementModal(view, project, overlayId) {
   const resetRoleForm = () => {
     const defaultProv = PROVIDERS[0];
     view.editingRoleId = null;
+    view.selectedRoleTemplate = null;
     view.roleDraft = {
       provider: defaultProv.id,
       avatar: "security-engineer",
@@ -381,12 +386,71 @@ export function renderTeamManagementModal(view, project, overlayId) {
         );
     }
 
+    const applyRoleTemplate = (tpl) => {
+      view.selectedRoleTemplate = tpl.templateKey;
+      view.rmNameInput.set_value(tpl.name ?? "");
+      view.rmIdInput.set_value(tpl.id ?? "");
+      view.rmDescInput.set_value(tpl.description ?? "");
+      view.rmCapsInput.set_value((tpl.capabilities ?? []).join(", "));
+      view.rmRespInput.set_value((tpl.responsibilities ?? []).join("; "));
+      view.rmInstInput.set_value(tpl.instructions ?? "");
+      view.roleDraft = {
+        ...draft,
+        avatar: tpl.avatar ?? draft.avatar,
+        max_concurrent_instances: tpl.max_concurrent_instances ?? 1,
+        activation_policy: tpl.activation_policy ?? "on_demand",
+        reports_to: tpl.reports_to ?? (team.primary_coordinator_id ?? "product-owner"),
+      };
+      setBanner(`Applied "${tpl.label}" template. Role ID will auto-prefix with workspace.`);
+    };
+
     return v_flex()
       .flex_1()
       .min_h(0)
       .w_full()
       .gap(7)
       .overflow_y_scrollbar()
+      .when(!isEdit, (el) =>
+        el.child(
+          v_flex()
+            .w_full()
+            .gap(4)
+            .p(8)
+            .bg(C.bg)
+            .border_1()
+            .border_color(C.borderInner)
+            .child(
+              div()
+                .text_size(10.5)
+                .text_color(C.muted)
+                .child("Default Skill Templates (click to auto-fill role)"),
+            )
+            .child(
+              h_flex()
+                .w_full()
+                .flex_wrap()
+                .gap(6)
+                .children(
+                  DEFAULT_ROLE_TEMPLATES.map((tpl) =>
+                    retroButton(
+                      `rm-tpl-${tpl.templateKey}`,
+                      `[ ${tpl.label.toUpperCase()} ]`,
+                      (_e, cx) => {
+                        applyRoleTemplate(tpl);
+                        cx.notify();
+                      },
+                      {
+                        active: view.selectedRoleTemplate === tpl.templateKey,
+                        size: 10.5,
+                        px: 8,
+                        py: 3,
+                      },
+                    ),
+                  ),
+                ),
+            ),
+        ),
+      )
       .child(
         h_flex()
           .w_full()

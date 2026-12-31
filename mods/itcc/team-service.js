@@ -5,30 +5,15 @@
 import {
   AVAILABLE_AVATARS,
   ACTIVATION_POLICIES,
+  buildWorkspacePrefixedRoleId,
   createDefaultTeamTemplate,
   createMinimalTeamTemplate,
+  slugifyRoleId,
 } from "./roles.js";
 import { validateAgentConfig, sanitizeEnvForPersistence, redactSensitive } from "./security.js";
 
-function slugifyId(text, maxLen = 48) {
-  return String(text ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, maxLen);
-}
-
-export function buildWorkspacePrefixedRoleId(workspaceName, roleInput) {
-  const roleSlug = slugifyId(roleInput, 36);
-  const wsSlug = slugifyId(workspaceName, 20);
-  if (!wsSlug) return roleSlug;
-  if (!roleSlug) return wsSlug;
-  if (roleSlug === wsSlug || roleSlug.startsWith(`${wsSlug}-`)) {
-    return roleSlug.slice(0, 48);
-  }
-  return `${wsSlug}-${roleSlug}`.slice(0, 48).replace(/-+$/, "");
-}
+const slugifyId = slugifyRoleId;
+export { buildWorkspacePrefixedRoleId };
 
 function normalizeList(val) {
   if (Array.isArray(val)) {
@@ -490,7 +475,7 @@ export function ensureProjectTeam(configStore, projectId) {
   if (teams[key] && Array.isArray(teams[key].roles)) {
     return teams[key];
   }
-  return createMinimalTeamTemplate();
+  return createMinimalTeamTemplate(key === "default" ? "" : key);
 }
 
 export function buildWorkspaceScopedRoleId(targetWorkspaceName, sourceRoleId, existingRoles = []) {

@@ -69,6 +69,7 @@ import {
   hydrateStores,
   refreshExternalStores,
   refreshGitAndCicdAction,
+  refreshGitLiveSnapshotAction,
   syncRuntimeTransitions,
   launchRole,
   stopRole,
@@ -459,6 +460,7 @@ export default class ItCommandCenter extends View {
         if (win()?.visible === false) return;
         cx.spawn(async (cx) => {
           await refreshExternalStores();
+          await refreshGitLiveSnapshotAction();
           cx.notify();
         });
       });
@@ -824,7 +826,9 @@ export default class ItCommandCenter extends View {
   renderTopBar() {
     const project = resolveProject(shared("itcc.project"), DEFAULT_PROJECTS);
     const gitSnap = getLiveGitSnapshot(project);
-    const branch = gitSnap?.isRepo ? gitSnap.branch : resolveBranch(shared("itcc.branch"));
+    const branch = gitSnap
+      ? (gitSnap.isRepo ? gitSnap.branch : "no-repo")
+      : resolveBranch(shared("itcc.branch"));
     const unreadCount = getUnreadMessageCount(getMessagesStore(), project);
     const bellCount = getUnreadNotificationCount(getNotificationsStore(), project);
 
@@ -870,6 +874,15 @@ export default class ItCommandCenter extends View {
               .py(3)
               .gap(5)
               .items_center()
+              .cursor_pointer()
+              .hover((s) => s.bg(C.hover))
+              .on_click((_e, cx) => {
+                setShared("itcc.nav", "prs");
+                cx.spawn(async (cx) => {
+                  await refreshGitAndCicdAction(project);
+                  cx.notify();
+                });
+              })
               .child(div().text_size(12.5).text_color(C.muted).child("Branch:"))
               .child(div().text_size(12.5).text_color(gitSnap?.isRepo ? C.green : C.muted).child(branch)),
           ),

@@ -17,6 +17,26 @@ export const AVAILABLE_AVATARS = [
 
 export const ACTIVATION_POLICIES = ["on_demand", "always_on", "manual"];
 
+export function slugifyRoleId(text, maxLen = 48) {
+  return String(text ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, maxLen);
+}
+
+export function buildWorkspacePrefixedRoleId(workspaceName, roleInput) {
+  const roleSlug = slugifyRoleId(roleInput, 36);
+  const wsSlug = slugifyRoleId(workspaceName, 20);
+  if (!wsSlug) return roleSlug;
+  if (!roleSlug) return wsSlug;
+  if (roleSlug === wsSlug || roleSlug.startsWith(`${wsSlug}-`)) {
+    return roleSlug.slice(0, 48);
+  }
+  return `${wsSlug}-${roleSlug}`.slice(0, 48).replace(/-+$/, "");
+}
+
 export const ROLE_ORDER = [
   "tech-leader",
   "programmer",
@@ -240,15 +260,83 @@ export function createDefaultTeamTemplate() {
 
 /**
  * Clean minimal team for newly created workspaces: only 1 orchestrator (Tech Leader),
- * without seeding the full 5-role default/mock roster.
+ * with its ID scoped to the workspace name (<workspace>-tech-leader) so agents across
+ * workspaces never collide.
  */
-export function createMinimalTeamTemplate() {
+export function createMinimalTeamTemplate(workspaceName = "") {
   const leader = cloneDefaultRoles()[0];
+  const scopedId = workspaceName
+    ? buildWorkspacePrefixedRoleId(workspaceName, leader.id)
+    : leader.id;
   return {
-    primary_coordinator_id: leader.id,
-    roles: [leader],
+    primary_coordinator_id: scopedId,
+    roles: [
+      {
+        ...leader,
+        id: scopedId,
+      },
+    ],
   };
 }
+
+/**
+ * Default role/skill templates shown in the Add Role form.
+ */
+export const DEFAULT_ROLE_TEMPLATES = [
+  {
+    ...DEFAULT_ROLES[0],
+    templateKey: "tech-leader",
+    label: "Tech Leader",
+  },
+  {
+    ...DEFAULT_ROLES[1],
+    templateKey: "programmer",
+    label: "Programmer",
+  },
+  {
+    templateKey: "qa-tester",
+    label: "QA Tester",
+    id: "qa-tester",
+    name: "QA Tester",
+    avatar: "qa-reviewer",
+    description:
+      "Tests implementations against acceptance criteria, runs targeted test suites, verifies edge cases, and reports defects or approval.",
+    responsibilities: [
+      "Test execution against acceptance criteria",
+      "Edge-case and regression verification",
+      "Defect reporting and quality sign-off",
+    ],
+    capabilities: ["qa", "testing", "verification", "review", "quality", "regression"],
+    instructions: [
+      "You are the QA Tester in the AI IT Division, reporting to the primary coordinator.",
+      "Verify changes against acceptance criteria, run proportional targeted tests, and report PASS or CHANGES REQUESTED with clear reproduction steps.",
+    ].join(" "),
+    max_concurrent_instances: 1,
+    activation_policy: "on_demand",
+  },
+  {
+    templateKey: "security-engineer",
+    label: "Security Engineer",
+    id: "security-engineer",
+    name: "Security Engineer",
+    avatar: "security-engineer",
+    description:
+      "Audits code and configurations for security vulnerabilities, OWASP risks, secret exposure, and unsafe permissions.",
+    responsibilities: [
+      "Security code review and threat modeling",
+      "OWASP and dependency vulnerability auditing",
+      "Secrets hygiene and least-privilege enforcement",
+    ],
+    capabilities: ["security", "audit", "owasp", "vulnerability-scan", "hardening", "secrets"],
+    instructions: [
+      "You are the Security Engineer in the AI IT Division, reporting to the primary coordinator.",
+      "Audit code, dependencies, and configurations for vulnerabilities, secret exposure, and privilege issues.",
+      "Never bypass security controls; report findings with severity and remediation steps.",
+    ].join(" "),
+    max_concurrent_instances: 1,
+    activation_policy: "on_demand",
+  },
+];
 
 export function getRoleById(roles, id) {
   return (roles ?? DEFAULT_ROLES).find((r) => r.id === id) ?? null;

@@ -155,6 +155,7 @@ import {
   archiveComponentInWorkspace,
   migrateLegacyToWorkspaces,
   normalizeFsPath,
+  scoreTerminalForWorkspace,
 } from "./workspace-service.js";
 import {
   createDefaultMemoryStore,
@@ -3073,12 +3074,32 @@ async function saveGitStore(nextGitStore) {
 
 function detectRepoPathForProject(projectId) {
   const gitStore = getGitStore();
-  const explicit = gitStore.repoByProject?.[projectId];
+  const ws = (getWorkspacesStore()?.workspaces ?? []).find(
+    (w) =>
+      w.workspace_id === projectId ||
+      w.name === projectId ||
+      (w.legacy_project_aliases ?? []).includes(projectId),
+  );
+
+  const explicit =
+    gitStore.repoByProject?.[projectId] ??
+    (ws ? gitStore.repoByProject?.[ws.name] ?? gitStore.repoByProject?.[ws.workspace_id] : null);
   if (explicit) return explicit;
 
-  // Fallback: inspect live Herdr panes or role working directories (never hardcoded paths).
-  const activePane = (panes() ?? []).find((p) => p.focused && p.cwd) ?? (panes() ?? []).find((p) => p.cwd);
-  if (activePane?.cwd) return activePane.cwd;
+  if (ws) {
+    if (ws.root_dir) return ws.root_dir;
+    const repoRoot = (ws.repositories ?? []).find((r) => r.repo_root)?.repo_root;
+    if (repoRoot) return repoRoot;
+    const compDir = (ws.components ?? []).find((c) => c.working_dir)?.working_dir;
+    if (compDir) return compDir;
+  }
+
+  // Fallback: inspect live Herdr panes belonging to this workspace or role working directories.
+  const allPanes = panes() ?? [];
+  const matchingPane = ws
+    ? allPanes.find((p) => p.cwd && scoreTerminalForWorkspace(p, ws) >= 2)
+    : allPanes.find((p) => p.focused && p.cwd) ?? allPanes.find((p) => p.cwd);
+  if (matchingPane?.cwd) return matchingPane.cwd;
   const roleCwd = getActiveProjectRoles({ projectId }).find((r) => r.cwd)?.cwd;
   return roleCwd || null;
 }
@@ -3096,7 +3117,7 @@ export async function setProjectRepoPathAction(projectId, repoPath) {
   return { ok: true, repoPath };
 }
 
-export async function refreshGitAndCicdAction(projectId = null) {
+export async function refreshGitLiveSnapshotAction(projectId = null) {
   const project = projectId ?? resolveProject(shared("itcc.project"));
   const repoPath = detectRepoPathForProject(project);
 
@@ -3104,9 +3125,13 @@ export async function refreshGitAndCicdAction(projectId = null) {
   const gitLive = { ...(shared("itcc.gitLive") ?? {}), [project]: snap };
   setShared("itcc.gitLive", gitLive);
 
-  if (snap.isRepo && snap.branch) {
-    setShared("itcc.branch", snap.branch);
-  }
+  setShared("itcc.branch", snap.isRepo && snap.branch ? snap.branch : "");
+  return snap;
+}
+
+export async function refreshGitAndCicdAction(projectId = null) {
+  const project = projectId ?? resolveProject(shared("itcc.project"));
+  const snap = await refreshGitLiveSnapshotAction(project);
 
   const [prList, cicdSnap, infraSnap] = await Promise.all([
     fetchGitHubPullRequests(snap.isRepo ? snap.repoPath : null, exec),
@@ -3218,13 +3243,14 @@ export async function createWorkspaceAction(input) {
   if (!res.ok) return res;
   await saveWorkspaces(res.store);
   setShared("itcc.project", res.workspace.name);
-  await saveProjectTeam(createMinimalTeamTemplate(), res.workspace.name);
+  setShared("itcc.branch", "");
+  await saveProjectTeam(createMinimalTeamTemplate(res.workspace.name), res.workspace.name);
   syncWorkspaceSpace(res.workspace);
   syncWorkspaceTerminalFocus(res.workspace, res.workspace.name);
   if (res.workspace.root_dir) {
     await setProjectRepoPathAction(res.workspace.name, res.workspace.root_dir);
-    await refreshGitAndCicdAction(res.workspace.name);
   }
+  await refreshGitAndCicdAction(res.workspace.name);
   return res;
 }
 
@@ -3235,6 +3261,8 @@ export async function switchWorkspaceAction(workspaceId) {
   await saveWorkspaces(res.store);
   const projectAlias = res.workspace.legacy_project_aliases?.[0] ?? res.workspace.name;
   setShared("itcc.project", projectAlias);
+  const cachedSnap = getLiveGitSnapshot(projectAlias);
+  setShared("itcc.branch", cachedSnap?.isRepo && cachedSnap.branch ? cachedSnap.branch : "");
   syncWorkspaceSpace(res.workspace);
   syncWorkspaceTerminalFocus(res.workspace, projectAlias);
   await refreshGitAndCicdAction(projectAlias);

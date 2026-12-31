@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {
   buildWorkspaceScopedRoleId,
   copyRoleFromWorkspace,
+  ensureProjectTeam,
   setPrimaryCoordinator,
   deleteRolePermanentlyInTeam,
 } from "../mods/itcc/team-service.js";
-import { createMinimalTeamTemplate } from "../mods/itcc/roles.js";
+import { createMinimalTeamTemplate, DEFAULT_ROLE_TEMPLATES } from "../mods/itcc/roles.js";
 
 test("Workspace role copy generates <workspace>-<id> and resets cwd", () => {
   const targetTeam = createMinimalTeamTemplate();
@@ -94,4 +95,31 @@ test("setPrimaryCoordinator and deleteRolePermanentlyInTeam keep reports_to sync
     deletedNewLead.team.roles.find((r) => r.id === workerCopy.role.id)?.reports_to,
     "product-owner",
   );
+});
+
+test("createMinimalTeamTemplate scopes default agent ID to workspace name", () => {
+  const unscoped = createMinimalTeamTemplate();
+  assert.equal(unscoped.primary_coordinator_id, "tech-leader");
+  assert.equal(unscoped.roles[0].id, "tech-leader");
+
+  const scoped = createMinimalTeamTemplate("My App");
+  assert.equal(scoped.primary_coordinator_id, "my-app-tech-leader");
+  assert.equal(scoped.roles[0].id, "my-app-tech-leader");
+
+  const ensured = ensureProjectTeam({}, "Alpha Project");
+  assert.equal(ensured.primary_coordinator_id, "alpha-project-tech-leader");
+  assert.equal(ensured.roles[0].id, "alpha-project-tech-leader");
+});
+
+test("DEFAULT_ROLE_TEMPLATES includes Tech Leader, Programmer, QA Tester, and Security Engineer", () => {
+  const keys = DEFAULT_ROLE_TEMPLATES.map((t) => t.templateKey);
+  assert.deepEqual(keys, ["tech-leader", "programmer", "qa-tester", "security-engineer"]);
+  for (const tpl of DEFAULT_ROLE_TEMPLATES) {
+    assert.ok(tpl.name);
+    assert.ok(tpl.id);
+    assert.ok(Array.isArray(tpl.capabilities) && tpl.capabilities.length > 0);
+    assert.ok(Array.isArray(tpl.responsibilities) && tpl.responsibilities.length > 0);
+    assert.ok(tpl.instructions);
+    assert.ok(tpl.avatar);
+  }
 });
