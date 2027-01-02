@@ -9,6 +9,7 @@ import { C, sectionBadge, retroButton,
   chalkBorderOr,
 } from "./ui.js";
 import {
+  matchesWorkspaceScope,
   computeAgentPerformance,
   computeTaskAnalytics,
   computeKnowledgeEffectiveness,
@@ -44,16 +45,20 @@ export function renderAnalyticsModal(host, overlayId) {
   const secSummary = summarizeSecurityStore(getSecurityStore(), wsId);
   const anaStore = getAnalyticsStore();
 
-  const agentPerf = computeAgentPerformance({ roles, tasks, incidents, approvals, workspaceId: project });
-  const taskStats = computeTaskAnalytics({ tasks, rejections: learning.rejections, workspaceId: project });
-  const knEff = computeKnowledgeEffectiveness({ skills, manifests: learning.manifests, workspaceId: wsId });
+  const agentPerf = computeAgentPerformance({ roles, tasks, incidents, approvals, workspaceId: wsId, projectId: project });
+  const taskStats = computeTaskAnalytics({ tasks, rejections: learning.rejections, workspaceId: wsId, projectId: project });
+  const knEff = computeKnowledgeEffectiveness({ skills, manifests: learning.manifests, workspaceId: wsId, projectId: project });
   const orchMetrics = computeDetailedOrchestrationMetrics({
     tasks,
     approvals,
     messages: getMessagesStore().messages ?? [],
     queueEntries: getSchedulerStore().queue ?? [],
-    workspaceId: project,
+    workspaceId: wsId,
+    projectId: project,
   });
+  const scopedUsageEvents = (anaStore.providerUsageEvents ?? []).filter((ev) =>
+    matchesWorkspaceScope(ev, wsId, project),
+  );
   const recs = generateAdvisoryRecommendations({ agentPerf, taskStats, securitySummary: secSummary });
   const tab = host.anaTab ?? "agents";
 
@@ -234,8 +239,8 @@ export function renderAnalyticsModal(host, overlayId) {
               .text_size(uiTextSize(11))
               .text_color(C.muted)
               .child(
-                (anaStore.providerUsageEvents ?? []).length > 0
-                  ? `Recorded ${(anaStore.providerUsageEvents ?? []).length} usage event(s).`
+                scopedUsageEvents.length > 0
+                  ? `Recorded ${scopedUsageEvents.length} usage event(s).`
                   : "Unavailable — connected provider CLI runtimes do not expose token/billing telemetry to Herdr.",
               ),
           ),

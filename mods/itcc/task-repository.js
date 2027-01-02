@@ -3,6 +3,36 @@
 
 import { SCHEMA_VERSION } from "./storage.js";
 
+const CANONICAL_REVIEW_STATUSES = new Set([
+  "none",
+  "pending",
+  "passed",
+  "changes_requested",
+  "blocked",
+]);
+
+export function normalizeReviewStatus(rawStatus, taskStatus = null, reviewer = null) {
+  const norm = String(rawStatus ?? "")
+    .trim()
+    .toLowerCase();
+  if (!norm || norm === "none" || norm === "not_reviewed" || norm === "unreviewed" || norm === "null" || norm === "undefined") {
+    return taskStatus === "in_review" && reviewer ? "pending" : "none";
+  }
+  if (norm === "passed" || norm === "pass" || norm === "approved") {
+    return "passed";
+  }
+  if (norm === "pending" || norm === "pending_review" || norm === "reviewing" || norm === "in_review") {
+    return "pending";
+  }
+  if (norm === "changes_requested" || norm === "revision_requested" || norm === "needs_changes" || norm === "rejected") {
+    return "changes_requested";
+  }
+  if (norm === "blocked" || norm === "failed" || norm === "fail") {
+    return "blocked";
+  }
+  return CANONICAL_REVIEW_STATUSES.has(norm) ? norm : "none";
+}
+
 export function createDefaultTasksStore() {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -63,7 +93,7 @@ export function migrateTasksStore(raw) {
         review_dispatch_round: Number.isFinite(t.review_dispatch_round) ? t.review_dispatch_round : 0,
         is_standalone_review: Boolean(t.is_standalone_review),
         blocker: t.blocker ?? null,
-        review_status: String(t.review_status ?? "none"),
+        review_status: normalizeReviewStatus(t.review_status, t.status, t.reviewer),
         approval_status: String(t.approval_status ?? "not_required"),
         approval_feedback: t.approval_feedback ?? null,
         archived: Boolean(t.archived),

@@ -3,6 +3,12 @@
 
 import { requiresHumanApproval, redactSensitive } from "./security.js";
 import { EVIDENCE_TYPES } from "./activity.js";
+import {
+  APPROVAL_STATES,
+  createApprovalRequest as createCentralApprovalRequest,
+  decideApprovalRequest as decideCentralApprovalRequest,
+  normalizeApprovalRecord,
+} from "./approval-service.js";
 
 export const MAX_DELEGATION_DEPTH = 3;
 export const DEFAULT_TASK_TIMEOUT_MS = 15 * 60 * 1000;
@@ -171,53 +177,83 @@ export function evaluateTaskTimeouts(tasks, nowMs = Date.now()) {
   return { timedOut, tasks: nextTasks };
 }
 
+function attachLegacyApprovalFields(record, source = {}) {
+  return {
+    ...record,
+    agent_id: source.agent_id ?? record.requesting_agent_id,
+    action_type: source.action_type ?? record.category,
+    summary: source.summary ?? record.requested_action,
+    requested_at: source.requested_at ?? record.created_at,
+    decided_at: record.decision_at ?? source.decided_at ?? null,
+    decided_by: record.decision_maker ?? source.decided_by ?? null,
+  };
+}
+
 /**
  * Enforces human approval for consequential actions — cannot be silently bypassed.
+ * Delegates to central approval-service for unified deduplication, fingerprinting, and validation.
  */
 export function requestHumanApproval(approvals, input) {
   const actionType = String(input.action_type ?? "permission_escalation");
   if (!requiresHumanApproval(actionType)) {
     return { required: false, approval: null, approvals: approvals ?? [] };
   }
-  const approval = {
-    approval_id: createApprovalId(),
-    project_id: String(input.project_id ?? "default"),
-    agent_id: String(input.agent_id ?? "tech-leader"),
-    task_id: input.task_id ? String(input.task_id) : null,
+  const summary = redactSensitive(input.summary ?? `Approval required for ${actionType}`);
+  const agentId = String(input.agent_id ?? input.requesting_agent_id ?? "tech-leader");
+  const normalizedList = (approvals ?? []).map((a) => attachLegacyApprovalFields(normalizeApprovalRecord(a), a));
+  const res = createCentralApprovalRequest(
+    { approvals: normalizedList },
+    {
+      ...input,
+      approval_id: input.approval_id ?? createApprovalId(),
+      project_id: String(input.project_id ?? "default"),
+      requesting_agent_id: agentId,
+      agent_id: agentId,
+      task_id: input.task_id ? String(input.task_id) : null,
+      action_type: actionType,
+      summary,
+      requested_action: input.requested_action ?? summary,
+      description: input.description ?? summary,
+    },
+  );
+  const enriched = attachLegacyApprovalFields(res.approval, {
+    agent_id: agentId,
     action_type: actionType,
-    summary: redactSensitive(input.summary ?? `Approval required for ${actionType}`),
-    status: "pending",
-    requested_at: new Date().toISOString(),
-    decided_at: null,
-    decided_by: null,
-  };
+    summary,
+  });
+  const nextApprovals = res.store.approvals.map((a) =>
+    a.approval_id === enriched.approval_id ? enriched : a,
+  );
   return {
     required: true,
-    approval,
-    approvals: [approval, ...(approvals ?? [])],
+    duplicate: Boolean(res.duplicate),
+    approval: enriched,
+    approvals: nextApprovals,
   };
 }
 
-export function resolveHumanApproval(approvals, approvalId, decision, decidedBy = "product-owner") {
-  if (decision !== "approved" && decision !== "denied") {
-    return { ok: false, error: "Decision must be 'approved' or 'denied'.", approvals };
+export function resolveHumanApproval(approvals, approvalId, decision, decidedBy = "product-owner", options = {}) {
+  const normalizedDecision = decision === "denied" ? APPROVAL_STATES.REJECTED : decision;
+  const sourceById = new Map((approvals ?? []).map((a) => [a.approval_id, a]));
+  const normalizedList = (approvals ?? []).map((a) => attachLegacyApprovalFields(normalizeApprovalRecord(a), a));
+  const res = decideCentralApprovalRequest(
+    { approvals: normalizedList },
+    approvalId,
+    {
+      decision: normalizedDecision,
+      decisionMaker: decidedBy,
+      ...options,
+    },
+  );
+  if (!res.ok) {
+    return { ok: false, error: res.error, approvals: res.store.approvals };
   }
-  let found = null;
-  const next = (approvals ?? []).map((a) => {
-    if (a.approval_id !== approvalId) return a;
-    if (a.status !== "pending") return a;
-    found = {
-      ...a,
-      status: decision,
-      decided_at: new Date().toISOString(),
-      decided_by: decidedBy,
-    };
-    return found;
-  });
-  if (!found) {
-    return { ok: false, error: `Pending approval ${approvalId} not found.`, approvals };
-  }
-  return { ok: true, approval: found, approvals: next };
+  const orig = sourceById.get(approvalId) ?? {};
+  const enriched = attachLegacyApprovalFields(res.approval, orig);
+  const nextApprovals = res.store.approvals.map((a) =>
+    a.approval_id === approvalId ? enriched : a,
+  );
+  return { ok: true, approval: enriched, approvals: nextApprovals };
 }
 
 export function getActiveTaskForAgent(tasks, agentId) {

@@ -86,3 +86,31 @@ test("REC-01..REC-09: Meaningful checkpoints, restoration preview preserving use
   assert.equal(migrated.checkpoints.length, 2);
   assert.equal(migrated.handoffs.length, 1);
 });
+
+test("ITCC-011 — previewCheckpointRestoration normalizes {status, path} objects without [object Object]", () => {
+  let ckStore = createDefaultCheckpointStore();
+  const ck = createTaskCheckpoint(ckStore, {
+    event_type: "significant_work",
+    workspace_id: "ws-1",
+    task_id: "ITCC-011",
+    agent_id: "programmer",
+    objective: "Normalize git status objects",
+    changed_files: [{ status: "M", path: "mods/itcc/a.js" }],
+    runtime_state: "working",
+  });
+  assert.deepEqual(ck.checkpoint.changed_files, ["mods/itcc/a.js"]);
+
+  const prev = previewCheckpointRestoration(ck.checkpoint, {
+    currentChangedFiles: [
+      { status: "M", path: "mods/itcc/a.js" },
+      { status: "??", path: "mods/itcc/new-file.js" },
+      { status: "M", file: "mods/itcc/other.js" },
+      "",
+      null,
+    ],
+  });
+  assert.equal(prev.ok, true);
+  assert.deepEqual(prev.overlapping_files, ["mods/itcc/a.js"]);
+  assert.deepEqual(prev.post_checkpoint_files, ["mods/itcc/new-file.js", "mods/itcc/other.js"]);
+  assert.equal(prev.post_checkpoint_files.some((f) => f.includes("[object Object]")), false);
+});

@@ -280,3 +280,58 @@ test("13. End-to-End: learned skill is candidate -> activated -> resolved for ne
   assert.equal(ctx.manifest.skills.length, 1);
   assert.equal(stripSpecificArtifacts("C:\\Users\\foo\\bar.js").includes("Users"), false);
 });
+
+test("14. Workspace/scope isolation prevents cross-workspace skill discovery and overwrites", () => {
+  let skStore = createDefaultSkillsStore();
+  const created = createSkillRecord(skStore, {
+    name: "Fix race condition in Node.js JWT auth middleware",
+    description: "Reusable procedure for JWT auth middleware race condition",
+    ownership_scope: "workspace",
+    workspace_id: "ws-alpha",
+    instructions: "1. Identify JWT middleware race condition\n2. Serialize refresh promise\n3. Run tests",
+    status: "active",
+  });
+  skStore = created.store;
+  const alphaSkillId = created.skill.skill_id;
+
+  const taskInBeta = {
+    task_id: "TSK-BETA-1",
+    task_type: "bug",
+    status: "done",
+    title: "Fix race condition in Node.js JWT auth middleware",
+    description: "Also clear failed refresh cache entry on 503.",
+    execution_result: "Serialized refresh promise and cleared entry on error in Node.js JWT middleware.",
+    review_result: "Concurrency and error-recovery tests passed.",
+    review_status: "passed",
+    approval_status: "approved",
+    bug_resolution: {
+      reproduction_evidence: "Reproduced race on 503",
+      verification_evidence: "Concurrency tests passed",
+      root_cause_verified: "Failed refresh promise remained cached in Node.js JWT middleware.",
+      regression_passed: true,
+    },
+  };
+
+  // Pipeline in ws-beta must NOT match ws-alpha's skill
+  const pipeBeta = runAutoSkillPipeline({
+    task: taskInBeta,
+    verified: true,
+    workspaceId: "ws-beta",
+    skillsStore: skStore,
+  });
+  assert.equal(pipeBeta.decision, SKILL_DECISIONS.CREATE_SKILL);
+  assert.equal(pipeBeta.discovery.matchType, "none");
+
+  // Learning service in ws-beta must create a new ws-beta skill and leave ws-alpha's skill untouched
+  const learnedBeta = evaluateAcceptedTaskForLearning({
+    task: taskInBeta,
+    workspaceId: "ws-beta",
+    learningStore: createDefaultLearningStore(),
+    memoryStore: createDefaultMemoryStore(),
+    skillsStore: skStore,
+  });
+  assert.equal(learnedBeta.evaluation.outcome, LEARNING_OUTCOMES.CREATE_SKILL_DRAFT);
+  const alphaAfter = learnedBeta.skillsStore.skills.find((s) => s.skill_id === alphaSkillId);
+  assert.equal(alphaAfter.versions.length, 1);
+  assert.equal(learnedBeta.skillsStore.skills.length, 2);
+});

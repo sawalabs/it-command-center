@@ -36,22 +36,29 @@ export function redactSensitive(value) {
   return text;
 }
 
-export function redactObject(obj, depth = 0) {
-  if (depth > 6 || obj === null || obj === undefined) return obj;
+export function redactObject(obj, ancestors = new Set()) {
+  if (obj === null || obj === undefined) return obj;
   if (typeof obj === "string") return redactSensitive(obj);
-  if (Array.isArray(obj)) return obj.map((item) => redactObject(item, depth + 1));
-  if (typeof obj === "object") {
+  if (typeof obj !== "object") return obj;
+  const seen = ancestors instanceof Set ? ancestors : new Set();
+  if (seen.has(obj)) return "[Circular]";
+  seen.add(obj);
+  try {
+    if (Array.isArray(obj)) {
+      return obj.map((item) => redactObject(item, seen));
+    }
     const out = {};
     for (const [k, v] of Object.entries(obj)) {
       if (SENSITIVE_ENV_KEY_RX.test(k) && typeof v === "string" && v.length > 0 && !isEnvReference(v)) {
         out[k] = "[REDACTED]";
       } else {
-        out[k] = redactObject(v, depth + 1);
+        out[k] = redactObject(v, seen);
       }
     }
     return out;
+  } finally {
+    seen.delete(obj);
   }
-  return obj;
 }
 
 export function isEnvReference(val) {

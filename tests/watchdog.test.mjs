@@ -82,3 +82,42 @@ test("Task Watchdog detects scope deviation & repeated errors, exempts QA & pend
   const m3 = mergeWatchdogFindings(dis.store, findings, { cooldownMs: 60000, nowMs: 9999999 });
   assert.equal(m3.newlyAdded.some((f) => f.signal_type === m1.newlyAdded[0].signal_type), false);
 });
+
+test("Task Watchdog handles {status, path} objects in observedFilesByTask without [object Object] coercion", () => {
+  const workspace = {
+    workspace_id: "ws-app",
+    name: "app",
+    components: [{ component_id: "cmp-ui", name: "Frontend", working_dir: "D:\\app\\src\\ui" }],
+  };
+  const roles = [{ id: "app-programmer", name: "Programmer", capabilities: ["coding"] }];
+  const tasks = [
+    {
+      task_id: "T-OBJ",
+      workspace_id: "ws-app",
+      component_id: "cmp-ui",
+      title: "Update UI button",
+      task_type: "feature",
+      status: "in_progress",
+      assigned_agent: "app-programmer",
+      started_at: new Date().toISOString(),
+    },
+  ];
+
+  const findings = analyzeTaskWatchdog({
+    workspace,
+    tasks,
+    roles,
+    observedFilesByTask: {
+      "T-OBJ": [
+        { status: "modified", path: "D:\\app\\src\\ui\\Button.jsx" },
+        { status: "modified", path: "D:\\app\\src\\db\\migrations.sql" },
+        { status: "untracked" },
+      ],
+    },
+  });
+
+  const outside = findings.find((f) => f.task_id === "T-OBJ" && f.signal_type === "outside_component");
+  assert.ok(outside);
+  assert.deepEqual(outside.evidence, ["D:\\app\\src\\db\\migrations.sql"]);
+  assert.equal(outside.evidence.some((e) => e.includes("[object Object]")), false);
+});

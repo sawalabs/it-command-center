@@ -83,15 +83,20 @@ export function renderSecurityView(host, project) {
                   host.secScanning = true;
                   cx.notify();
                   cx.spawn(async (cx) => {
-                    const r = await runSecurityScanAction();
-                    host.secScanning = false;
-                    host.secBanner = {
-                      ok: r.ok,
-                      text: r.ok
-                        ? `Scanned ${r.scannedFiles ?? 0} file(s): ${r.addedCount} new, ${r.reopenedCount} reopened.`
-                        : r.error || "Scan failed.",
-                    };
-                    cx.notify();
+                    try {
+                      const r = await runSecurityScanAction();
+                      host.secBanner = {
+                        ok: r.ok,
+                        text: r.ok
+                          ? `Scanned ${r.scannedFiles ?? 0} file(s): ${r.addedCount} new, ${r.reopenedCount} reopened.`
+                          : r.error || "Scan failed.",
+                      };
+                    } catch (err) {
+                      host.secBanner = { ok: false, text: err?.message || "Scan failed." };
+                    } finally {
+                      host.secScanning = false;
+                      cx.notify();
+                    }
                   });
                 },
                 { active: true, size: 10.5, px: 7, py: 2 },

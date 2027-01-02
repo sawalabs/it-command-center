@@ -38,7 +38,8 @@ function scopeVisibilityLabel(note) {
   return `WORKSPACE (${note.project_id || "current"})`;
 }
 
-export function renderScratchpadView(view) {
+export function renderScratchpadView(view, cx = null) {
+  if (cx) view._cx = cx;
   const store = getScratchpadStore();
   const activeWs = getActiveWorkspace();
   const project = getCurrentProjectName();
@@ -80,6 +81,10 @@ export function renderScratchpadView(view) {
   } else if (!selected && view._loadedNoteId) {
     view._loadedNoteId = null;
     view.noteDirty = false;
+    if (view._autosaveTimer) {
+      clearTimeout(view._autosaveTimer);
+      view._autosaveTimer = null;
+    }
   }
 
   // Autosave check: if editor text differs from persisted note, persist quietly without notification spam
@@ -105,13 +110,18 @@ export function renderScratchpadView(view) {
         if (view._autosaveTimer) clearTimeout(view._autosaveTimer);
         const noteIdSnap = selected.note_id;
         view._autosaveTimer = setTimeout(() => {
+          view._autosaveTimer = null;
+          if (view.selectedNoteId !== noteIdSnap) return;
           updateScratchpadNoteAction(noteIdSnap, {
             title: curTitle || "Untitled Note",
             content: curContent,
             tags: curTags,
-          }).then(() => {
-            view.noteDirty = false;
-          });
+          })
+            .then(() => {
+              view.noteDirty = false;
+              (cx ?? view._cx)?.notify?.();
+            })
+            .catch(() => {});
         }, 400);
       }
     }
@@ -126,6 +136,10 @@ export function renderScratchpadView(view) {
       view.noteDiscardConfirmed = true;
       cx.notify();
       return;
+    }
+    if (view._autosaveTimer) {
+      clearTimeout(view._autosaveTimer);
+      view._autosaveTimer = null;
     }
     view.noteDiscardConfirmed = false;
     view.selectedNoteId = nextId;
@@ -530,6 +544,10 @@ export function renderScratchpadView(view) {
                     )
                     .child(
                       retroButton("note-del", "[ DELETE ]", (_e, cx) => {
+                        if (view._autosaveTimer) {
+                          clearTimeout(view._autosaveTimer);
+                          view._autosaveTimer = null;
+                        }
                         cx.spawn(async (cx) => {
                           await deleteScratchpadNoteAction(selected.note_id);
                           view.selectedNoteId = null;

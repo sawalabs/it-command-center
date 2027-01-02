@@ -19,6 +19,33 @@ export const MEMORY_CATEGORIES = [
   "summary",
 ];
 
+export const STRUCTURED_MEMORY_CATEGORIES = {
+  PROJECT_KNOWLEDGE: { label: "Project Knowledge", category: "architecture" },
+  TECHNICAL_KNOWLEDGE: { label: "Technical Knowledge", category: "contract" },
+  ARCHITECTURE_DECISION: { label: "Architecture Decision", category: "decision" },
+  TROUBLESHOOTING: { label: "Troubleshooting", category: "issue" },
+  USER_PREFERENCE: { label: "User Preference", category: "preference" },
+  CODING_CONVENTION: { label: "Coding Convention", category: "convention" },
+  VERIFIED_SOLUTION: { label: "Verified Solution", category: "decision" },
+  KNOWN_LIMITATION: { label: "Known Limitation", category: "constraint" },
+};
+
+const CATEGORY_LABEL_TO_INTERNAL = new Map(
+  Object.values(STRUCTURED_MEMORY_CATEGORIES).map((v) => [v.label.toLowerCase(), v]),
+);
+
+export function resolveMemoryCategory(rawCategory, rawLabel = null) {
+  const key = String(rawCategory ?? "").trim().toLowerCase();
+  if (VALID_CATEGORIES.has(key)) {
+    return { category: key, categoryLabel: rawLabel ? String(rawLabel) : null };
+  }
+  const mapped = CATEGORY_LABEL_TO_INTERNAL.get(key) ?? CATEGORY_LABEL_TO_INTERNAL.get(String(rawLabel ?? "").trim().toLowerCase());
+  if (mapped) {
+    return { category: mapped.category, categoryLabel: mapped.label };
+  }
+  return { category: "summary", categoryLabel: rawLabel ? String(rawLabel) : null };
+}
+
 export const MEMORY_EVIDENCE_TYPES = {
   USER_PROVIDED: "user_provided",
   VERIFIED_EXECUTION: "verified_execution",
@@ -60,7 +87,8 @@ export function migrateMemoryStore(raw) {
 export function normalizeMemoryRecord(input) {
   const now = new Date().toISOString();
   const scope = VALID_SCOPES.has(input?.scope) ? input.scope : "workspace";
-  const category = VALID_CATEGORIES.has(input?.category) ? input.category : "summary";
+  const resolvedCat = resolveMemoryCategory(input?.category, input?.category_label);
+  const category = resolvedCat.category;
   const evidence = VALID_EVIDENCE.has(input?.evidence_type)
     ? input.evidence_type
     : MEMORY_EVIDENCE_TYPES.USER_PROVIDED;
@@ -85,6 +113,11 @@ export function normalizeMemoryRecord(input) {
     title: redactSensitive(input?.title ?? "Untitled Memory"),
     content: redactSensitive(input?.content ?? ""),
     category,
+    category_label: resolvedCat.categoryLabel ?? null,
+    structured_fields:
+      input?.structured_fields && typeof input.structured_fields === "object"
+        ? input.structured_fields
+        : null,
     source_reference: input?.source_reference ? redactSensitive(input.source_reference) : null,
     evidence_type: evidence,
     knowledge_type: input?.knowledge_type ? String(input.knowledge_type) : null,
@@ -437,7 +470,7 @@ export function buildAgentExecutionContext({
 
   // Gather strictly isolated candidate records across the 5 scopes.
   const candidates = (memoryStore?.records ?? []).filter((r) => {
-    if (r.archived) return false;
+    if (r.archived || r.stale) return false;
     if (r.scope === "global") return true;
     if (r.workspace_id !== wsId) return false; // Hard isolation boundary!
     if (r.scope === "workspace") return true;
@@ -507,5 +540,432 @@ export function buildAgentExecutionContext({
     budgetUsed,
     maxChars,
     workspaceId: wsId,
+  };
+}
+
+const LEADER_CONTINUITY_KNOWLEDGE_TYPE = "leader_continuity";
+const OPEN_TASK_STATUSES = new Set([
+  "in_progress",
+  "in_review",
+  "awaiting_review",
+  "awaiting_approval",
+  "implementation_revision",
+  "blocked",
+  "ready",
+]);
+const CONTINUITY_EVENT_TYPES = new Set([
+  "task_created",
+  "task_assigned",
+  "task_completed",
+  "review_passed",
+  "review_failed",
+  "approval_granted",
+  "approval_rejected",
+  "agent_started",
+  "agent_stopped",
+  "error_occurred",
+]);
+
+/**
+ * Strips ANSI escape codes, redacts secrets, and keeps the most recent non-noise lines.
+ */
+export function sanitizeTerminalExcerpt(rawText, maxChars = 600) {
+  const cleaned = redactSensitive(
+    String(rawText ?? "")
+      .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+      .replace(/\x1b\][^\x07]*\x07/g, "")
+      .replace(/\r/g, ""),
+  );
+  const lines = cleaned
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !/^[\u2500-\u257f\-_=+|]+$/.test(l));
+  if (lines.length === 0) return "";
+  const tail = lines.slice(-15).join(" | ");
+  if (tail.length <= maxChars) return tail;
+  return `...${tail.slice(tail.length - (maxChars - 3))}`;
+}
+
+function summarizeProjectTasksAndActivity({ projectId, tasks = [], activities = [], liveWorkers = [] }) {
+  const scopedTasks = (tasks ?? []).filter((t) => !t?.archived && (!projectId || t.project_id === projectId));
+  const openTasks = scopedTasks.filter((t) => OPEN_TASK_STATUSES.has(t.status)).slice(0, 10);
+  const recentDone = scopedTasks
+    .filter((t) => t.status === "done")
+    .sort((a, b) => (Date.parse(b.completed_at || b.updated_at) || 0) - (Date.parse(a.completed_at || a.updated_at) || 0))
+    .slice(0, 3);
+
+  const lines = [];
+  if (openTasks.length > 0) {
+    const items = openTasks.map((t) => {
+      const extra = t.blocker ? ` blocker="${t.blocker}"` : "";
+      return `${t.task_id}[${t.status}|${t.assigned_agent || "unassigned"}] ${t.title}${extra}`;
+    });
+    lines.push(`Open tasks (${openTasks.length}): ${items.join("; ")}`);
+  } else {
+    lines.push("Open tasks: none.");
+  }
+
+  if (recentDone.length > 0) {
+    lines.push(`Recently done: ${recentDone.map((t) => `${t.task_id} (${t.title})`).join("; ")}`);
+  }
+
+  const workers = (liveWorkers ?? []).filter((w) => w?.sessionId);
+  if (workers.length > 0) {
+    lines.push(`Live workers: ${workers.map((w) => `${w.roleId}:${w.sessionId}(${w.status || "live"})`).join(", ")}`);
+  }
+
+  const recentEvents = (activities ?? [])
+    .filter((e) => (!projectId || e.project_id === projectId) && CONTINUITY_EVENT_TYPES.has(e.event_type))
+    .slice(0, 6);
+  if (recentEvents.length > 0) {
+    lines.push(
+      `Recent events: ${recentEvents.map((e) => `[${e.event_type}] ${e.description || e.task_id || e.agent_id}`).join(" | ")}`,
+    );
+  }
+
+  return lines;
+}
+
+/**
+ * Builds a deterministic workspace-scoped Leader Continuity Snapshot before stop, restart, or agent switch.
+ */
+export function buildLeaderContinuitySnapshot({
+  workspaceId,
+  projectId,
+  previousRole = null,
+  reason = "session_end",
+  tasks = [],
+  activities = [],
+  liveWorkers = [],
+  terminalExcerpt = "",
+  now = new Date().toISOString(),
+}) {
+  const prevLabel = previousRole
+    ? `${previousRole.id} (${previousRole.provider || "unknown"}/${previousRole.model || "default"}${previousRole.sessionId ? `, session:${previousRole.sessionId}` : ""})`
+    : "unknown";
+  const parts = [
+    `Captured at ${now} (reason: ${reason}) from previous leader ${prevLabel}.`,
+    ...summarizeProjectTasksAndActivity({ projectId, tasks, activities, liveWorkers }),
+  ];
+  const excerpt = sanitizeTerminalExcerpt(terminalExcerpt, 600);
+  if (excerpt) {
+    parts.push(`Last terminal excerpt: ${excerpt}`);
+  }
+  return {
+    workspaceId,
+    projectId,
+    title: `Leader Continuity Snapshot (${workspaceId || projectId || "default"})`,
+    source_reference: `leader-continuity:${workspaceId || projectId || "default"}`,
+    knowledge_type: LEADER_CONTINUITY_KNOWLEDGE_TYPE,
+    content: parts.join("\n"),
+  };
+}
+
+/**
+ * Persists or updates the workspace Leader Continuity Snapshot in memoryStore.
+ */
+export function saveLeaderContinuitySnapshot(memoryStore, snapshotInput) {
+  const wsId = snapshotInput?.workspaceId;
+  if (!wsId) return { ok: false, error: "workspaceId is required for leader continuity snapshot.", store: memoryStore };
+  const snap = buildLeaderContinuitySnapshot(snapshotInput);
+  return upsertMemoryRecord(memoryStore, {
+    scope: "workspace",
+    workspace_id: wsId,
+    category: "summary",
+    title: snap.title,
+    content: snap.content,
+    source_reference: snap.source_reference,
+    knowledge_type: snap.knowledge_type,
+    evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
+  });
+}
+
+/**
+ * Builds the Leader's startup memory context by combining persisted multi-scope memory
+ * (including any Leader Continuity Snapshot) with live workspace tasks, workers, and recent events.
+ */
+export function buildLeaderStartupMemoryContext({
+  memoryStore,
+  workspace,
+  components = [],
+  role = null,
+  tasks = [],
+  activities = [],
+  liveWorkers = [],
+  maxChars = 3200,
+}) {
+  const projectId = workspace?.name ?? null;
+  const memBudget = Math.max(800, Math.floor(maxChars * 0.65));
+  const memCtx = buildAgentExecutionContext({
+    memoryStore,
+    workspace,
+    components,
+    role,
+    task: null,
+    maxChars: memBudget,
+  });
+
+  const liveLines = summarizeProjectTasksAndActivity({ projectId, tasks, activities, liveWorkers });
+  const sections = [];
+  if (memCtx.text) sections.push(memCtx.text);
+
+  const used = sections.join("\n").length;
+  const remaining = maxChars - used - 2;
+  if (remaining > 80 && liveLines.length > 0) {
+    const liveHeader = `[LIVE WORKSPACE STATE | project:${projectId ?? "default"}]`;
+    const kept = [liveHeader];
+    let len = liveHeader.length;
+    for (const line of liveLines) {
+      if (len + line.length + 1 <= remaining) {
+        kept.push(line);
+        len += line.length + 1;
+      }
+    }
+    if (kept.length > 1) sections.push(kept.join("\n"));
+  }
+
+  const text = sections.join("\n\n");
+  return {
+    text,
+    includedCount: memCtx.included.length,
+    truncatedCount: memCtx.truncatedCount,
+    budgetUsed: text.length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Memory Quality Audit & Quarantine Helpers (ITCC-008)
+// ---------------------------------------------------------------------------
+
+const STOPWORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "into", "when", "then",
+  "are", "was", "were", "will", "have", "has", "had", "not", "but", "only",
+  "dan", "yang", "untuk", "dari", "pada", "atau", "dengan", "ini", "itu",
+]);
+
+function tokenizeForSimilarity(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_./-]+/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+}
+
+export function textSimilarity(a, b) {
+  const normA = String(a ?? "").trim().toLowerCase();
+  const normB = String(b ?? "").trim().toLowerCase();
+  if (!normA || !normB) return 0;
+  if (normA === normB) return 1;
+  if (normA.length >= 25 && normB.length >= 25 && (normA.includes(normB) || normB.includes(normA))) {
+    const minLen = Math.min(normA.length, normB.length);
+    const maxLen = Math.max(normA.length, normB.length);
+    if (minLen / maxLen >= 0.72) return 0.9;
+  }
+  const setA = new Set(tokenizeForSimilarity(normA));
+  const setB = new Set(tokenizeForSimilarity(normB));
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let inter = 0;
+  for (const t of setA) {
+    if (setB.has(t)) inter += 1;
+  }
+  return inter / (setA.size + setB.size - inter);
+}
+
+export function hasRepetitiveSentences(text) {
+  const sentences = String(text ?? "")
+    .split(/(?:[.!?]+|\r?\n)+/)
+    .map((s) => s.trim().toLowerCase().replace(/\s+/g, " "))
+    .filter((s) => s.length >= 12);
+  if (sentences.length < 2) return false;
+  const counts = new Map();
+  for (const s of sentences) {
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+    if (counts.get(s) >= 2) return true;
+  }
+  if (sentences.length >= 3 && counts.size / sentences.length < 0.6) return true;
+  return false;
+}
+
+const IMPERATIVE_PROMPT_RX =
+  /^(?:please\s+|you\s+are\s+|fix\s+|implement\s+|add\s+|update\s+|refactor\s+|investigate\s+|check\s+|run\s+|report\s+back\b|tolong\s+|periksa\s+|buat\s+)/i;
+
+export function isPromptLikeText(text, task = null) {
+  const clean = String(text ?? "").trim();
+  if (!clean) return false;
+  if (task?.description && textSimilarity(clean, task.description) >= 0.72) return true;
+  if (task?.title && clean.length <= task.title.length + 20 && textSimilarity(clean, task.title) >= 0.8) {
+    return true;
+  }
+  const hasOutcomeCue =
+    /\b(root\s+cause|solution|resolved|verified|validation|passed|because|caused\s+by|fixed\s+by|lesson|architecture|convention|prefer)\b/i.test(
+      clean,
+    );
+  if (!hasOutcomeCue && IMPERATIVE_PROMPT_RX.test(clean)) return true;
+  return false;
+}
+
+const ROUTINE_ONLY_RX =
+  /^(?:task\s+(?:started|completed|done|assigned|updated)|status:\s*\w+|no\s+changes|ok|done|completed)\.?$/i;
+
+/**
+ * Audits active memory records for quality defects without mutating or deleting anything.
+ */
+export function auditMemoryStore(store, { workspaceId = null, tasks = [] } = {}) {
+  const taskById = new Map((tasks ?? []).map((t) => [t.task_id, t]));
+  const active = (store?.records ?? []).filter(
+    (r) => !r.archived && (!workspaceId || r.workspace_id === workspaceId || r.scope === "global"),
+  );
+
+  const flagged = [];
+  const summary = {
+    empty_knowledge: 0,
+    repeated_instruction: 0,
+    duplicate_sentences: 0,
+    wrong_verification_label: 0,
+    duplicate_record: 0,
+  };
+  const seenKeys = [];
+
+  for (const r of active) {
+    const reasons = [];
+    const title = String(r.title ?? "").trim();
+    const content = String(r.content ?? "").trim();
+
+    if (!title || content.length < 15 || ROUTINE_ONLY_RX.test(content)) {
+      reasons.push("empty_knowledge");
+    }
+
+    if (hasRepetitiveSentences(content)) {
+      reasons.push("duplicate_sentences");
+    }
+
+    const linkedTaskId =
+      r.task_id ??
+      (String(r.source_reference ?? "").startsWith("task:")
+        ? String(r.source_reference).slice(5).split("@")[0]
+        : null);
+    const linkedTask = linkedTaskId ? taskById.get(linkedTaskId) ?? null : null;
+
+    if (r.evidence_type !== MEMORY_EVIDENCE_TYPES.USER_PROVIDED) {
+      if (isPromptLikeText(content, linkedTask)) {
+        reasons.push("repeated_instruction");
+      }
+      if (r.evidence_type === MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION) {
+        if (
+          linkedTask &&
+          (linkedTask.status !== "done" ||
+            linkedTask.review_status !== "passed" ||
+            linkedTask.approval_status !== "approved" ||
+            Boolean(linkedTask.blocker))
+        ) {
+          reasons.push("wrong_verification_label");
+        } else if (r.category === "preference") {
+          reasons.push("wrong_verification_label");
+        }
+      }
+    }
+
+    const isDup = seenKeys.some(
+      (prev) =>
+        prev.scope === r.scope &&
+        prev.workspace_id === r.workspace_id &&
+        prev.component_id === r.component_id &&
+        (prev.contentNorm === content.toLowerCase() ||
+          (prev.titleNorm === title.toLowerCase() && textSimilarity(prev.contentNorm, content) >= 0.85)),
+    );
+    if (isDup) {
+      reasons.push("duplicate_record");
+    } else {
+      seenKeys.push({
+        scope: r.scope,
+        workspace_id: r.workspace_id,
+        component_id: r.component_id,
+        titleNorm: title.toLowerCase(),
+        contentNorm: content.toLowerCase(),
+      });
+    }
+
+    if (reasons.length > 0) {
+      for (const reason of reasons) {
+        summary[reason] = (summary[reason] ?? 0) + 1;
+      }
+      flagged.push({
+        memory_id: r.memory_id,
+        title: r.title,
+        scope: r.scope,
+        evidence_type: r.evidence_type,
+        reasons,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    totalScanned: active.length,
+    flagged,
+    summary,
+  };
+}
+
+/**
+ * Quarantines (archives) flagged bad memories ONLY when explicitly authorized.
+ * Never deletes records and never archives valid or user-provided memories.
+ */
+export function quarantineBadMemories(
+  store,
+  { auditReport = null, memoryIds = null, authorized = false, workspaceId = null, tasks = [] } = {},
+) {
+  const audit = auditReport ?? auditMemoryStore(store, { workspaceId, tasks });
+  if (!authorized) {
+    return {
+      ok: false,
+      authorized: false,
+      archivedCount: 0,
+      archivedIds: [],
+      audit,
+      store,
+      error: "Explicit authorization is required to archive quarantined memories.",
+    };
+  }
+
+  const flaggedMap = new Map(audit.flagged.map((f) => [f.memory_id, f.reasons]));
+  const targetIds = Array.isArray(memoryIds) ? new Set(memoryIds) : null;
+  const now = new Date().toISOString();
+  const archivedIds = [];
+
+  const nextRecords = (store?.records ?? []).map((r) => {
+    if (r.archived) return r;
+    const reasons = flaggedMap.get(r.memory_id);
+    if (!reasons || reasons.length === 0) return r;
+    if (targetIds && !targetIds.has(r.memory_id)) return r;
+    // Never archive valid user-provided memories unless empty/duplicate
+    if (
+      r.evidence_type === MEMORY_EVIDENCE_TYPES.USER_PROVIDED &&
+      !reasons.includes("empty_knowledge") &&
+      !reasons.includes("duplicate_record")
+    ) {
+      return r;
+    }
+    archivedIds.push(r.memory_id);
+    return {
+      ...r,
+      archived: true,
+      stale: true,
+      invalidated_reason: `Quarantined by memory audit: ${reasons.join(", ")}`,
+      updated_at: now,
+    };
+  });
+
+  return {
+    ok: true,
+    authorized: true,
+    archivedCount: archivedIds.length,
+    archivedIds,
+    audit,
+    store: {
+      ...store,
+      updatedAt: now,
+      records: nextRecords,
+    },
   };
 }

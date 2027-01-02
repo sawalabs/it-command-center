@@ -36,6 +36,40 @@ const SENSITIVE_PATTERNS = [
   /credentials|secret|token.*\.json$/i,
 ];
 
+const DEPENDENCY_DIR_RX = /(?:^|\/)(?:node_modules|target|\.venv|venv|vendor)(?:\/|$)/i;
+const TEMP_CACHE_RX = /(?:^|\/)(?:scratch|\.cache|tmp)(?:\/|$)|\.(?:tmp|bak|log|cache)$/i;
+const ROUTINE_SOURCE_RX =
+  /\.(?:js|mjs|cjs|ts|tsx|jsx|py|rs|kt|kts|java|go|c|cpp|cc|h|hpp|css|scss|html|htm|json|yaml|yml|toml|lock)$/i;
+const MEANINGFUL_ARTIFACT_RX =
+  /(?:\.(?:md|markdown|pdf|tex|bib|docx?|odt|rtf|txt|png|jpe?g|gif|webp|svg|zip|tar\.gz|tgz|7z|rar|apk|aab|exe|msi|dmg|pkg|deb|rpm|whl|jar|patch|diff|junit\.xml)|report[^/]*\.[a-z0-9]+)$/i;
+
+export function isMeaningfulArtifactPath(filePath) {
+  const raw = String(filePath ?? "").trim();
+  if (!raw) return false;
+  if (isSensitiveFilePath(raw)) return false;
+  const norm = raw.replace(/\\/g, "/");
+  if (DEPENDENCY_DIR_RX.test(norm)) return false;
+  if (TEMP_CACHE_RX.test(norm)) return false;
+  if (ROUTINE_SOURCE_RX.test(norm) && !/\.junit\.xml$/i.test(norm)) return false;
+  return MEANINGFUL_ARTIFACT_RX.test(norm);
+}
+
+export function extractArtifactPathsFromReport(text) {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return [];
+  const matches = raw.match(/(?:[a-zA-Z]:[\\/]|(?:\.{1,2}[\\/])?[\w.-]+[\\/])*[\w.-]+\.[a-zA-Z0-9]{1,10}(?:\.gz)?/g) ?? [];
+  const seen = new Set();
+  const out = [];
+  for (const m of matches) {
+    const clean = m.replace(/^[`"'([{]+|[`"')\]}.,;:]+$/g, "").trim();
+    if (!clean || seen.has(clean)) continue;
+    if (!isMeaningfulArtifactPath(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function isSensitiveFilePath(filePath) {
   const p = String(filePath ?? "");
   return SENSITIVE_PATTERNS.some((re) => re.test(p));
@@ -61,6 +95,24 @@ function normalizePath(p) {
     resolved.push(seg);
   }
   return resolved.join("/").replace(/\/+$/, "").toLowerCase();
+}
+
+export function resolveWorkspaceFilePath(filePath, workspace = null) {
+  const raw = String(filePath ?? "").trim();
+  if (!raw) return "";
+  if (/^(?:[a-zA-Z]:[\\/]|\\\\|\/\/|\/)/.test(raw)) {
+    return raw;
+  }
+  const baseRaw =
+    workspace?.root_dir ||
+    (workspace?.components ?? []).find((c) => c?.working_dir)?.working_dir ||
+    (workspace?.repositories ?? []).find((r) => r?.repo_root)?.repo_root ||
+    "";
+  const base = String(baseRaw ?? "").trim().replace(/[\\/]+$/, "");
+  if (!base) return raw;
+  const sep = base.includes("\\") ? "\\" : "/";
+  const rel = raw.replace(/^(?:\.[\\/])+/, "").replace(/[\\/]+/g, sep);
+  return rel ? `${base}${sep}${rel}` : base;
 }
 
 export function isPathWithinWorkspace(filePath, workspace) {
@@ -117,7 +169,7 @@ export function migrateDeliverablesStore(raw) {
 
 export function registerDeliverable(store, input, { statFn, workspace = null } = {}) {
   const base = store ?? createDefaultDeliverablesStore();
-  const filePath = String(input?.file_path ?? "").trim();
+  const filePath = resolveWorkspaceFilePath(input?.file_path, workspace);
   if (!filePath) return { ok: false, error: "File path is required.", store: base };
   if (isSensitiveFilePath(filePath)) {
     return { ok: false, error: "Refusing to register sensitive/credential file.", store: base };
@@ -173,6 +225,13 @@ export function registerDeliverable(store, input, { statFn, workspace = null } =
     updated_at: now,
     description: redactSensitive(String(input?.description ?? "").trim()),
     version: nextVersion,
+    revision_round: Number.isFinite(Number(input?.revision_round)) ? Math.max(1, Number(input.revision_round)) : 1,
+    auto_registered: Boolean(input?.auto_registered),
+    qa_verified_by: null,
+    qa_verified_at: null,
+    qa_evidence: null,
+    po_accepted_by: null,
+    po_accepted_at: null,
     status: DELIVERABLE_STATUSES.DRAFT,
   };
 
@@ -253,7 +312,7 @@ const VALID_STATUS_TRANSITIONS = {
   [DELIVERABLE_STATUSES.SUPERSEDED]: new Set([]),
 };
 
-export function updateDeliverableStatus(store, deliverableId, status) {
+export function updateDeliverableStatus(store, deliverableId, status, { actor = null, evidence = null } = {}) {
   const base = store ?? createDefaultDeliverablesStore();
   if (!Object.values(DELIVERABLE_STATUSES).includes(status)) {
     return { ok: false, error: `Invalid deliverable status "${status}".`, store: base };
@@ -272,12 +331,105 @@ export function updateDeliverableStatus(store, deliverableId, status) {
       };
     }
   }
+  const cleanActor = String(actor ?? "").trim();
+  const cleanEvidence = String(evidence ?? "").trim();
+  if (status === DELIVERABLE_STATUSES.QA_VERIFIED && (!cleanActor || !cleanEvidence)) {
+    return {
+      ok: false,
+      error: "QA Verified status requires QA actor and verification evidence.",
+      store: base,
+    };
+  }
+  if (status === DELIVERABLE_STATUSES.PO_ACCEPTED && cleanActor !== "product-owner") {
+    return {
+      ok: false,
+      error: "Product Owner acceptance requires actor 'product-owner'.",
+      store: base,
+    };
+  }
   const now = new Date().toISOString();
-  const next = { ...prev, status, updated_at: now };
+  const next = {
+    ...prev,
+    status,
+    updated_at: now,
+    ...(status === DELIVERABLE_STATUSES.QA_VERIFIED
+      ? {
+          qa_verified_by: cleanActor,
+          qa_verified_at: now,
+          qa_evidence: redactSensitive(cleanEvidence),
+        }
+      : {}),
+    ...(status === DELIVERABLE_STATUSES.PO_ACCEPTED
+      ? {
+          po_accepted_by: "product-owner",
+          po_accepted_at: now,
+        }
+      : {}),
+  };
   return {
     ok: true,
     deliverable: next,
     store: { ...base, updatedAt: now, deliverables: list.map((d, i) => (i === idx ? next : d)) },
+  };
+}
+
+export function syncDeliverablesForTaskLifecycle(store, task, { event, actor = null, evidence = null } = {}) {
+  const base = store ?? createDefaultDeliverablesStore();
+  if (!task?.task_id) return { ok: true, updatedCount: 0, store: base };
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+
+  const nextDeliverables = (base.deliverables ?? []).map((d) => {
+    if (d.related_task_id !== task.task_id) return d;
+    if (d.status === DELIVERABLE_STATUSES.SUPERSEDED || d.status === DELIVERABLE_STATUSES.MISSING_FILE) return d;
+
+    if (event === "submitted_for_review" && d.status === DELIVERABLE_STATUSES.DRAFT) {
+      updatedCount++;
+      return { ...d, status: DELIVERABLE_STATUSES.UNDER_REVIEW, updated_at: now };
+    }
+    if (
+      event === "qa_passed" &&
+      (d.status === DELIVERABLE_STATUSES.DRAFT || d.status === DELIVERABLE_STATUSES.UNDER_REVIEW)
+    ) {
+      updatedCount++;
+      return {
+        ...d,
+        status: DELIVERABLE_STATUSES.QA_VERIFIED,
+        qa_verified_by: String(actor || task.reviewer || "qa-reviewer"),
+        qa_verified_at: now,
+        qa_evidence: redactSensitive(String(evidence || task.review_result || "QA passed")),
+        updated_at: now,
+      };
+    }
+    if (
+      event === "qa_changes_requested" &&
+      (d.status === DELIVERABLE_STATUSES.UNDER_REVIEW || d.status === DELIVERABLE_STATUSES.QA_VERIFIED)
+    ) {
+      updatedCount++;
+      return { ...d, status: DELIVERABLE_STATUSES.DRAFT, updated_at: now };
+    }
+    if (event === "po_accepted" && d.status === DELIVERABLE_STATUSES.QA_VERIFIED) {
+      updatedCount++;
+      return {
+        ...d,
+        status: DELIVERABLE_STATUSES.PO_ACCEPTED,
+        po_accepted_by: String(actor || "product-owner"),
+        po_accepted_at: now,
+        updated_at: now,
+      };
+    }
+    return d;
+  });
+
+  if (updatedCount === 0) return { ok: true, updatedCount: 0, store: base };
+  return {
+    ok: true,
+    updatedCount,
+    store: {
+      ...base,
+      updatedAt: now,
+      deliverables: nextDeliverables,
+    },
   };
 }
 

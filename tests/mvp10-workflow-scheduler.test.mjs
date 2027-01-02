@@ -213,3 +213,121 @@ test("Scenario H — Persistence & Restart Reconciliation (stale locks & recover
   assert.equal(rec.store.queue.find((q) => q.queue_entry_id === ready.queue_entry_id).state, QUEUE_STATES.RECOVERING);
   assert.ok(reloadedWf.workflows.length >= 5);
 });
+
+test("ITCC-007 — Skipped deps, revision loop without deadlock, maxRevisionLoops cap, and liveSessionIds + RECOVERING dispatch", () => {
+  // 1. Skipped dependency does not block downstream stage
+  const customWf = {
+    workflow_id: "wf-skip-rev",
+    version: 1,
+    stages: [
+      { stage_id: "plan", name: "Plan", stage_type: "planning", assigned_role: "tech-leader", dependencies: [] },
+      { stage_id: "sec", name: "Sec", stage_type: "security_review", assigned_role: "security-engineer", dependencies: ["plan"], condition: { field: "needs_sec", equals: true } },
+      { stage_id: "impl", name: "Impl", stage_type: "implementation", assigned_role: "programmer", dependencies: ["plan", "sec"] },
+      { stage_id: "review", name: "Review", stage_type: "code_review", assigned_role: "qa-tester", dependencies: ["impl"] },
+    ],
+  };
+
+  let sch = createDefaultSchedulerStore();
+  sch = createWorkflowExecutionInstance(sch, {
+    workflow: customWf,
+    task: { task_id: "TSK-SKIP", task_type: "feature", priority: "P1" },
+    workspaceId: "ws-1",
+    conditionContext: { needs_sec: false },
+  }).store;
+
+  const planQ = sch.queue.find((q) => q.stage_id === "plan");
+  sch = markQueueDispatched(sch, planQ.queue_entry_id, { agentId: "tech-leader", sessionId: "s-tl" }).store;
+  sch = completeStageExecution(sch, planQ.queue_entry_id, { outcome: "completed" }).store;
+
+  // `impl` depends on `plan` (completed) and `sec` (skipped) -> must become READY
+  const implQ = sch.queue.find((q) => q.stage_id === "impl");
+  assert.equal(implQ.state, QUEUE_STATES.READY);
+
+  // 2. Revision loop resets impl to READY and review to WAITING_DEPENDENCY (no deadlock)
+  sch = markQueueDispatched(sch, implQ.queue_entry_id, { agentId: "programmer", sessionId: "s-prog" }).store;
+  sch = completeStageExecution(sch, implQ.queue_entry_id, { outcome: "completed" }).store;
+
+  const revQ = sch.queue.find((q) => q.stage_id === "review");
+  assert.equal(revQ.state, QUEUE_STATES.READY);
+  sch = markQueueDispatched(sch, revQ.queue_entry_id, { agentId: "qa-tester", sessionId: "s-qa" }).store;
+  sch = completeStageExecution(sch, revQ.queue_entry_id, { outcome: "changes_requested", output: "Fix edge case" }).store;
+
+  assert.equal(sch.executions[0].revision_loops, 1);
+  assert.equal(sch.queue.find((q) => q.stage_id === "impl").state, QUEUE_STATES.READY);
+  assert.equal(sch.queue.find((q) => q.stage_id === "review").state, QUEUE_STATES.WAITING_DEPENDENCY);
+
+  // Re-dispatch impl -> complete -> review becomes READY again -> complete -> workflow completed
+  sch = markQueueDispatched(sch, implQ.queue_entry_id, { agentId: "programmer", sessionId: "s-prog" }).store;
+  sch = completeStageExecution(sch, implQ.queue_entry_id, { outcome: "completed" }).store;
+  assert.equal(sch.queue.find((q) => q.stage_id === "review").state, QUEUE_STATES.READY);
+  sch = markQueueDispatched(sch, revQ.queue_entry_id, { agentId: "qa-tester", sessionId: "s-qa" }).store;
+  sch = completeStageExecution(sch, revQ.queue_entry_id, { outcome: "completed" }).store;
+  assert.equal(sch.executions[0].state, "completed");
+
+  // 3. Exceeding maxRevisionLoops blocks execution instead of looping infinitely
+  let capSch = createDefaultSchedulerStore();
+  capSch.config.maxRevisionLoops = 1;
+  capSch = createWorkflowExecutionInstance(capSch, {
+    workflow: customWf,
+    task: { task_id: "TSK-CAP", task_type: "feature" },
+    workspaceId: "ws-1",
+    conditionContext: { needs_sec: false },
+  }).store;
+  const pQ = capSch.queue.find((q) => q.stage_id === "plan");
+  capSch = markQueueDispatched(capSch, pQ.queue_entry_id, { agentId: "tech-leader" }).store;
+  capSch = completeStageExecution(capSch, pQ.queue_entry_id, { outcome: "completed" }).store;
+  const iQ = capSch.queue.find((q) => q.stage_id === "impl");
+  const rQ = capSch.queue.find((q) => q.stage_id === "review");
+
+  // Loop 1 (allowed)
+  capSch = markQueueDispatched(capSch, iQ.queue_entry_id, { agentId: "programmer" }).store;
+  capSch = completeStageExecution(capSch, iQ.queue_entry_id, { outcome: "completed" }).store;
+  capSch = markQueueDispatched(capSch, rQ.queue_entry_id, { agentId: "qa-tester" }).store;
+  capSch = completeStageExecution(capSch, rQ.queue_entry_id, { outcome: "changes_requested" }).store;
+  assert.equal(capSch.executions[0].state, "active");
+
+  // Loop 2 (exceeds maxRevisionLoops=1 -> blocked)
+  capSch = markQueueDispatched(capSch, iQ.queue_entry_id, { agentId: "programmer" }).store;
+  capSch = completeStageExecution(capSch, iQ.queue_entry_id, { outcome: "completed" }).store;
+  capSch = markQueueDispatched(capSch, rQ.queue_entry_id, { agentId: "qa-tester" }).store;
+  capSch = completeStageExecution(capSch, rQ.queue_entry_id, { outcome: "changes_requested" }).store;
+  assert.equal(capSch.executions[0].state, "blocked");
+  assert.equal(capSch.queue.find((q) => q.stage_id === "review").state, QUEUE_STATES.BLOCKED);
+
+  // 4. reconcileSchedulerOnRestart honors liveSessionIds & selectNextDispatch picks up RECOVERING
+  let rstSch = createDefaultSchedulerStore();
+  rstSch = createWorkflowExecutionInstance(rstSch, {
+    workflow: customWf,
+    task: { task_id: "TSK-LIVE", task_type: "feature" },
+    workspaceId: "ws-1",
+    conditionContext: { needs_sec: false },
+  }).store;
+  rstSch = createWorkflowExecutionInstance(rstSch, {
+    workflow: customWf,
+    task: { task_id: "TSK-DEAD", task_type: "feature" },
+    workspaceId: "ws-2",
+    conditionContext: { needs_sec: false },
+  }).store;
+  const liveQ = rstSch.queue.find((q) => q.task_id === "TSK-LIVE" && q.stage_id === "plan");
+  const deadQ = rstSch.queue.find((q) => q.task_id === "TSK-DEAD" && q.stage_id === "plan");
+  rstSch = markQueueDispatched(rstSch, liveQ.queue_entry_id, { agentId: "tech-leader", sessionId: "live-1" }).store;
+  rstSch = markQueueDispatched(rstSch, deadQ.queue_entry_id, { agentId: "tech-leader", sessionId: "dead-1" }).store;
+
+  const rec = reconcileSchedulerOnRestart(rstSch, new Set(["live-1"]));
+  assert.equal(rec.changed, true);
+  assert.equal(rec.store.queue.find((q) => q.queue_entry_id === liveQ.queue_entry_id).state, QUEUE_STATES.RUNNING);
+  assert.equal(rec.store.queue.find((q) => q.queue_entry_id === deadQ.queue_entry_id).state, QUEUE_STATES.RECOVERING);
+  assert.equal(rec.store.locks.length, 1);
+
+  // RECOVERING entry is dispatchable and not stranded
+  const pick = selectNextDispatch(rec.store, {
+    rolesByWorkspace: {
+      "ws-2": [{ id: "tech-leader", name: "Tech Leader", provider: "agy", enabled: true }],
+    },
+    runtimeByWorkspace: {
+      "ws-2": { "tech-leader": { status: "idle", sessionId: "live-2" } },
+    },
+  });
+  assert.equal(pick.ok, true);
+  assert.equal(pick.entry.queue_entry_id, deadQ.queue_entry_id);
+});

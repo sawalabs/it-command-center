@@ -68,7 +68,21 @@ function infoRow(label, value, valueColor = C.text) {
 
 export function renderAgentDetailView(view, roleId, overlayId) {
   const team = getActiveProjectTeam();
-  const role = team.roles.find((r) => r.id === roleId) ?? team.roles[0];
+  const roles = team.roles ?? [];
+  const role = roles.find((r) => r.id === roleId) ?? roles[0] ?? null;
+  if (!role) {
+    return panelBox("itcc-agent-detail-empty")
+      .size_full()
+      .p(16)
+      .items_center()
+      .justify_center()
+      .child(
+        div()
+          .text_size(uiTextSize(12.5))
+          .text_color(C.muted)
+          .child("No roles configured in active project team."),
+      );
+  }
   const runtimeMap = getLiveRuntime();
   const rt = runtimeMap[role.id] ?? {
     status: "offline",
@@ -358,7 +372,7 @@ export function renderAgentDetailView(view, roleId, overlayId) {
   const renderHistoryTab = () => {
     const actStore = getActivityStore();
     const wlStore = getEffectiveWorklogStore();
-    const roleById = new Map(team.roles.map((r) => [r.id, r]));
+    const roleById = new Map((team.roles ?? []).map((r) => [r.id, r]));
     const liveIds = new Set(
       terminals()
         .filter((t) => t.state === "live")

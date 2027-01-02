@@ -59,7 +59,7 @@ export function createTaskCheckpoint(store, input) {
     objective: redactSensitive(String(input?.objective ?? "")),
     completed_work: redactSensitive(String(input?.completed_work ?? "")),
     pending_work: redactSensitive(String(input?.pending_work ?? "")),
-    changed_files: Array.isArray(input?.changed_files) ? input.changed_files.map(String) : [],
+    changed_files: normalizeChangedFilePaths(input?.changed_files),
     decisions: Array.isArray(input?.decisions) ? input.decisions.map((d) => redactSensitive(String(d))) : [],
     blockers: Array.isArray(input?.blockers) ? input.blockers.map((b) => redactSensitive(String(b))) : [],
     test_results: input?.test_results ? redactSensitive(String(input.test_results)) : null,
@@ -81,15 +81,23 @@ export function createTaskCheckpoint(store, input) {
   };
 }
 
+function normalizeChangedFilePaths(files = []) {
+  return (files ?? [])
+    .map((f) => (typeof f === "string" ? f : f?.path ?? f?.file ?? ""))
+    .map((s) => String(s).trim())
+    .filter(Boolean);
+}
+
 /**
  * Non-destructive preview before any restoration, identifying post-checkpoint changes
  * so uncommitted user work is never silently overwritten or discarded.
  */
 export function previewCheckpointRestoration(checkpoint, { currentChangedFiles = [] } = {}) {
   if (!checkpoint) return { ok: false, error: "Checkpoint not found." };
-  const ckSet = new Set(checkpoint.changed_files ?? []);
-  const postCheckpointFiles = (currentChangedFiles ?? []).filter((f) => !ckSet.has(f));
-  const overlappingFiles = (currentChangedFiles ?? []).filter((f) => ckSet.has(f));
+  const ckSet = new Set(normalizeChangedFilePaths(checkpoint.changed_files));
+  const normalizedCurrent = normalizeChangedFilePaths(currentChangedFiles);
+  const postCheckpointFiles = normalizedCurrent.filter((f) => !ckSet.has(f));
+  const overlappingFiles = normalizedCurrent.filter((f) => ckSet.has(f));
 
   return {
     ok: true,

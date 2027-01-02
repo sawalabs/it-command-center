@@ -322,6 +322,42 @@ export function recordSecurityFindings(store, newFindings = [], { scanMeta = nul
 // 2. Command Risk Classification & Audit
 // ---------------------------------------------------------------------------
 
+function canonicalizePath(rawPath) {
+  let norm = String(rawPath ?? "").trim().replace(/\\/g, "/").toLowerCase();
+  if (!norm) return "";
+  let prefix = "";
+  const winDrive = norm.match(/^([a-z]:\/)(.*)$/);
+  if (winDrive) {
+    prefix = winDrive[1];
+    norm = winDrive[2];
+  } else if (norm.startsWith("/")) {
+    prefix = "/";
+    norm = norm.slice(1);
+  }
+  const parts = [];
+  for (const seg of norm.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+        parts.pop();
+      } else if (!prefix) {
+        parts.push("..");
+      }
+      continue;
+    }
+    parts.push(seg);
+  }
+  const joined = `${prefix}${parts.join("/")}`;
+  return joined.length > prefix.length ? joined.replace(/\/+$/, "") : joined;
+}
+
+function isPathWithinRoot(canonPath, canonRoot) {
+  if (!canonPath || !canonRoot) return false;
+  if (canonPath === canonRoot) return true;
+  const rootPrefix = canonRoot.endsWith("/") ? canonRoot : `${canonRoot}/`;
+  return canonPath.startsWith(rootPrefix);
+}
+
 export function classifyCommandRisk(command, { workspaceRoot = null, executionPath = "itcc_controlled" } = {}) {
   const cmd = redactSensitive(String(command ?? "").trim());
   const reasons = [];
@@ -350,14 +386,20 @@ export function classifyCommandRisk(command, { workspaceRoot = null, executionPa
 
   // Check outside-workspace access if workspaceRoot is provided
   if (workspaceRoot) {
-    const normRoot = String(workspaceRoot).replace(/\\/g, "/").toLowerCase();
-    const pathMatches = cmd.match(/[A-Za-z]:\\[^\s"']+|\/(?:Users|home|etc|var)\/[^\s"']+/g) ?? [];
-    for (const p of pathMatches) {
-      const np = p.replace(/\\/g, "/").toLowerCase();
-      if (!np.startsWith(normRoot)) {
+    const canonRoot = canonicalizePath(workspaceRoot);
+    const pathMatches =
+      cmd.match(/[A-Za-z]:[\\/][^\s"']+|(?:^|[\s"'=])(\/(?:Users|home|etc|var|tmp|opt|root|proc|dev|mnt|srv|usr|bin|sbin)\/[^\s"']*)/g) ?? [];
+    for (const rawMatch of pathMatches) {
+      const p = rawMatch.replace(/^[\s"'=]+/, "");
+      const canonP = canonicalizePath(p);
+      if (!isPathWithinRoot(canonP, canonRoot)) {
         if (risk === "low" || risk === "medium") risk = "high";
         reasons.push(`Accesses path outside workspace boundary: ${p}`);
       }
+    }
+    if (/(?:^|[\s"'=])\.\.[\\/]/.test(cmd)) {
+      if (risk === "low" || risk === "medium") risk = "high";
+      reasons.push("Command contains relative parent-directory traversal (..).");
     }
   }
 

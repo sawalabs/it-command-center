@@ -84,7 +84,9 @@ import {
   refreshGitLiveSnapshotAction,
   syncRuntimeTransitions,
   launchRole,
+  launchAllRolesAction,
   stopRole,
+  stopAllRolesAction,
   focusRole,
   toggleRoleEnabled,
   decideApproval,
@@ -134,6 +136,7 @@ import { renderAgentPresetsModal } from "./preset-modal.js";
 import { renderScratchpadView } from "./scratchpad-view.js";
 import { renderConsultationModal } from "./consultation-modal.js";
 import { renderDeliverablesView } from "./deliverables-view.js";
+import { renderProjectRunnerView } from "./project-runner-view.js";
 import { renderWatchdogModal } from "./watchdog-view.js";
 import { EXECUTION_MODES, computeAdaptivePollIntervalMs } from "./execution-efficiency-service.js";
 import { renderIncidentDetailModal } from "./incident-modal.js";
@@ -167,8 +170,9 @@ export default class ItCommandCenter extends View {
 
     if (part === "detail") {
       const team = getActiveProjectTeam();
-      const roleId = props()?.role ?? team.primary_coordinator_id ?? team.roles[0]?.id;
-      const role = team.roles.find((r) => r.id === roleId) ?? team.roles[0];
+      const roles = team.roles ?? [];
+      const roleId = props()?.role ?? team.primary_coordinator_id ?? roles[0]?.id;
+      const role = roles.find((r) => r.id === roleId) ?? roles[0] ?? null;
       this.detailTab = props()?.tab ?? "overview";
       this.detailBanner = null;
       this.confirmStop = false;
@@ -178,18 +182,21 @@ export default class ItCommandCenter extends View {
         date: "all",
         task_id: "all",
       };
-      this.configDraft = { ...role, args: [...role.args], permissions: { ...role.permissions } };
+      this.configDraft = role
+        ? { ...role, args: [...(role.args ?? [])], permissions: { ...(role.permissions ?? {}) } }
+        : null;
       this.taskInput = InputState.new({
         value: "",
-        placeholder:
-          role.id === "tech-leader"
+        placeholder: !role
+          ? "No roles configured..."
+          : role.id === "tech-leader"
             ? "Describe a requirement for Tech Leader..."
             : `Describe a scoped task for ${role.name}...`,
       });
-      this.cmdInput = InputState.new({ value: role.command ?? "" });
-      this.argsInput = InputState.new({ value: (role.args ?? []).join(" ") });
-      this.modelInput = InputState.new({ value: role.model ?? "default" });
-      this.cwdInput = InputState.new({ value: role.cwd ?? "" });
+      this.cmdInput = InputState.new({ value: role?.command ?? "" });
+      this.argsInput = InputState.new({ value: (role?.args ?? []).join(" ") });
+      this.modelInput = InputState.new({ value: role?.model ?? "default" });
+      this.cwdInput = InputState.new({ value: role?.cwd ?? "" });
       return;
     }
 
@@ -367,8 +374,16 @@ export default class ItCommandCenter extends View {
       this.noteContentInput = TextareaState.new({ value: "", placeholder: "Write Markdown or plain text...", rows: 10 });
       this.delSearchInput = InputState.new({ value: "", placeholder: "Search deliverables..." });
       this.delSearchInput.on("change", (_e, cx) => cx.notify());
-      this.delPathInput = InputState.new({ value: "", placeholder: "Absolute file path inside workspace..." });
+      this.delPathInput = InputState.new({ value: "", placeholder: "Relative or absolute file path inside workspace..." });
       this.delDescInput = InputState.new({ value: "", placeholder: "Short description..." });
+      this.runnerNameInput = InputState.new({ value: "", placeholder: "Runner display name..." });
+      this.runnerExeInput = InputState.new({ value: "", placeholder: "Executable (e.g. npm, node, python, cargo)..." });
+      this.runnerArgsInput = InputState.new({ value: "", placeholder: "Arguments (space-separated)..." });
+      this.runnerCwdInput = InputState.new({ value: "", placeholder: "Working directory..." });
+      this.runnerPortInput = InputState.new({ value: "", placeholder: "Port (e.g. 3000)" });
+      this.runnerTimeoutInput = InputState.new({ value: "15000", placeholder: "Timeout ms" });
+      this.runnerDepsInput = InputState.new({ value: "", placeholder: "Depends on runner IDs (comma-separated)..." });
+      this.runnerEnvInput = TextareaState.new({ value: "", placeholder: "KEY=VALUE per line...", rows: 4 });
       this.cmpNameInput = InputState.new({ value: "", placeholder: "Component name" });
       this.cmpTypeInput = InputState.new({ value: "application", placeholder: "type (e.g. android)" });
       this.cmpStackInput = InputState.new({ value: "", placeholder: "Stack: kotlin, compose" });
@@ -456,8 +471,16 @@ export default class ItCommandCenter extends View {
       this.noteContentInput = TextareaState.new({ value: "", placeholder: "Write Markdown or plain text...", rows: 10 });
       this.delSearchInput = InputState.new({ value: "", placeholder: "Search deliverables..." });
       this.delSearchInput.on("change", (_e, cx) => cx.notify());
-      this.delPathInput = InputState.new({ value: "", placeholder: "Absolute file path inside workspace..." });
+      this.delPathInput = InputState.new({ value: "", placeholder: "Relative or absolute file path inside workspace..." });
       this.delDescInput = InputState.new({ value: "", placeholder: "Short description..." });
+      this.runnerNameInput = InputState.new({ value: "", placeholder: "Runner display name..." });
+      this.runnerExeInput = InputState.new({ value: "", placeholder: "Executable (e.g. npm, node, python, cargo)..." });
+      this.runnerArgsInput = InputState.new({ value: "", placeholder: "Arguments (space-separated)..." });
+      this.runnerCwdInput = InputState.new({ value: "", placeholder: "Working directory..." });
+      this.runnerPortInput = InputState.new({ value: "", placeholder: "Port (e.g. 3000)" });
+      this.runnerTimeoutInput = InputState.new({ value: "15000", placeholder: "Timeout ms" });
+      this.runnerDepsInput = InputState.new({ value: "", placeholder: "Depends on runner IDs (comma-separated)..." });
+      this.runnerEnvInput = TextareaState.new({ value: "", placeholder: "KEY=VALUE per line...", rows: 4 });
       this.cmpNameInput = InputState.new({ value: "", placeholder: "Component name" });
       this.cmpTypeInput = InputState.new({ value: "application", placeholder: "type (e.g. android)" });
       this.cmpStackInput = InputState.new({ value: "", placeholder: "Stack: kotlin, compose" });
@@ -528,36 +551,59 @@ export default class ItCommandCenter extends View {
             return;
           }
           cx.spawn(async (cx) => {
-            await refreshExternalStores();
-            if (hasActiveAgents || idleTicks % 2 === 0) {
-              await refreshGitLiveSnapshotAction();
-            }
-            const nextRt = getLiveRuntime();
-            if (!checking() && this.prevRuntime && !this.syncing) {
-              const prevSnapshot = this.prevRuntime;
-              this.prevRuntime = nextRt;
-              this.syncing = true;
-              try {
-                await syncRuntimeTransitions(prevSnapshot, nextRt);
-              } finally {
-                this.syncing = false;
+            try {
+              await refreshExternalStores();
+              if (hasActiveAgents || idleTicks % 2 === 0) {
+                await refreshGitLiveSnapshotAction();
               }
+              const nextRt = getLiveRuntime();
+              if (!checking() && this.prevRuntime && !this.syncing) {
+                const prevSnapshot = this.prevRuntime;
+                this.prevRuntime = nextRt;
+                this.syncing = true;
+                try {
+                  await syncRuntimeTransitions(prevSnapshot, nextRt);
+                } finally {
+                  this.syncing = false;
+                }
+              }
+              const stillActive = Object.values(nextRt).some(
+                (r) => r?.status === "working" || r?.status === "starting",
+              );
+              idleTicks = stillActive ? 0 : idleTicks + 1;
+              cx.notify();
+            } catch {
+              idleTicks++;
+            } finally {
+              scheduleAdaptivePoll();
             }
-            const stillActive = Object.values(nextRt).some(
-              (r) => r?.status === "working" || r?.status === "starting",
-            );
-            idleTicks = stillActive ? 0 : idleTicks + 1;
-            cx.notify();
-            scheduleAdaptivePoll();
           });
         });
       };
       scheduleAdaptivePoll();
 
+      // Dedicated lightweight Kanban/external store auto-sync (decoupled from 15s idle backoff and git/runtime errors)
+      cx.timer.every(2500, (cx) => {
+        if (win()?.visible === false) return;
+        cx.spawn(async (cx) => {
+          try {
+            const res = await refreshExternalStores();
+            if (res?.changed || res?.tasksChanged) {
+              cx.notify();
+            }
+          } catch {}
+        });
+      });
+
       cx.spawn(async (cx) => {
         for (;;) {
           const cmd = await nextCommand();
           if (!cmd) break;
+          if (cmd === "nav-project-runner") {
+            setShared("itcc.nav", "project-runner");
+            cx.notify();
+            continue;
+          }
           const nav = commandToNav(cmd);
           if (nav) {
             setShared("itcc.nav", nav);
@@ -1032,6 +1078,37 @@ export default class ItCommandCenter extends View {
       this.anaBanner = null;
       this.knBanner = null;
       this.agentsBanner = null;
+      this.selectedDeliverableId = null;
+      this.delBanner = null;
+      this.delCategoryFilter = "All";
+      this.delShowRegisterForm = false;
+      this.delRegTaskId = null;
+      this.delPreviewText = null;
+      this.delSearchInput?.set_value?.("");
+      this.delPathInput?.set_value?.("");
+      this.delDescInput?.set_value?.("");
+      setShared("itcc.selectedDeliverableId", null);
+      this.selectedNoteId = null;
+      this._loadedNoteId = null;
+      this.noteDirty = false;
+      this.noteBanner = null;
+      this.noteScopeFilter = "all";
+      this.noteShowArchived = false;
+      if (this._autosaveTimer) {
+        clearTimeout(this._autosaveTimer);
+        this._autosaveTimer = null;
+      }
+      this.noteSearchInput?.set_value?.("");
+      this.noteTitleInput?.set_value?.("");
+      this.noteTagsInput?.set_value?.("");
+      this.noteContentInput?.set_value?.("");
+      setShared("itcc.selectedNoteId", null);
+      this.selectedRunnerId = null;
+      this.runnerSelectedIds = [];
+      this.runnerEditingId = null;
+      this.runnerShowForm = false;
+      this.runnerBanner = null;
+      this.runnerLogsOpen = true;
       setShared("itcc.notice", null);
     }
     this._lastRenderedProject = curProject;
@@ -1119,7 +1196,7 @@ export default class ItCommandCenter extends View {
               .cursor_pointer()
               .hover((s) => s.bg(C.hover))
               .on_click((_e, cx) => {
-                setShared("itcc.nav", "prs");
+                setShared("itcc.nav", "pr");
                 cx.spawn(async (cx) => {
                   await refreshGitAndCicdAction(project);
                   cx.notify();
@@ -1165,7 +1242,8 @@ export default class ItCommandCenter extends View {
   }
 
   renderSidebar() {
-    const activeNav = normalizeNav(shared("itcc.nav"));
+    const rawNav = shared("itcc.nav");
+    const activeNav = rawNav === "project-runner" ? "project-runner" : normalizeNav(rawNav);
     const kTab = shared("itcc.knowledgeTab") ?? "memory";
 
     const navRow = (id, label, active, onClick) =>
@@ -1227,6 +1305,24 @@ export default class ItCommandCenter extends View {
               .child(
                 navRow("nav-workflows", "Workflows", activeNav === "workflows", () => {
                   setShared("itcc.nav", "workflows");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-project-runner", "Project Runner", activeNav === "project-runner", () => {
+                  setShared("itcc.nav", "project-runner");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-pr", "Pull Requests", activeNav === "pr", () => {
+                  setShared("itcc.nav", "pr");
+                  setShared("itcc.notice", null);
+                }),
+              )
+              .child(
+                navRow("nav-cicd", "CI/CD", activeNav === "cicd", () => {
+                  setShared("itcc.nav", "cicd");
                   setShared("itcc.notice", null);
                 }),
               )
@@ -1300,7 +1396,8 @@ export default class ItCommandCenter extends View {
   }
 
   renderMain(cx) {
-    const activeNav = normalizeNav(shared("itcc.nav"));
+    const rawNav = shared("itcc.nav");
+    const activeNav = rawNav === "project-runner" ? "project-runner" : normalizeNav(rawNav);
     const project = resolveProject(shared("itcc.project"));
     const notice = shared("itcc.notice");
 
@@ -1308,9 +1405,12 @@ export default class ItCommandCenter extends View {
     if (activeNav === "agents") return this.renderAgentsView(project);
     if (activeNav === "inbox") return renderLiveInboxView(this, project);
     if (activeNav === "approvals") return renderLiveApprovalsView(this, project);
-    if (activeNav === "scratchpad") return renderScratchpadView(this);
-    if (activeNav === "deliverables") return renderDeliverablesView(this);
+    if (activeNav === "scratchpad") return renderScratchpadView(this, cx);
+    if (activeNav === "deliverables") return renderDeliverablesView(this, cx);
     if (activeNav === "workflows") return renderWorkflowManagerModal(this, null);
+    if (activeNav === "project-runner") return renderProjectRunnerView(this, cx);
+    if (activeNav === "pr") return renderLivePrView(this, project);
+    if (activeNav === "cicd") return renderLiveCicdView(this, project);
     if (activeNav === "code-intel") return renderCodeIntelModal(this, null);
     if (activeNav === "security") return renderSecurityView(this, project);
     if (activeNav === "health") return renderRecoveryCenterModal(this, null);
@@ -1332,7 +1432,7 @@ export default class ItCommandCenter extends View {
     const actStore = getActivityStore();
     const wlStore = getEffectiveWorklogStore();
     const activeWs = getActiveWorkspace();
-    const roleById = new Map(team.roles.map((r) => [r.id, r]));
+    const roleById = new Map((team.roles ?? []).map((r) => [r.id, r]));
     const liveIds = new Set(
       terminals()
         .filter((t) => t.state === "live")
@@ -1665,6 +1765,9 @@ export default class ItCommandCenter extends View {
     const visibleRoles = getActiveProjectRoles({ projectId: project });
     const runtime = getLiveRuntime();
     const banner = shared("itcc.agentsBanner");
+    const startableCount = visibleRoles.filter((r) => r.enabled && !runtime[r.id]?.sessionId).length;
+    const runningCount = visibleRoles.filter((r) => Boolean(runtime[r.id]?.sessionId)).length;
+    const confirmStopAll = Boolean(shared("itcc.confirmStopAll")) && runningCount > 0;
 
     return panelBox("itcc-agents")
       .size_full()
@@ -1688,6 +1791,33 @@ export default class ItCommandCenter extends View {
               .items_center()
               .gap(6)
               .child(mockTag(`${visibleRoles.filter((r) => r.enabled).length} ENABLED`))
+              .child(
+                retroButton(
+                  "btn-start-all-agents",
+                  "[ START ALL ]",
+                  (_e, cx) => {
+                    cx.spawn(async () => {
+                      const res = await launchAllRolesAction(project);
+                      setShared("itcc.agentsBanner", res.summary);
+                    });
+                  },
+                  { active: startableCount > 0, size: 11, px: 8, py: 3, disabled: startableCount === 0 },
+                ),
+              )
+              .child(
+                retroButton(
+                  "btn-stop-all-agents",
+                  confirmStopAll ? "[ CONFIRM STOP ALL ]" : "[ STOP ALL ]",
+                  (_e, cx) => {
+                    cx.spawn(async () => {
+                      const res = await stopAllRolesAction(project, confirmStopAll);
+                      setShared("itcc.confirmStopAll", res.needsConfirmation.length > 0);
+                      setShared("itcc.agentsBanner", res.summary);
+                    });
+                  },
+                  { danger: runningCount > 0, size: 11, px: 8, py: 3, disabled: runningCount === 0 },
+                ),
+              )
               .child(
                 retroButton(
                   "btn-agent-presets",

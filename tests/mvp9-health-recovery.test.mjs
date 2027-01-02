@@ -320,3 +320,43 @@ test("Scenario H — Approval protection & policy hierarchy", () => {
   );
   assert.equal(resolved.incidents[0].state, INCIDENT_STATES.RESOLVED);
 });
+
+test("ITCC-011 — resolveIncidentsForAgent resolves escalated possible_stall when includeEscalatedStall=true, preserving non-stall escalated incidents", () => {
+  let store = createDefaultHealthStore();
+  const stallRec = recordOrUpdateIncident(store, {
+    workspace_id: "ws-1",
+    agent_id: "programmer",
+    category: INCIDENT_CATEGORIES.POSSIBLE_STALL,
+    severity: INCIDENT_SEVERITIES.WARNING,
+    description: "Possible stall",
+  });
+  store = stallRec.store;
+
+  const authRec = recordOrUpdateIncident(store, {
+    workspace_id: "ws-1",
+    agent_id: "programmer",
+    category: INCIDENT_CATEGORIES.AUTH_FAILURE,
+    severity: INCIDENT_SEVERITIES.CRITICAL,
+    description: "Auth failed",
+  });
+  store = authRec.store;
+
+  // Escalate both incidents
+  store = {
+    ...store,
+    incidents: store.incidents.map((i) => ({ ...i, state: INCIDENT_STATES.ESCALATED })),
+  };
+
+  // Default call preserves escalated incidents
+  const unchanged = resolveIncidentsForAgent(store, "ws-1", "programmer", "Live idle");
+  assert.equal(unchanged.incidents.every((i) => i.state === INCIDENT_STATES.ESCALATED), true);
+
+  // includeEscalatedStall=true resolves only possible_stall, keeping auth_failure escalated
+  const resolved = resolveIncidentsForAgent(store, "ws-1", "programmer", "Agent live and idle", {
+    includeEscalatedStall: true,
+  });
+  const stallAfter = resolved.incidents.find((i) => i.category === INCIDENT_CATEGORIES.POSSIBLE_STALL);
+  const authAfter = resolved.incidents.find((i) => i.category === INCIDENT_CATEGORIES.AUTH_FAILURE);
+  assert.equal(stallAfter.state, INCIDENT_STATES.RESOLVED);
+  assert.equal(authAfter.state, INCIDENT_STATES.ESCALATED);
+});

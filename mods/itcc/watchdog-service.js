@@ -73,6 +73,15 @@ function normPath(p) {
   return String(p ?? "").trim().replace(/\\/g, "/").toLowerCase();
 }
 
+function extractObservedFilePath(entry) {
+  if (typeof entry === "string") return entry.trim();
+  if (entry && typeof entry === "object") {
+    const candidate = entry.path ?? entry.file ?? entry.filePath ?? entry.filename ?? null;
+    if (typeof candidate === "string") return candidate.trim();
+  }
+  return "";
+}
+
 function isQaRole(role) {
   if (!role) return false;
   const caps = (role.capabilities ?? []).map((c) => String(c).toLowerCase());
@@ -121,7 +130,7 @@ export function analyzeTaskWatchdog({
     if (task.task_type === "testing" || task.task_type === "review" || isQaRole(role)) continue;
 
     const observedFiles = Array.isArray(observedFilesByTask?.[task.task_id])
-      ? observedFilesByTask[task.task_id].map(String).filter(Boolean)
+      ? observedFilesByTask[task.task_id].map(extractObservedFilePath).filter(Boolean)
       : [];
 
     // 1. Scope / Component boundary check

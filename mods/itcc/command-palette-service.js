@@ -74,6 +74,7 @@ export function buildCommandRegistry({
   notes = [],
   deliverables = [],
   presets = [],
+  runners = [],
 } = {}) {
   const commands = [];
   const activeWsId = activeWorkspace?.workspace_id ?? null;
@@ -105,6 +106,7 @@ export function buildCommandRegistry({
     { id: "scratchpad", title: "Scratchpad", words: "notes markdown ideas todo" },
     { id: "deliverables", title: "Deliverable Center", words: "artifacts files outputs exports" },
     { id: "workflows", title: "Workflows", words: "scheduler pipeline automation" },
+    { id: "project-runner", title: "Project Runner", words: "run dev server build test ports logs" },
     { id: "code-intel", title: "Code Intel", words: "symbols search index" },
     { id: "security", title: "Security & Risk Center", words: "audit vulnerabilities policy" },
     { id: "health", title: "Health Monitor", words: "incidents watchdog recovery" },
@@ -199,9 +201,77 @@ export function buildCommandRegistry({
       keywords: "watchdog deviation stall evidence",
       actionType: "open-watchdog",
     },
+    {
+      id: "action:scan-workspace-runners",
+      title: "Scan Workspace Runners",
+      subtitle: `Detect runnable scripts & services in ${activeWsName}`,
+      keywords: "scan detect project runner scripts services",
+      actionType: "scan-workspace-runners",
+    },
+    {
+      id: "action:add-manual-runner",
+      title: "Add Manual Runner",
+      subtitle: `Create a custom project runner in ${activeWsName}`,
+      keywords: "add manual project runner custom command",
+      actionType: "open-add-runner",
+    },
   ];
   for (const act of appActions) {
     addCmd({ ...act, category: "actions" });
+  }
+
+  // 2b. Project Runners (per-runner Run / Stop / Restart / Logs commands)
+  for (const r of runners ?? []) {
+    const isOtherWs =
+      r.workspace_id && activeWsId
+        ? r.workspace_id !== activeWsId && r.project_id !== activeWsName
+        : r.project_id && r.project_id !== activeWsName;
+    const wsLabel = r.project_id || r.workspace_id || activeWsName;
+    const cmdText = `${r.executable || ""} ${(r.args ?? []).join(" ")}`.trim();
+    addCmd({
+      id: `runner-run:${r.runner_id}`,
+      title: `Run ${r.name}`,
+      subtitle: `${r.project_type || "custom"} • ${cmdText}`,
+      category: "actions",
+      workspaceName: wsLabel,
+      isCrossWorkspace: Boolean(isOtherWs),
+      keywords: `run start project runner ${r.name} ${r.project_type || ""} ${r.executable || ""}`,
+      actionType: "run-project-runner",
+      payload: { runnerId: r.runner_id },
+    });
+    addCmd({
+      id: `runner-stop:${r.runner_id}`,
+      title: `Stop ${r.name}`,
+      subtitle: `Stop running process for ${r.name}`,
+      category: "actions",
+      workspaceName: wsLabel,
+      isCrossWorkspace: Boolean(isOtherWs),
+      keywords: `stop kill project runner ${r.name}`,
+      actionType: "stop-project-runner",
+      payload: { runnerId: r.runner_id },
+    });
+    addCmd({
+      id: `runner-restart:${r.runner_id}`,
+      title: `Restart ${r.name}`,
+      subtitle: `Restart ${r.name}`,
+      category: "actions",
+      workspaceName: wsLabel,
+      isCrossWorkspace: Boolean(isOtherWs),
+      keywords: `restart reload project runner ${r.name}`,
+      actionType: "restart-project-runner",
+      payload: { runnerId: r.runner_id },
+    });
+    addCmd({
+      id: `runner-logs:${r.runner_id}`,
+      title: `View ${r.name} Logs`,
+      subtitle: `Open Project Runner logs for ${r.name}`,
+      category: "actions",
+      workspaceName: wsLabel,
+      isCrossWorkspace: Boolean(isOtherWs),
+      keywords: `logs output terminal project runner ${r.name}`,
+      actionType: "view-runner-logs",
+      payload: { runnerId: r.runner_id },
+    });
   }
 
   // 3. Agents (current workspace roles)

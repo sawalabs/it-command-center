@@ -306,7 +306,7 @@ export function selectNextDispatch(
 
   const eligible = queue
     .filter((q) => {
-      if (q.state === QUEUE_STATES.READY) return true;
+      if (q.state === QUEUE_STATES.READY || q.state === QUEUE_STATES.RECOVERING) return true;
       if (q.state === QUEUE_STATES.SCHEDULED && q.earliest_execution_at) {
         return Date.parse(q.earliest_execution_at) <= nowMs;
       }
@@ -367,6 +367,7 @@ export function markQueueDispatched(schedulerStore, queueEntryId, { agentId, ses
       ...q,
       state: QUEUE_STATES.RUNNING,
       assigned_agent: agentId,
+      session_id: sessionId,
       dispatched_at: now,
       attempt_count: (q.attempt_count ?? 0) + 1,
       block_reason: null,
@@ -426,57 +427,113 @@ export function completeStageExecution(
   if (!entry) return { ok: false, error: "Queue entry not found.", store: schedulerStore };
 
   const locks = (schedulerStore?.locks ?? []).filter((l) => l.queue_entry_id !== queueEntryId);
+  const maxRevLoops = schedulerStore?.config?.maxRevisionLoops ?? 3;
+  const isRevision = outcome === "changes_requested";
+  let maxLoopsExceeded = false;
   let targetExec = null;
+  const resetStageIds = new Set();
 
   const executions = (schedulerStore?.executions ?? []).map((ex) => {
     if (ex.workflow_execution_id !== entry.workflow_execution_id) return ex;
-    const isRevision = outcome === "changes_requested";
     const nextRevLoops = isRevision ? (ex.revision_loops ?? 0) + 1 : ex.revision_loops ?? 0;
+    maxLoopsExceeded = isRevision && nextRevLoops > maxRevLoops;
 
     const nextStages = ex.stage_executions.map((stx) => {
-      if (stx.stage_execution_id === entry.stage_execution_id) {
+      const isCurrent = stx.stage_execution_id === entry.stage_execution_id;
+      const shouldResetForRevision =
+        isRevision &&
+        !maxLoopsExceeded &&
+        (isCurrent || stx.stage_type === "implementation" || stx.stage_type === "code_review");
+
+      if (shouldResetForRevision) {
+        resetStageIds.add(stx.stage_id);
         return {
           ...stx,
-          status: outcome === "completed" ? "completed" : outcome === "changes_requested" ? "revision_requested" : "failed",
+          status: "pending",
+          assigned_agent: null,
+          session_id: null,
+          started_at: null,
+          completed_at: null,
+          output: isCurrent ? redactSensitive(String(output ?? "")) : stx.output,
+          review_result: isCurrent ? reviewResult : stx.review_result,
+          error: isCurrent && error ? redactSensitive(String(error)) : null,
+        };
+      }
+
+      if (isCurrent) {
+        return {
+          ...stx,
+          status: outcome === "completed" ? "completed" : "failed",
           completed_at: now,
           output: redactSensitive(String(output ?? "")),
           review_result: reviewResult,
-          error: error ? redactSensitive(String(error)) : null,
+          error: error
+            ? redactSensitive(String(error))
+            : maxLoopsExceeded
+              ? `Exceeded max revision loops (${maxRevLoops}).`
+              : null,
         };
-      }
-      // If review requested changes, reset implementation & review stages to pending on same task
-      if (isRevision && (stx.stage_type === "implementation" || stx.stage_type === "code_review")) {
-        return { ...stx, status: "pending", completed_at: null };
       }
       return stx;
     });
 
     const allDone = nextStages.every((s) => s.status === "completed" || !s.required);
+    const blockers = maxLoopsExceeded
+      ? [...(ex.blockers ?? []), `Exceeded max revision loops (${maxRevLoops}).`]
+      : ex.blockers ?? [];
+
     targetExec = {
       ...ex,
       revision_loops: nextRevLoops,
       stage_executions: nextStages,
       active_agents: (ex.active_agents ?? []).filter((a) => a !== entry.assigned_agent),
-      state: allDone ? "completed" : outcome === "failed" ? "blocked" : "active",
+      blockers,
+      state: allDone ? "completed" : outcome === "failed" || maxLoopsExceeded ? "blocked" : "active",
       completed_at: allDone ? now : null,
     };
     return targetExec;
   });
 
-  const completedStageIds = new Set(
-    (targetExec?.stage_executions ?? []).filter((s) => s.status === "completed").map((s) => s.stage_id),
-  );
+  const satisfiedStageIds = new Set([
+    ...(targetExec?.stage_executions ?? []).filter((s) => s.status === "completed").map((s) => s.stage_id),
+    ...(targetExec?.skipped_stages ?? []).map((s) => s.stage_id),
+  ]);
 
   const queue = (schedulerStore?.queue ?? []).map((q) => {
+    if (q.workflow_execution_id !== entry.workflow_execution_id) return q;
+
+    if (isRevision && !maxLoopsExceeded && resetStageIds.has(q.stage_id)) {
+      const unmet = (q.dependencies ?? []).filter((d) => !satisfiedStageIds.has(d));
+      const depsMet = unmet.length === 0;
+      return {
+        ...q,
+        state: depsMet ? QUEUE_STATES.READY : QUEUE_STATES.WAITING_DEPENDENCY,
+        assigned_agent: null,
+        session_id: null,
+        dispatched_at: null,
+        block_reason: depsMet ? null : `Waiting dependencies: ${unmet.join(", ")}`,
+      };
+    }
+
     if (q.queue_entry_id === queueEntryId) {
       return {
         ...q,
-        state: outcome === "completed" ? QUEUE_STATES.COMPLETED : QUEUE_STATES.FAILED,
-        block_reason: error ? redactSensitive(String(error)) : null,
+        state:
+          outcome === "completed"
+            ? QUEUE_STATES.COMPLETED
+            : maxLoopsExceeded
+              ? QUEUE_STATES.BLOCKED
+              : QUEUE_STATES.FAILED,
+        block_reason: error
+          ? redactSensitive(String(error))
+          : maxLoopsExceeded
+            ? `Exceeded max revision loops (${maxRevLoops}).`
+            : null,
       };
     }
-    if (q.workflow_execution_id === entry.workflow_execution_id && q.state === QUEUE_STATES.WAITING_DEPENDENCY) {
-      const depsMet = (q.dependencies ?? []).every((d) => completedStageIds.has(d));
+
+    if (q.state === QUEUE_STATES.WAITING_DEPENDENCY) {
+      const depsMet = (q.dependencies ?? []).every((d) => satisfiedStageIds.has(d));
       if (depsMet && outcome === "completed") {
         return { ...q, state: QUEUE_STATES.READY, block_reason: null };
       }
@@ -535,10 +592,24 @@ export function setQueueEntryPriority(store, queueEntryId, priority) {
 export function reconcileSchedulerOnRestart(store, liveSessionIds = new Set()) {
   let changed = false;
   const now = new Date().toISOString();
+  const liveSet = liveSessionIds instanceof Set ? liveSessionIds : new Set(liveSessionIds ?? []);
+  const stxSessionById = new Map();
+  for (const ex of store?.executions ?? []) {
+    for (const stx of ex.stage_executions ?? []) {
+      if (stx.stage_execution_id && stx.session_id) {
+        stxSessionById.set(stx.stage_execution_id, stx.session_id);
+      }
+    }
+  }
 
-  // Reconcile running entries whose sessions exited while app was closed -> recovering
+  // Reconcile running entries whose sessions exited while app was closed -> recovering;
+  // keep entries whose session_id is still in liveSessionIds.
   const queue = (store?.queue ?? []).map((q) => {
+    const sid = q.session_id ?? stxSessionById.get(q.stage_execution_id) ?? null;
     if (q.state === QUEUE_STATES.RUNNING) {
+      if (sid && liveSet.has(sid)) {
+        return q;
+      }
       changed = true;
       return {
         ...q,
@@ -574,7 +645,8 @@ export function summarizeScheduler(store, workspaceId = null) {
       q.state === QUEUE_STATES.QUEUED ||
       q.state === QUEUE_STATES.SCHEDULED ||
       q.state === QUEUE_STATES.WAITING_DEPENDENCY ||
-      q.state === QUEUE_STATES.WAITING_AGENT,
+      q.state === QUEUE_STATES.WAITING_AGENT ||
+      q.state === QUEUE_STATES.RECOVERING,
   ).length;
   const blocked = queue.filter(
     (q) => q.state === QUEUE_STATES.BLOCKED || q.state === QUEUE_STATES.FAILED,

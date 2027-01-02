@@ -329,9 +329,19 @@ export function computeSemanticSimilarity(aText, bText) {
 }
 
 export function discoverSimilarSkill(skillsStore, candidate) {
-  const list = (skillsStore?.skills ?? []).filter(
-    (s) => s.status !== "rejected" && s.status !== "quarantined" && s.status !== "archived",
-  );
+  const candScope = candidate?.ownership_scope ?? candidate?.scope ?? "workspace";
+  const candWs = candScope === "global" ? null : (candidate?.workspace_id ?? null);
+  const candComp = candScope === "component" ? (candidate?.component_id ?? null) : null;
+
+  const list = (skillsStore?.skills ?? []).filter((s) => {
+    if (s.status === "rejected" || s.status === "quarantined" || s.status === "archived") return false;
+    const sScope = s.ownership_scope ?? s.scope ?? "workspace";
+    if (sScope !== candScope) return false;
+    if (candScope === "global") return true;
+    if ((s.workspace_id ?? null) !== candWs) return false;
+    if (candScope === "component" && candComp !== null && (s.component_id ?? null) !== candComp) return false;
+    return true;
+  });
   const candSlug = slugifySkill(candidate.slug || candidate.name);
   const candBody = `${candidate.name} ${candidate.description} ${candidate.workflow ?? candidate.instructions ?? ""}`;
 
@@ -614,7 +624,7 @@ export function runAutoSkillPipeline({
   // PROCEDURAL_KNOWLEDGE -> Generalize -> Discover -> Evaluate (bounded revisions)
   const scope = componentId ? "component" : "workspace";
   let generalized = generalizeProceduralKnowledge(extracted, { scope, workspaceId });
-  const discovery = discoverSimilarSkill(skillsStore, generalized);
+  const discovery = discoverSimilarSkill(skillsStore, { ...generalized, component_id: componentId });
 
   if (discovery.matchType === "conflict") {
     return {

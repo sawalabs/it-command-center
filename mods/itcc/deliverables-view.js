@@ -14,17 +14,22 @@ import {
   DELIVERABLE_STATUSES,
 } from "./deliverable-service.js";
 import {
+  isExecutableDeliverable,
+  buildDeliverableRunnerSpec,
+} from "./project-runner-service.js";
+import {
   getDeliverablesStore,
   getActiveWorkspace,
   getTasksStore,
   registerDeliverableAction,
   verifyDeliverablesWorkspaceAction,
-  updateDeliverableStatusAction,
+  acceptDeliverableAction,
   removeDeliverableRegistrationAction,
   openDeliverableFileAction,
   openDeliverableFolderAction,
   previewDeliverableAction,
   exportDeliverableCopyAction,
+  runExecutableDeliverableAction,
   getCurrentProjectName,
 } from "./controller.js";
 
@@ -35,9 +40,29 @@ function statusColor(status) {
   return C.muted;
 }
 
-export function renderDeliverablesView(view) {
+export function renderDeliverablesView(view, cx = null) {
+  if (cx) view._cx = cx;
   const activeWs = getActiveWorkspace();
   const project = getCurrentProjectName();
+
+  // Lightweight auto-verification when opening Deliverables view (10s cooldown, non-looping)
+  const nowMs = Date.now();
+  if (
+    !view._delVerifying &&
+    (view._delAutoVerifiedProject !== project || nowMs - (view._delLastVerifyMs ?? 0) > 10_000)
+  ) {
+    view._delVerifying = true;
+    view._delAutoVerifiedProject = project;
+    view._delLastVerifyMs = nowMs;
+    Promise.resolve()
+      .then(() => verifyDeliverablesWorkspaceAction())
+      .catch(() => {})
+      .finally(() => {
+        view._delVerifying = false;
+        (cx ?? view._cx)?.notify?.();
+      });
+  }
+
   const store = getDeliverablesStore();
   const tasks = (getTasksStore().tasks ?? []).filter(
     (t) => !t.archived && (t.project_id === project || t.workspace_id === activeWs?.workspace_id),
@@ -322,7 +347,24 @@ export function renderDeliverablesView(view) {
                   div()
                     .text_size(uiTextSize(11))
                     .text_color(C.muted)
-                    .child(`Category: ${selected.category} • Size: ${selected.file_size} bytes • Agent: ${selected.producing_agent} • Task: ${selected.related_task_id || "none"}`),
+                    .child(
+                      `Category: ${selected.category} • Size: ${selected.file_size} bytes • Agent: ${selected.producing_agent} • Task: ${selected.related_task_id || "none"}${selected.component_id ? ` • Component: ${selected.component_id}` : ""}${selected.revision_round ? ` • Rev: #${selected.revision_round}` : ""}`,
+                    ),
+                )
+                .when(Boolean(selected.qa_verified_by || selected.po_accepted_by), (gEl) =>
+                  gEl.child(
+                    div()
+                      .text_size(uiTextSize(10.5))
+                      .text_color(C.green)
+                      .child(
+                        [
+                          selected.qa_verified_by ? `QA Verified by: ${selected.qa_verified_by}` : null,
+                          selected.po_accepted_by ? `PO Accepted by: ${selected.po_accepted_by}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" • "),
+                      ),
+                  ),
                 )
                 .when(Boolean(selected.description), (d) =>
                   d.child(div().text_size(uiTextSize(11.5)).text_color(C.text).child(selected.description)),
@@ -332,6 +374,20 @@ export function renderDeliverablesView(view) {
                     .w_full()
                     .gap(5)
                     .overflow_x_hidden()
+                    .when(isExecutableDeliverable(selected), (rEl) =>
+                      rEl.child(
+                        retroButton(
+                          "del-run-exec",
+                          "[ RUN ]",
+                          (_e, cx) => {
+                            view.delRunConfirmId = selected.deliverable_id;
+                            view.delRunConfirmVersion = selected.version;
+                            cx.notify();
+                          },
+                          { active: true },
+                        ),
+                      ),
+                    )
                     .child(
                       retroButton("del-open-file", "[ OPEN FILE ]", (_e, cx) => {
                         cx.spawn(async (cx) => {
@@ -395,31 +451,99 @@ export function renderDeliverablesView(view) {
                         }),
                       ),
                     )
-                    .child(
-                      retroButton("del-status-cycle", "[ CYCLE STATUS ]", (_e, cx) => {
-                        const order = [
-                          DELIVERABLE_STATUSES.DRAFT,
-                          DELIVERABLE_STATUSES.UNDER_REVIEW,
-                          DELIVERABLE_STATUSES.QA_VERIFIED,
-                          DELIVERABLE_STATUSES.PO_ACCEPTED,
-                        ];
-                        const next = order[(order.indexOf(selected.status) + 1) % order.length];
-                        cx.spawn(async (cx) => {
-                          await updateDeliverableStatusAction(selected.deliverable_id, next);
-                          cx.notify();
-                        });
-                      }),
+                    .when(selected.status === DELIVERABLE_STATUSES.QA_VERIFIED, (b) =>
+                      b.child(
+                        retroButton(
+                          "del-accept",
+                          "[ ACCEPT DELIVERABLE ]",
+                          (_e, cx) => {
+                            cx.spawn(async (cx) => {
+                              const res = await acceptDeliverableAction(selected.deliverable_id);
+                              view.delBanner = {
+                                msg: res.ok
+                                  ? `Accepted deliverable ${selected.file_name}.`
+                                  : res.error ?? "Acceptance failed.",
+                                isErr: !res.ok,
+                              };
+                              cx.notify();
+                            });
+                          },
+                          { active: true },
+                        ),
+                      ),
                     )
                     .child(
                       retroButton("del-remove-reg", "[ REMOVE REGISTRATION ]", (_e, cx) => {
                         cx.spawn(async (cx) => {
                           await removeDeliverableRegistrationAction(selected.deliverable_id);
                           view.selectedDeliverableId = null;
+                          view.delRunConfirmId = null;
                           view.delBanner = { msg: "Registration removed (actual file on disk preserved).", isErr: false };
                           cx.notify();
                         });
                       }),
                     ),
+                )
+                .when(
+                  isExecutableDeliverable(selected) &&
+                    view.delRunConfirmId === selected.deliverable_id &&
+                    view.delRunConfirmVersion === selected.version,
+                  (confEl) => {
+                    const built = buildDeliverableRunnerSpec(selected, activeWs);
+                    const spec = built.ok ? built.runnerSpec : null;
+                    const cmdText = spec
+                      ? `${spec.executable} ${(spec.args ?? []).join(" ")}`.trim()
+                      : selected.file_path;
+                    return confEl.child(
+                      v_flex()
+                        .w_full()
+                        .p(8)
+                        .gap(6)
+                        .bg(C.card)
+                        .border_1()
+                        .border_color(C.amber)
+                        .child(
+                          div()
+                            .text_size(uiTextSize(11))
+                            .font_semibold()
+                            .text_color(C.amber)
+                            .child(`CONFIRM EXECUTABLE RUN: ${selected.file_name} (v${selected.version})`),
+                        )
+                        .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(`Executable: ${spec?.executable || selected.file_path}`))
+                        .child(div().text_size(uiTextSize(10.5)).text_color(C.text).child(`Args: ${(spec?.args ?? []).join(" ") || "(none)"}`))
+                        .child(div().text_size(uiTextSize(10.5)).text_color(C.muted).child(`Working Dir: ${spec?.working_dir || activeWs?.root_dir || "."}`))
+                        .child(
+                          h_flex()
+                            .gap(6)
+                            .child(
+                              retroButton(
+                                "del-run-confirm",
+                                "[ CONFIRM RUN ]",
+                                (_e, cx) => {
+                                  cx.spawn(async (cx) => {
+                                    const res = await runExecutableDeliverableAction(selected.deliverable_id, { confirmed: true });
+                                    view.delRunConfirmId = null;
+                                    view.delBanner = {
+                                      msg: res.ok
+                                        ? `Started executable deliverable "${selected.file_name}".`
+                                        : res.error ?? "Execution failed.",
+                                      isErr: !res.ok,
+                                    };
+                                    cx.notify();
+                                  });
+                                },
+                                { active: true },
+                              ),
+                            )
+                            .child(
+                              retroButton("del-run-cancel", "[ CANCEL ]", (_e, cx) => {
+                                view.delRunConfirmId = null;
+                                cx.notify();
+                              }),
+                            ),
+                        ),
+                    );
+                  },
                 )
                 .when(Boolean(view.delPreviewText), (pv) =>
                   pv.child(

@@ -505,7 +505,7 @@ export function decideApprovalRequest(
   store,
   approvalId,
   {
-    decision,
+    decision: rawDecision,
     feedback = "",
     decisionMaker = "product-owner",
     expectedSessionId = null,
@@ -515,6 +515,7 @@ export function decideApprovalRequest(
     nowMs = Date.now(),
   } = {},
 ) {
+  const decision = rawDecision === "denied" ? APPROVAL_STATES.REJECTED : rawDecision;
   const allowedDecisions = new Set([
     APPROVAL_STATES.APPROVED,
     APPROVAL_STATES.REJECTED,
@@ -524,7 +525,7 @@ export function decideApprovalRequest(
   if (!allowedDecisions.has(decision)) {
     return {
       ok: false,
-      error: `Invalid decision "${decision}". Allowed: approved, rejected, changes_requested, cancelled.`,
+      error: `Invalid decision "${rawDecision}". Allowed: approved, rejected, changes_requested, cancelled.`,
       store,
     };
   }

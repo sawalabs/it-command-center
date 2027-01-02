@@ -84,28 +84,31 @@ export async function collectSystemMetrics(execFn, platform = "windows") {
       "[pscustomobject]@{ cpu=$cpu; ramPct=$ramPct; diskPct=$diskPct } | ConvertTo-Json -Compress",
     ].join("\n");
 
-    try {
-      const res = await execFn("pwsh", ["-NoProfile", "-Command", ps], { timeout: 6000 });
-      if (!res?.ok || !res.stdout) return unavailableSnap;
-      const parsed = JSON.parse(res.stdout.trim());
-      return {
-        sampled_at: now,
-        cpu: Number.isFinite(parsed.cpu)
-          ? { name: "CPU", available: true, value: Math.round(parsed.cpu), unit: "%", display: `${Math.round(parsed.cpu)}%`, source: "Win32_Processor", sampled_at: now }
-          : unavailableSnap.cpu,
-        ram: Number.isFinite(parsed.ramPct)
-          ? { name: "RAM", available: true, value: parsed.ramPct, unit: "%", display: `${parsed.ramPct}%`, source: "Win32_OperatingSystem", sampled_at: now }
-          : unavailableSnap.ram,
-        disk: Number.isFinite(parsed.diskPct)
-          ? { name: "Disk", available: true, value: parsed.diskPct, unit: "%", display: `${parsed.diskPct}%`, source: "Win32_LogicalDisk(C:)", sampled_at: now }
-          : unavailableSnap.disk,
-        diskIo: unavailableSnap.diskIo,
-        gpu: unavailableSnap.gpu,
-        temperature: unavailableSnap.temperature,
-      };
-    } catch {
-      return unavailableSnap;
+    for (const shell of ["pwsh", "powershell"]) {
+      try {
+        const res = await execFn(shell, ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 6000 });
+        if (res?.code !== 0 || !res.stdout) continue;
+        const parsed = JSON.parse(res.stdout.trim());
+        return {
+          sampled_at: now,
+          cpu: Number.isFinite(parsed.cpu)
+            ? { name: "CPU", available: true, value: Math.round(parsed.cpu), unit: "%", display: `${Math.round(parsed.cpu)}%`, source: "Win32_Processor", sampled_at: now }
+            : unavailableSnap.cpu,
+          ram: Number.isFinite(parsed.ramPct)
+            ? { name: "RAM", available: true, value: parsed.ramPct, unit: "%", display: `${parsed.ramPct}%`, source: "Win32_OperatingSystem", sampled_at: now }
+            : unavailableSnap.ram,
+          disk: Number.isFinite(parsed.diskPct)
+            ? { name: "Disk", available: true, value: parsed.diskPct, unit: "%", display: `${parsed.diskPct}%`, source: "Win32_LogicalDisk(C:)", sampled_at: now }
+            : unavailableSnap.disk,
+          diskIo: unavailableSnap.diskIo,
+          gpu: unavailableSnap.gpu,
+          temperature: unavailableSnap.temperature,
+        };
+      } catch {
+        // Try next shell fallback
+      }
     }
+    return unavailableSnap;
   }
 
   return unavailableSnap;

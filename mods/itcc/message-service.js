@@ -389,8 +389,11 @@ export function groupMessagesIntoThreads(store, filters = {}) {
   const threads = [];
   for (const [threadId, list] of byThread.entries()) {
     const isArchived = archivedSet.has(threadId);
-    if (!filters.includeArchived && isArchived) continue;
-    if (filters.onlyArchived && !isArchived) continue;
+    if (filters.onlyArchived) {
+      if (!isArchived) continue;
+    } else if (!filters.includeArchived && isArchived) {
+      continue;
+    }
 
     // Sort messages chronologically (oldest -> newest) inside the thread.
     const sorted = [...list].sort(
@@ -435,4 +438,44 @@ export function getUnreadMessageCount(store, projectId = null) {
     if (projectId && projectId !== "all" && m.project_id !== projectId) return false;
     return true;
   }).length;
+}
+
+/**
+ * Merges baseStore (e.g. fresh disk state) with incomingStore (local mutation),
+ * preserving concurrent external messages while appending/updating local changes.
+ */
+export function mergeMessagesStores(baseStore, incomingStore) {
+  const base = migrateMessagesStore(baseStore);
+  const incoming = migrateMessagesStore(incomingStore);
+
+  const byId = new Map();
+  for (const m of base.messages) {
+    byId.set(m.message_id, m);
+  }
+  for (const m of incoming.messages) {
+    if (byId.has(m.message_id)) {
+      const prev = byId.get(m.message_id);
+      byId.set(m.message_id, {
+        ...prev,
+        ...m,
+        read: Boolean(prev.read || m.read),
+      });
+    } else {
+      byId.set(m.message_id, m);
+    }
+  }
+
+  const messages = [...byId.values()].sort(
+    (a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0),
+  );
+  const archivedThreads = [
+    ...new Set([...(base.archivedThreads ?? []), ...(incoming.archivedThreads ?? [])].map(String)),
+  ];
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: new Date().toISOString(),
+    messages,
+    archivedThreads,
+  };
 }

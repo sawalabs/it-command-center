@@ -95,7 +95,7 @@ export function renderInboxView(host, project) {
   if (host._lastInboxProject !== project) {
     if (!host.inboxFilters || host.inboxFilters.project_id !== "all") {
       host.inboxFilters = {
-        ...(host.inboxFilters ?? { agent_id: "all", message_type: "all", includeArchived: false }),
+        ...(host.inboxFilters ?? { agent_id: "all", message_type: "all", includeArchived: false, onlyArchived: false }),
         project_id: project,
       };
     }
@@ -117,6 +117,7 @@ export function renderInboxView(host, project) {
     agent_id: "all",
     message_type: "all",
     includeArchived: false,
+    onlyArchived: false,
   };
   const searchQuery = host.inboxSearchInput?.value?.() ?? "";
 
@@ -125,8 +126,8 @@ export function renderInboxView(host, project) {
     agent_id: f.agent_id,
     message_type: f.message_type,
     search: searchQuery,
-    includeArchived: f.includeArchived,
-    onlyArchived: f.includeArchived,
+    includeArchived: Boolean(f.includeArchived),
+    onlyArchived: Boolean(f.onlyArchived),
   });
 
   const selectedThread =
@@ -264,6 +265,23 @@ export function renderInboxView(host, project) {
                 },
                 { size: 10.5, px: 7, py: 2 },
               ),
+            )
+            .child(
+              retroButton(
+                "inf-archived",
+                `Archived: ${f.onlyArchived ? "only" : f.includeArchived ? "all" : "hide"}`,
+                (_e, cx) => {
+                  if (!f.includeArchived && !f.onlyArchived) {
+                    host.inboxFilters = { ...f, includeArchived: true, onlyArchived: false };
+                  } else if (f.includeArchived && !f.onlyArchived) {
+                    host.inboxFilters = { ...f, includeArchived: true, onlyArchived: true };
+                  } else {
+                    host.inboxFilters = { ...f, includeArchived: false, onlyArchived: false };
+                  }
+                  cx.notify();
+                },
+                { size: 10.5, px: 7, py: 2 },
+              ),
             ),
         ),
     )
@@ -396,7 +414,7 @@ export function renderInboxView(host, project) {
                   .text_size(uiTextSize(11.5))
                   .text_color(C.muted)
                   .child(
-                    f.includeArchived
+                    f.onlyArchived
                       ? "No archived conversations."
                       : "No conversations yet. Click [+ NEW MSG] to message an agent.",
                   ),

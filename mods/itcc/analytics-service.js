@@ -56,16 +56,27 @@ export function recordProviderUsageEvent(store, evt) {
   };
 }
 
+export function matchesWorkspaceScope(item, workspaceId = null, projectId = null) {
+  if (!workspaceId && !projectId) return true;
+  if (!item || typeof item !== "object") return false;
+  const itemWs = item.workspace_id ?? null;
+  const itemProj = item.project_id ?? null;
+  if (workspaceId && (itemWs === workspaceId || itemProj === workspaceId)) return true;
+  if (projectId && (itemWs === projectId || itemProj === projectId)) return true;
+  return false;
+}
+
 export function computeAgentPerformance({
   roles = [],
   tasks = [],
   incidents = [],
   approvals = [],
   workspaceId = null,
+  projectId = null,
 } = {}) {
-  const scopedTasks = (tasks ?? []).filter((t) => !t.archived && (!workspaceId || t.project_id === workspaceId || t.workspace_id === workspaceId));
-  const scopedIncidents = (incidents ?? []).filter((i) => !workspaceId || i.workspace_id === workspaceId);
-  const scopedApprovals = (approvals ?? []).filter((a) => !workspaceId || a.project_id === workspaceId || a.workspace_id === workspaceId);
+  const scopedTasks = (tasks ?? []).filter((t) => !t.archived && matchesWorkspaceScope(t, workspaceId, projectId));
+  const scopedIncidents = (incidents ?? []).filter((i) => matchesWorkspaceScope(i, workspaceId, projectId));
+  const scopedApprovals = (approvals ?? []).filter((a) => matchesWorkspaceScope(a, workspaceId, projectId));
 
   return roles.map((role) => {
     const mine = scopedTasks.filter((t) => t.assigned_agent === role.id || t.current_executing_agent === role.id);
@@ -108,10 +119,10 @@ export function computeAgentPerformance({
   });
 }
 
-export function computeTaskAnalytics({ tasks = [], rejections = [], workspaceId = null, filters = {} } = {}) {
+export function computeTaskAnalytics({ tasks = [], rejections = [], workspaceId = null, projectId = null, filters = {} } = {}) {
   const list = (tasks ?? []).filter((t) => {
     if (t.archived) return false;
-    if (workspaceId && t.project_id !== workspaceId && t.workspace_id !== workspaceId) return false;
+    if (!matchesWorkspaceScope(t, workspaceId, projectId)) return false;
     if (filters.componentId && t.component_id !== filters.componentId) return false;
     if (filters.agentId && t.assigned_agent !== filters.agentId) return false;
     if (filters.taskType && t.task_type !== filters.taskType) return false;
@@ -121,7 +132,7 @@ export function computeTaskAnalytics({ tasks = [], rejections = [], workspaceId 
 
   const done = list.filter((t) => t.status === "done");
   const firstPassQa = done.filter((t) => (t.revision_history?.length ?? 0) === 0 && t.review_status === "passed");
-  const wsRejections = (rejections ?? []).filter((r) => !workspaceId || r.workspace_id === workspaceId);
+  const wsRejections = (rejections ?? []).filter((r) => matchesWorkspaceScope(r, workspaceId, projectId));
   const totalRevs = list.reduce((acc, t) => acc + (t.revision_history?.length ?? 0), 0);
 
   return {
@@ -134,11 +145,12 @@ export function computeTaskAnalytics({ tasks = [], rejections = [], workspaceId 
   };
 }
 
-export function computeKnowledgeEffectiveness({ skills = [], manifests = [], workspaceId = null } = {}) {
+export function computeKnowledgeEffectiveness({ skills = [], manifests = [], workspaceId = null, projectId = null } = {}) {
   const scopedSkills = (skills ?? []).filter(
-    (s) => s.ownership_scope === "global" || !workspaceId || s.workspace_id === workspaceId,
+    (s) => s.ownership_scope === "global" || matchesWorkspaceScope(s, workspaceId, projectId),
   );
-  const deliveries = (manifests ?? []).reduce((acc, m) => acc + (m.skills?.length ?? 0), 0);
+  const scopedManifests = (manifests ?? []).filter((m) => matchesWorkspaceScope(m, workspaceId, projectId));
+  const deliveries = scopedManifests.reduce((acc, m) => acc + (m.skills?.length ?? 0), 0);
   const revalidationCount = scopedSkills.filter((s) => s.revalidation_required).length;
   const revisionsCount = scopedSkills.reduce((acc, s) => acc + Math.max(0, (s.version ?? 1) - 1), 0);
 
@@ -193,16 +205,17 @@ export function computeDetailedOrchestrationMetrics({
   messages = [],
   queueEntries = [],
   workspaceId = null,
+  projectId = null,
 } = {}) {
   const scopedTasks = (tasks ?? []).filter(
-    (t) => !t.archived && (!workspaceId || t.project_id === workspaceId || t.workspace_id === workspaceId),
+    (t) => !t.archived && matchesWorkspaceScope(t, workspaceId, projectId),
   );
   const doneTasks = scopedTasks.filter((t) => t.status === "done");
   const scopedAprs = (approvals ?? []).filter(
-    (a) => !workspaceId || a.project_id === workspaceId || a.workspace_id === workspaceId,
+    (a) => matchesWorkspaceScope(a, workspaceId, projectId),
   );
   const scopedMsgs = (messages ?? []).filter(
-    (m) => !workspaceId || m.project_id === workspaceId || m.workspace_id === workspaceId,
+    (m) => matchesWorkspaceScope(m, workspaceId, projectId),
   );
 
   let totalDurationMs = 0;
@@ -260,7 +273,7 @@ export function computeDetailedOrchestrationMetrics({
   let queueWaitMs = 0;
   let queueCount = 0;
   for (const q of queueEntries ?? []) {
-    if (workspaceId && q.workspace_id !== workspaceId) continue;
+    if (!matchesWorkspaceScope(q, workspaceId, projectId)) continue;
     const enq = Date.parse(q.enqueued_at);
     const disp = Date.parse(q.dispatched_at);
     if (Number.isFinite(enq) && Number.isFinite(disp) && disp >= enq) {

@@ -22,6 +22,7 @@ import {
   extractMultiItemKnowledge,
   retrieveRelevantProjectKnowledge,
 } from "./knowledge-extractor.js";
+import { evaluateSecurityGate } from "./security-center-service.js";
 
 export const BUG_RESOLUTION_STATES = [
   "reported",
@@ -199,7 +200,14 @@ export function recordProductOwnerRejection(
 
 export function checkLearningEligibility(
   task,
-  { learningStore = null, acceptanceRevision = null, supportingEvidence = null } = {},
+  {
+    learningStore = null,
+    acceptanceRevision = null,
+    supportingEvidence = null,
+    securityStore = null,
+    securityGate = null,
+    workspaceId = null,
+  } = {},
 ) {
   const reasons = [];
   if (!task) {
@@ -251,6 +259,19 @@ export function checkLearningEligibility(
     }
   }
 
+  const secGate =
+    securityGate ??
+    (securityStore
+      ? evaluateSecurityGate(securityStore, {
+          workspaceId: workspaceId ?? task.workspace_id ?? task.project_id,
+          taskId: task.task_id,
+          componentId: task.component_id ?? null,
+        })
+      : null);
+  if (secGate && !secGate.allowed) {
+    reasons.push(...secGate.blockers);
+  }
+
   // Idempotency: prevent duplicate learning for the same (task_id, implementation_revision).
   const alreadyEvaluated = (learningStore?.evaluations ?? []).find(
     (e) => e.task_id === task.task_id && e.implementation_revision === currentRev,
@@ -294,10 +315,15 @@ export function evaluateAcceptedTaskForLearning({
   memoryStore,
   skillsStore,
   workRecord = null,
+  securityStore = null,
+  securityGate = null,
 }) {
   const gate = checkLearningEligibility(task, {
     learningStore,
     supportingEvidence: workRecord?.final_result ?? task?.execution_result,
+    securityStore,
+    securityGate,
+    workspaceId,
   });
 
   if (!gate.eligible) {
@@ -370,18 +396,42 @@ export function evaluateAcceptedTaskForLearning({
       pipelineResult.skillCandidate
     ) {
       const existing = pipelineResult.discovery.existingSkill;
-      const upd = updateSkillWithNewVersion(nextSkillsStore, existing.skill_id, {
-        instructions: pipelineResult.skillCandidate.instructions,
-        change_reason: `Consolidated verified improvement from ${task.task_id} (score ${pipelineResult.quality?.score ?? 0}/100).`,
-        source_evidence: `task:${task.task_id}@rev${gate.revision}`,
-        author: "autoskill-pipeline",
-        activate: false,
-      });
-      if (upd.ok) {
-        nextSkillsStore = upd.store;
-        generatedSkillIds.push(existing.skill_id);
-        outcome = LEARNING_OUTCOMES.UPDATE_SKILL_DRAFT;
-        reason = `Updated existing skill "${existing.name}" (${existing.skill_id}) with verified improvement.`;
+      const targetScope = pipelineResult.skillCandidate.ownership_scope ?? "workspace";
+      const sameWorkspaceScope =
+        (existing.ownership_scope ?? "workspace") === targetScope &&
+        (targetScope === "global" || existing.workspace_id === workspaceId) &&
+        (targetScope !== "component" || (existing.component_id ?? null) === (componentId ?? null));
+
+      if (!sameWorkspaceScope) {
+        const skRes = createSkillRecord(nextSkillsStore, {
+          ...pipelineResult.skillCandidate,
+          role_assignments: [task.assigned_agent ?? "programmer", task.reviewer ?? "qa-reviewer"].filter(Boolean),
+          source_references: [`task:${task.task_id}@rev${gate.revision}`],
+          source_task_id: task.task_id,
+          source_revision: gate.revision,
+          created_by: "autoskill-pipeline",
+          status: "candidate",
+        });
+        if (skRes.ok && !skRes.duplicate) {
+          nextSkillsStore = skRes.store;
+          generatedSkillIds.push(skRes.skill.skill_id);
+          outcome = LEARNING_OUTCOMES.CREATE_SKILL_DRAFT;
+          reason = `AutoSkill candidate created (score ${pipelineResult.quality?.score ?? 0}/100).`;
+        }
+      } else {
+        const upd = updateSkillWithNewVersion(nextSkillsStore, existing.skill_id, {
+          instructions: pipelineResult.skillCandidate.instructions,
+          change_reason: `Consolidated verified improvement from ${task.task_id} (score ${pipelineResult.quality?.score ?? 0}/100).`,
+          source_evidence: `task:${task.task_id}@rev${gate.revision}`,
+          author: "autoskill-pipeline",
+          activate: false,
+        });
+        if (upd.ok) {
+          nextSkillsStore = upd.store;
+          generatedSkillIds.push(existing.skill_id);
+          outcome = LEARNING_OUTCOMES.UPDATE_SKILL_DRAFT;
+          reason = `Updated existing skill "${existing.name}" (${existing.skill_id}) with verified improvement.`;
+        }
       }
     } else if (pipelineResult.decision === SKILL_DECISIONS.REVIEW) {
       outcome = LEARNING_OUTCOMES.CONFLICT_REQUIRES_REVIEW;
@@ -399,6 +449,9 @@ export function evaluateAcceptedTaskForLearning({
         observations: workRecord?.actions?.map((a) => a.description) ?? [],
         rawText: workRecord?.final_result ?? "",
         verified: true,
+        securityAllowed: true,
+        existingRecords: nextMemStore.records ?? [],
+        workspaceId,
       });
       for (const item of multi.items) {
         const scope =
@@ -416,9 +469,11 @@ export function evaluateAcceptedTaskForLearning({
           title: item.title,
           content: item.content,
           category: item.category,
+          category_label: item.category_label ?? null,
+          structured_fields: item.structured_fields ?? null,
           knowledge_type: item.classification,
           source_reference: `task:${task.task_id}@rev${gate.revision}`,
-          evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
+          evidence_type: item.evidence_type ?? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
         });
         if (memRes.ok && !memRes.duplicate) {
           nextMemStore = memRes.store;

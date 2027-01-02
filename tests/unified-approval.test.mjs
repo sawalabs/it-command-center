@@ -31,6 +31,7 @@ import {
 import { evaluateStallSignal } from "../mods/itcc/health-service.js";
 import { RUNTIME_STATUSES } from "../mods/itcc/runtime.js";
 import { scopeRecordsToWorkspace } from "../mods/itcc/workspace-service.js";
+import { requestHumanApproval, resolveHumanApproval } from "../mods/itcc/orchestrator.js";
 
 test("Provider capability matrix accurately reports terminal-only vs programmatic capabilities", () => {
   const agy = getProviderCapabilities("agy");
@@ -325,4 +326,43 @@ test("Stale protection, notification dedup, health stall protection, and workspa
   assert.equal(scoped.length, 2);
   const filtered = filterApprovals(store.approvals, { tab: "product_acceptance" });
   assert.equal(filtered.length, 1);
+});
+
+test("ITCC-007 — orchestrator.js approval helpers align with approval-service.js", () => {
+  let approvals = [];
+  const req1 = requestHumanApproval(approvals, {
+    project_id: "it-command-center",
+    agent_id: "programmer",
+    task_id: "ITCC-007",
+    action_type: "git_push",
+    summary: "Push branch to origin",
+  });
+  assert.equal(req1.required, true);
+  assert.equal(req1.duplicate, false);
+  assert.equal(req1.approval.category, "git_operation");
+  assert.ok(req1.approval.action_fingerprint);
+  approvals = req1.approvals;
+
+  // Duplicate pending request is deduplicated
+  const dup = requestHumanApproval(approvals, {
+    project_id: "it-command-center",
+    agent_id: "programmer",
+    task_id: "ITCC-007",
+    action_type: "git_push",
+    summary: "Push branch to origin",
+  });
+  assert.equal(dup.duplicate, true);
+  assert.equal(dup.approvals.length, 1);
+
+  // "denied" normalizes to "rejected" and populates both canonical and legacy fields
+  const res = resolveHumanApproval(approvals, req1.approval.approval_id, "denied", "product-owner");
+  assert.equal(res.ok, true);
+  assert.equal(res.approval.status, APPROVAL_STATES.REJECTED);
+  assert.equal(res.approval.decision, APPROVAL_STATES.REJECTED);
+  assert.equal(res.approval.execution_outcome, "not_executed");
+  assert.equal(res.approval.decided_by, "product-owner");
+
+  // Replay is blocked
+  const replay = resolveHumanApproval(res.approvals, req1.approval.approval_id, "approved", "product-owner");
+  assert.equal(replay.ok, false);
 });

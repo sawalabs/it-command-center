@@ -19,6 +19,7 @@ import {
   evaluateResourceThresholds,
   collectSystemMetrics,
 } from "../mods/itcc/resource-monitor.js";
+import { redactObject } from "../mods/itcc/security.js";
 
 test("SEC-01 & SEC-02: Source code security scanning + secret detection & redaction", () => {
   const sample = [
@@ -139,12 +140,11 @@ test("SEC-07 & SEC-08: Resource monitoring, unavailable metrics, sustained thres
   assert.equal(s3.shouldDeferScheduler, true);
 
   // Live Windows metric collection probe
-  const { exec } = await import("node:child_process");
   const execFn = (cmd, args) =>
     new Promise((resolve) => {
       import("node:child_process").then(({ execFile }) => {
         execFile(cmd, args, { encoding: "utf8" }, (err, stdout, stderr) => {
-          resolve({ ok: !err, stdout, stderr });
+          resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
         });
       });
     });
@@ -152,6 +152,23 @@ test("SEC-07 & SEC-08: Resource monitoring, unavailable metrics, sustained thres
   assert.equal(liveSnap.cpu.available, true);
   assert.equal(liveSnap.ram.available, true);
   assert.equal(liveSnap.gpu.display, "Unavailable");
+
+  // Verify res?.code === 0 is required (not res?.ok) and powershell fallback works
+  const calledShells = [];
+  const fallbackSnap = await collectSystemMetrics(async (cmd) => {
+    calledShells.push(cmd);
+    if (cmd === "pwsh") {
+      return { ok: true, code: 1, stdout: '{"cpu":99,"ramPct":99,"diskPct":99}' };
+    }
+    if (cmd === "powershell") {
+      return { code: 0, stdout: '{"cpu":42,"ramPct":55.5,"diskPct":60.2}' };
+    }
+    return { code: 1, stdout: "" };
+  }, "windows");
+  assert.deepEqual(calledShells, ["pwsh", "powershell"]);
+  assert.equal(fallbackSnap.cpu.value, 42);
+  assert.equal(fallbackSnap.ram.value, 55.5);
+  assert.equal(fallbackSnap.disk.value, 60.2);
 });
 
 test("SEC-11 & SEC-12: Workspace isolation, policy inheritance & persistence migration", () => {
@@ -171,4 +188,41 @@ test("SEC-11 & SEC-12: Workspace isolation, policy inheritance & persistence mig
 
   const migrated = migrateSecurityStore(JSON.parse(JSON.stringify(store)));
   assert.equal(migrated.findings.length, 1);
+});
+
+test("Audit: classifyCommandRisk prevents path boundary bypasses and redactObject redacts depth > 6", () => {
+  // Prefix collision bypass (C:/repo-evil vs C:/repo)
+  const prefixBypass = classifyCommandRisk("type C:\\repo-evil\\secrets.txt", { workspaceRoot: "C:\\repo" });
+  assert.equal(prefixBypass.risk_level, "high");
+
+  // Traversal bypass (C:/repo/../Windows/System32)
+  const traversalBypass = classifyCommandRisk("type C:\\repo\\..\\Windows\\System32\\drivers\\etc\\hosts", {
+    workspaceRoot: "C:\\repo",
+  });
+  assert.equal(traversalBypass.risk_level, "high");
+
+  // Forward-slash Windows path outside workspace
+  const fwdOutside = classifyCommandRisk("cat C:/Windows/win.ini", { workspaceRoot: "C:/repo" });
+  assert.equal(fwdOutside.risk_level, "high");
+
+  // Relative parent traversal
+  const relTraversal = classifyCommandRisk("cat ../../etc/passwd", { workspaceRoot: "C:/repo" });
+  assert.equal(relTraversal.risk_level, "high");
+
+  // In-workspace path remains low risk
+  const inside = classifyCommandRisk("type C:\\repo\\src\\index.js", { workspaceRoot: "C:\\repo" });
+  assert.equal(inside.risk_level, "low");
+
+  // Deeply nested secret (depth > 6) must still be redacted
+  const deep = { a: { b: { c: { d: { e: { f: { g: { h: { api_key: "sk-deepsecret1234567890", text: "Bearer deep_tok_1234567890" } } } } } } } } };
+  const redacted = redactObject(deep);
+  assert.equal(redacted.a.b.c.d.e.f.g.h.api_key, "[REDACTED]");
+  assert.equal(redacted.a.b.c.d.e.f.g.h.text, "Bearer [REDACTED]");
+
+  // Circular reference must not throw
+  const circ = { nested: { token: "ghp_1234567890abcdefghijklmnop" } };
+  circ.nested.self = circ;
+  const circRedacted = redactObject(circ);
+  assert.equal(circRedacted.nested.token, "[REDACTED]");
+  assert.equal(circRedacted.nested.self, "[Circular]");
 });

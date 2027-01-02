@@ -27,10 +27,12 @@ import {
   createDefaultActivityStore,
   createDefaultOrchestrationStore,
   createDefaultWorklogStore,
+  createDefaultRunnersStore,
   migrateConfigStore,
   migrateActivityStore,
   migrateOrchestrationStore,
   migrateWorklogStore,
+  migrateRunnersStore,
 } from "./storage.js";
 import { probeInstalledProviders } from "./providers.js";
 import {
@@ -39,6 +41,8 @@ import {
   startAgentSession,
   stopAgentSession,
   focusAgentSession,
+  launchAllScopedAgents,
+  stopAllScopedAgents,
 } from "./runtime.js";
 import { appendActivityEvent, EVIDENCE_TYPES } from "./activity.js";
 import { deliverInterAgentMessage, buildCompletionRelayMessage } from "./comms.js";
@@ -100,6 +104,7 @@ import { resolveProject } from "./state.js";
 import {
   createDefaultMessagesStore,
   migrateMessagesStore,
+  mergeMessagesStores,
   appendInboxMessage,
   deliverMessageToAgent,
   markMessageRead,
@@ -131,6 +136,7 @@ import {
   verifyNativeTerminalResolution,
   skipApprovalRequest,
   classifyApprovalRisk,
+  computeActionFingerprint,
   REQUEST_TYPES,
   REQUEST_TYPE_LABELS,
   GOVERNANCE_TYPES,
@@ -198,10 +204,15 @@ import {
 import {
   createDefaultDeliverablesStore,
   migrateDeliverablesStore,
+  resolveWorkspaceFilePath,
+  isMeaningfulArtifactPath,
+  extractArtifactPathsFromReport,
   registerDeliverable,
   verifyDeliverableFile,
   updateDeliverableStatus,
+  syncDeliverablesForTaskLifecycle,
   removeDeliverableRegistration,
+  isPathWithinWorkspace,
   DELIVERABLE_STATUSES,
 } from "./deliverable-service.js";
 import {
@@ -230,6 +241,8 @@ import {
   promoteMemoryRecord,
   extractMemoryFromWorkRecord,
   buildAgentExecutionContext,
+  saveLeaderContinuitySnapshot,
+  buildLeaderStartupMemoryContext,
 } from "./memory-service.js";
 import {
   createDefaultChangesStore,
@@ -335,6 +348,31 @@ import {
   recordRecoveryAttempt,
   buildRecoveryContextBundle,
 } from "./recovery-service.js";
+import {
+  RUNNER_STATUSES,
+  RUNNER_ORIGINS,
+  RUNNER_SERVICE_KINDS,
+  createDefaultRunnerRuntime,
+  appendRunnerLog,
+  normalizeRunnerRecord,
+  extractPortFromOutput,
+  parseListeningPortsOutput,
+  detectPortConflict,
+  detectWorkspaceRunners,
+  mergeDetectedRunners,
+  resetRunnerToDetected,
+  createManualRunner,
+  updateRunner,
+  duplicateRunner,
+  deleteRunner,
+  toggleRunnerEnabled,
+  resolveStartupOrder,
+  validateRunnerConfig,
+  isExecutableDeliverable,
+  buildDeliverableRunnerSpec,
+} from "./project-runner-service.js";
+
+const storeSnapshots = new Map();
 
 function makeStore() {
   return new LocalStore({
@@ -342,6 +380,7 @@ function makeStore() {
     readFile: (p) => readTextFile(p),
     writeFile: (p, text, expected) => writeTextFile(p, text, expected),
     cache: typeof localStorage !== "undefined" ? localStorage : null,
+    snapshots: storeSnapshots,
   });
 }
 
@@ -878,6 +917,49 @@ export function getDeliverablesStore() {
   return shared("itcc.deliverables") ?? createDefaultDeliverablesStore();
 }
 
+export function getRunnersStore() {
+  return shared("itcc.runners") ?? createDefaultRunnersStore();
+}
+
+export function getWorkspaceRunners(wsId = null) {
+  const ws = wsId ? resolveWorkspace(getWorkspacesStore(), wsId) : getActiveWorkspace();
+  const targetWsId = ws?.workspace_id ?? wsId ?? null;
+  const targetProj = ws?.name ?? (typeof wsId === "string" ? wsId : null);
+  return (getRunnersStore().runners ?? []).filter((r) => {
+    if (!targetWsId && !targetProj) return true;
+    return (
+      (targetWsId && r.workspace_id === targetWsId) ||
+      (targetProj && r.project_id === targetProj)
+    );
+  });
+}
+
+function getRunnerRuntimeMap() {
+  return shared("itcc.runnerRuntime") ?? {};
+}
+
+export function getRunnerRuntime(runnerId) {
+  return getRunnerRuntimeMap()[runnerId] ?? createDefaultRunnerRuntime();
+}
+
+export function getRunnerLogs(runnerId) {
+  return getRunnerRuntime(runnerId).logs ?? [];
+}
+
+function setRunnerRuntime(runnerId, nextRt) {
+  const cur = getRunnerRuntimeMap();
+  setShared("itcc.runnerRuntime", {
+    ...cur,
+    [runnerId]: createDefaultRunnerRuntime(nextRt),
+  });
+}
+
+async function saveRunnersStore(nextStore) {
+  setShared("itcc.runners", nextStore);
+  await makeStore().save("runners", nextStore);
+  return nextStore;
+}
+
 export function getWatchdogStore() {
   return shared("itcc.watchdog") ?? createDefaultWatchdogStore();
 }
@@ -896,7 +978,7 @@ export async function saveEfficiencySettingsAction(nextSettings) {
 
 export async function hydrateStores() {
   const store = makeStore();
-  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, presetsStore, scratchpadStore, consultationsStore, deliverablesStore, watchdogStore, efficiencyStore, appearanceStore, installMeta] = await Promise.all([
+  const [cfg, act, orch, worklog, tasks, messages, notifications, rawApprovals, gitStore, rawWs, memStore, chgStore, skillsStore, learningStore, healthStore, wfStore, rawSchStore, secStore, ciStore, anaStore, ckStore, presetsStore, scratchpadStore, consultationsStore, deliverablesStore, watchdogStore, runnersStore, efficiencyStore, appearanceStore, installMeta] = await Promise.all([
     store.load("config", migrateConfigStore),
     store.load("activity", migrateActivityStore),
     store.load("orchestration", migrateOrchestrationStore),
@@ -923,6 +1005,7 @@ export async function hydrateStores() {
     store.load("consultations", migrateConsultationsStore),
     store.load("deliverables", migrateDeliverablesStore),
     store.load("watchdog", migrateWatchdogStore),
+    store.load("runners", migrateRunnersStore),
     store.load("efficiency", (raw) =>
       raw && typeof raw === "object" ? { ...DEFAULT_EFFICIENCY_SETTINGS, ...raw } : { ...DEFAULT_EFFICIENCY_SETTINGS },
     ),
@@ -999,6 +1082,7 @@ export async function hydrateStores() {
   setShared("itcc.consultations", consultationsStore);
   setShared("itcc.deliverables", deliverablesStore);
   setShared("itcc.watchdog", watchdogStore);
+  setShared("itcc.runners", runnersStore);
   setShared("itcc.efficiency", efficiencyStore);
   setShared("itcc.installMeta", installMeta);
 
@@ -1025,9 +1109,9 @@ export async function hydrateStores() {
   return { store, cfg, act, orch, worklog, tasks, messages, notifications, approvals, gitStore, probes };
 }
 
-export async function refreshExternalStores() {
-  const store = makeStore();
-  const [tasks, messages, notifications, approvals, worklog] = await Promise.all([
+export async function refreshExternalStores(storeOverride = null) {
+  const store = storeOverride ?? makeStore();
+  const [tasksRes, msgsRes, notifsRes, aprsRes, wlRes] = await Promise.allSettled([
     store.load("tasks", migrateTasksStore),
     store.load("messages", migrateMessagesStore),
     store.load("notifications", migrateNotificationsStore),
@@ -1036,41 +1120,72 @@ export async function refreshExternalStores() {
   ]);
 
   const curTasks = getTasksStore();
-  if (hasTasksStoreChanged(tasks, curTasks)) {
+  const tasks = tasksRes.status === "fulfilled" ? tasksRes.value : curTasks;
+  const tasksChanged = tasksRes.status === "fulfilled" && hasTasksStoreChanged(tasks, curTasks);
+  if (tasksChanged) {
     setShared("itcc.tasks", tasks);
   }
+
   const curMsgs = getMessagesStore();
-  if (messages.updatedAt !== curMsgs.updatedAt || messages.messages.length !== curMsgs.messages.length) {
+  const messages = msgsRes.status === "fulfilled" ? msgsRes.value : curMsgs;
+  const msgsChanged =
+    msgsRes.status === "fulfilled" &&
+    (messages.updatedAt !== curMsgs.updatedAt || messages.messages.length !== curMsgs.messages.length);
+  if (msgsChanged) {
     setShared("itcc.messages", messages);
   }
+
   const curNotifs = getNotificationsStore();
-  if (
-    notifications.updatedAt !== curNotifs.updatedAt ||
-    notifications.notifications.length !== curNotifs.notifications.length
-  ) {
+  const notifications = notifsRes.status === "fulfilled" ? notifsRes.value : curNotifs;
+  const notifsChanged =
+    notifsRes.status === "fulfilled" &&
+    (notifications.updatedAt !== curNotifs.updatedAt ||
+      notifications.notifications.length !== curNotifs.notifications.length);
+  if (notifsChanged) {
     setShared("itcc.notifications", notifications);
   }
+
   const curAprs = getApprovalsStore();
-  if (
-    approvals.updatedAt !== curAprs.updatedAt ||
-    approvals.approvals.length !== curAprs.approvals.length
-  ) {
+  const approvals = aprsRes.status === "fulfilled" ? aprsRes.value : curAprs;
+  const aprsChanged =
+    aprsRes.status === "fulfilled" &&
+    (approvals.updatedAt !== curAprs.updatedAt || approvals.approvals.length !== curAprs.approvals.length);
+  if (aprsChanged) {
     setShared("itcc.approvals", approvals);
   }
 
   // Sync any Kanban task moved to "awaiting_approval" externally (e.g. by Tech Leader/QA)
   // into Approval Center so pending task approvals always appear there.
-  await syncAwaitingApprovalTasks(tasks.tasks);
+  if (tasksRes.status === "fulfilled") {
+    await syncAwaitingApprovalTasks(tasks.tasks);
+  }
+
   const curWl = getWorklogStore();
-  if (
-    worklog.updatedAt !== curWl.updatedAt ||
-    worklog.workItems.length !== curWl.workItems.length ||
-    worklog.conversations.length !== curWl.conversations.length ||
-    worklog.executions.length !== curWl.executions.length
-  ) {
+  const worklog = wlRes.status === "fulfilled" ? wlRes.value : curWl;
+  const wlChanged =
+    wlRes.status === "fulfilled" &&
+    (worklog.updatedAt !== curWl.updatedAt ||
+      worklog.workItems.length !== curWl.workItems.length ||
+      worklog.conversations.length !== curWl.conversations.length ||
+      worklog.executions.length !== curWl.executions.length);
+  if (wlChanged) {
     setShared("itcc.worklog", worklog);
   }
-  return { tasks, messages, notifications, approvals, worklog };
+
+  const changed = tasksChanged || msgsChanged || notifsChanged || aprsChanged || wlChanged;
+  return {
+    tasks,
+    messages,
+    notifications,
+    approvals,
+    worklog,
+    changed,
+    tasksChanged,
+    msgsChanged,
+    notifsChanged,
+    aprsChanged,
+    wlChanged,
+  };
 }
 
 export async function refreshExternalTasks() {
@@ -1109,8 +1224,23 @@ async function saveWorklog(nextWorklog) {
 async function saveMessages(nextMessagesStore) {
   const store = makeStore();
   setShared("itcc.messages", nextMessagesStore);
-  await store.save("messages", nextMessagesStore);
-  return nextMessagesStore;
+  const res = await store.save("messages", nextMessagesStore);
+  if (!res.ok && res.conflict) {
+    const fresh = await store.load("messages", migrateMessagesStore);
+    const merged = mergeMessagesStores(fresh, nextMessagesStore);
+    setShared("itcc.messages", merged);
+    const retry = await store.save("messages", merged);
+    return {
+      ok: retry.ok,
+      error: retry.error ?? null,
+      store: retry.ok ? merged : fresh,
+    };
+  }
+  return {
+    ok: res.ok,
+    error: res.error ?? null,
+    store: nextMessagesStore,
+  };
 }
 
 async function saveNotifications(nextNotifStore) {
@@ -1143,16 +1273,26 @@ async function readLatestTerminalOutput(sessionId) {
 }
 async function syncAwaitingApprovalTasks(tasksList) {
   const latestAprs = getApprovalsStore().approvals ?? [];
+  const secStore = getSecurityStore();
   for (const t of tasksList ?? []) {
     if (t.archived || t.status !== "awaiting_approval") continue;
     if (t.approval_status === "approved" || t.approval_status === "rejected") continue;
+    if (t.blocker || t.review_status === "blocked" || t.current_stage === "blocked") continue;
+    const secGate = evaluateSecurityGate(secStore, {
+      workspaceId: t.workspace_id ?? t.project_id,
+      taskId: t.task_id,
+      componentId: t.component_id ?? null,
+    });
+    if (!secGate.allowed) continue;
     const hasPending = latestAprs.some(
       (a) => a.task_id === t.task_id && a.status === APPROVAL_STATES.PENDING,
     );
     if (!hasPending) {
       await createApprovalRequestAction({
         project_id: t.project_id,
+        workspace_id: t.workspace_id ?? t.project_id,
         task_id: t.task_id,
+        implementation_revision: (t.revision_history?.length ?? 0) + 1,
         requesting_agent_id: t.assigned_agent ?? "tech-leader",
         category: "task_result",
         governance_type: GOVERNANCE_TYPES.TASK_RESULT,
@@ -1481,7 +1621,7 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
             const handoff = evaluateImmediateStageHandoff({
               task: activeTask,
               roles,
-              activeLocks: getSchedulerStore().activeLocks ?? [],
+              activeLocks: getSchedulerStore().locks ?? [],
               alreadyDispatchedTasks: dispatchedHandoffs,
               settings: eff,
             });
@@ -1519,7 +1659,7 @@ export async function syncRuntimeTransitions(prevSnapshot, nextSnapshot) {
         projectId: eventProject,
         agentId: scopedEvt.agent_id,
         observations: [scopedEvt.description, doneSnippet].filter(Boolean),
-        verified: true,
+        verified: false,
       });
     } else if (scopedEvt.event_type === "approval_requested" && scopedEvt.session_id) {
       // Inspect available terminal context to classify request type & separate Clarification vs Permission.
@@ -1851,24 +1991,53 @@ async function verifyPendingProviderApprovals() {
 
 async function saveProjectTeam(nextTeam, projectId = null) {
   const store = makeStore();
-  const cfg = getConfigStore();
   const project = projectId ?? resolveProject(shared("itcc.project"));
-  const nextCfg = {
-    ...cfg,
+  const baseCfg = !store.snapshots.has("config")
+    ? await store.load("config", migrateConfigStore)
+    : getConfigStore();
+  let finalCfg = {
+    ...baseCfg,
     teamsByProject: {
-      ...(cfg.teamsByProject ?? {}),
+      ...(baseCfg.teamsByProject ?? {}),
       [project]: nextTeam,
     },
   };
-  setShared("itcc.config", nextCfg);
-  const saved = await store.save("config", nextCfg);
+  let saved = await store.save("config", finalCfg);
+  if (!saved.ok && saved.conflict) {
+    const freshCfg = await store.load("config", migrateConfigStore);
+    finalCfg = {
+      ...freshCfg,
+      teamsByProject: {
+        ...(freshCfg.teamsByProject ?? {}),
+        [project]: nextTeam,
+      },
+    };
+    saved = await store.save("config", finalCfg);
+  }
+  if (saved.ok) {
+    setShared("itcc.config", finalCfg);
+  }
   return { ok: saved.ok, error: saved.error ?? null, team: nextTeam };
 }
 
 export async function saveRoleConfiguration(updatedRole) {
   const team = getActiveProjectTeam();
+  const prevRole = team.roles.find((r) => r.id === updatedRole.id) ?? null;
   const res = editRoleInTeam(team, updatedRole.id, updatedRole);
   if (!res.ok) return { ok: false, error: res.error };
+  const agentBackendChanged =
+    prevRole &&
+    (prevRole.provider !== res.role.provider ||
+      prevRole.model !== res.role.model ||
+      prevRole.command !== res.role.command ||
+      JSON.stringify(prevRole.args ?? []) !== JSON.stringify(res.role.args ?? []));
+  if (agentBackendChanged && isCoordinatorRole(team, updatedRole.id, prevRole)) {
+    await captureLeaderContinuityAction({
+      roleId: updatedRole.id,
+      reason: "agent_switched",
+      previousRole: prevRole,
+    });
+  }
   const saved = await saveProjectTeam(res.team);
   return { ok: saved.ok, error: saved.error, role: res.role };
 }
@@ -1930,8 +2099,17 @@ export async function reorderRoleAction(roleId, direction) {
 
 export async function setPrimaryCoordinatorAction(roleId) {
   const team = getActiveProjectTeam();
+  const prevCoord = getPrimaryCoordinator(team);
+  const prevCoordId = prevCoord?.id ?? team?.primary_coordinator_id ?? null;
   const res = setPrimaryCoordinator(team, roleId);
   if (!res.ok) return res;
+  if (prevCoordId && prevCoordId !== roleId) {
+    await captureLeaderContinuityAction({
+      roleId: prevCoordId,
+      reason: "coordinator_switched",
+      previousRole: prevCoord,
+    });
+  }
   return saveProjectTeam(res.team);
 }
 
@@ -1993,6 +2171,67 @@ export async function deleteRolePermanentlyAction(roleId, { confirmed = false, r
   return { ...res, ok: saved.ok, error: saved.error };
 }
 
+function isCoordinatorRole(team, roleId, roleObj = null) {
+  const coord = getPrimaryCoordinator(team);
+  const coordId = coord?.id ?? team?.primary_coordinator_id ?? null;
+  if (coordId) return roleId === coordId;
+  const r = roleObj ?? (team?.roles ?? []).find((item) => item.id === roleId);
+  return r?.reports_to === "product-owner";
+}
+
+function collectLiveWorkersSummary(liveSnapshot, excludeRoleId = null) {
+  return Object.entries(liveSnapshot ?? {})
+    .filter(([rid, rt]) => rid !== excludeRoleId && rt?.sessionId)
+    .map(([rid, rt]) => ({ roleId: rid, sessionId: rt.sessionId, status: rt.status || "live" }));
+}
+
+export async function captureLeaderContinuityAction({
+  roleId,
+  reason = "session_end",
+  sessionId = null,
+  previousRole = null,
+  persist = true,
+} = {}) {
+  const ws = getActiveWorkspace();
+  if (!ws?.workspace_id) return { ok: false, skipped: true };
+  const project = resolveProject(shared("itcc.project"));
+  const team = getActiveProjectTeam(project);
+  const liveSnapshot = getLiveRuntime();
+  const rt = liveSnapshot?.[roleId] ?? null;
+  const sid = sessionId ?? rt?.sessionId ?? null;
+  const roleObj = previousRole ?? team.roles.find((r) => r.id === roleId) ?? { id: roleId };
+
+  let terminalExcerpt = "";
+  if (sid && !checking()) {
+    try {
+      const readRes = await hc(["read", "--lines", "80", sid]);
+      if (readRes && readRes.code === 0) terminalExcerpt = readRes.stdout ?? "";
+    } catch {
+      terminalExcerpt = "";
+    }
+  }
+
+  const snapRes = saveLeaderContinuitySnapshot(getMemoryStore(), {
+    workspaceId: ws.workspace_id,
+    projectId: project,
+    previousRole: {
+      id: roleObj.id,
+      provider: roleObj.provider,
+      model: roleObj.model,
+      sessionId: sid,
+    },
+    reason,
+    tasks: getTasksStore().tasks,
+    activities: getActivityStore().events,
+    liveWorkers: collectLiveWorkersSummary(liveSnapshot, roleId),
+    terminalExcerpt,
+  });
+  if (persist && snapRes.ok && !snapRes.duplicate) {
+    await saveMemory(snapRes.store);
+  }
+  return snapRes;
+}
+
 export async function launchRole(roleId, opts = {}) {
   const team = getActiveProjectTeam();
   const role = team.roles.find((r) => r.id === roleId);
@@ -2025,6 +2264,23 @@ export async function launchRole(roleId, opts = {}) {
     roleId,
   });
 
+  let memoryContext = null;
+  if (opts.includeMemory !== false && isCoordinatorRole(team, roleId, role)) {
+    const assignedComps = (activeWs?.components ?? []).filter(
+      (c) => !c.archived && (c.assigned_agents.length === 0 || c.assigned_agents.includes(roleId)),
+    );
+    memoryContext = buildLeaderStartupMemoryContext({
+      memoryStore: getMemoryStore(),
+      workspace: activeWs,
+      components: assignedComps,
+      role,
+      tasks: getTasksStore().tasks,
+      activities: getActivityStore().events,
+      liveWorkers: collectLiveWorkersSummary(liveSnapshot, roleId),
+      maxChars: 3200,
+    }).text;
+  }
+
   const res = await startAgentSession({
     roleCfg: role,
     currentRuntime: runtime,
@@ -2038,6 +2294,7 @@ export async function launchRole(roleId, opts = {}) {
     cwdOverride: effectiveCwdOverride,
     initialTask: opts.initialTask ?? null,
     activeSkills,
+    memoryContext,
     allowDuplicate: allowDup,
     takenSessionNames: (terminals() ?? [])
       .filter((t) => t.state === "live" && t.name)
@@ -2091,13 +2348,52 @@ export async function launchRole(roleId, opts = {}) {
   return res;
 }
 
-export async function stopRole(roleId, confirmed = false) {
-  const project = resolveProject(shared("itcc.project"));
+/**
+ * Starts all enabled, non-archived scoped roles for the given project that are not already running.
+ * @param {string|null} projectId
+ * @param {object} [opts]
+ * @returns {Promise<{ ok: boolean, started: Array<{ roleId: string, name: string, sessionId: string | null }>, skipped: string[], failed: Array<{ roleId: string, name: string, error: string }>, summary: string }>}
+ */
+export async function launchAllRolesAction(projectId = null, opts = {}) {
+  const project = projectId ?? resolveProject(shared("itcc.project"));
+  const scopedRoles = opts.roles ?? getActiveProjectRoles({ projectId: project, onlyEnabled: true });
+  const runtime = opts.runtime ?? getLiveRuntime();
+  const launchFn = opts.launchFn ?? ((roleId) => launchRole(roleId, opts));
+  return launchAllScopedAgents({ roles: scopedRoles, runtime, launchFn });
+}
+
+export async function stopAllRolesAction(projectId = null, confirmed = false, opts = {}) {
+  const project = projectId ?? resolveProject(shared("itcc.project"));
+  const scopedRoles = opts.roles ?? getActiveProjectRoles({ projectId: project });
+  const runtime = opts.runtime ?? getLiveRuntime();
+  const stopFn = opts.stopFn ?? ((roleId, isConfirmed) => stopRole(roleId, isConfirmed, opts));
+  return stopAllScopedAgents({ roles: scopedRoles, runtime, stopFn, confirmed });
+}
+
+export async function stopRole(roleId, confirmed = false, opts = {}) {
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+  const stopKey = `${wsId}:${roleId}`;
+  const team = getActiveProjectTeam(project);
   const runtime = getLiveRuntime()[roleId];
-  intentionalStops.add(roleId);
+  const canStopNow = confirmed || (runtime?.status !== "working" && runtime?.status !== "awaiting_input");
+  let pendingSnap = null;
+  if (runtime?.sessionId && canStopNow && isCoordinatorRole(team, roleId)) {
+    pendingSnap = await captureLeaderContinuityAction({
+      roleId,
+      reason: opts.reason ?? "stopped",
+      sessionId: runtime.sessionId,
+      persist: false,
+    });
+  }
+  intentionalStops.add(stopKey);
   const res = await stopAgentSession({ runtime, confirmed, hcFn: hc });
-  if (!res.ok) intentionalStops.delete(roleId);
+  if (!res.ok) intentionalStops.delete(stopKey);
   if (res.ok) {
+    if (pendingSnap?.ok && !pendingSnap.duplicate) {
+      await saveMemory(pendingSnap.store);
+    }
     await recordActivity({
       project_id: project,
       agent_id: roleId,
@@ -2115,8 +2411,13 @@ export async function stopRole(roleId, confirmed = false) {
 export async function restartRole(roleId, confirmed = false) {
   const runtime = getLiveRuntime()[roleId];
   if (runtime?.sessionId) {
-    const stopped = await stopRole(roleId, confirmed);
+    const stopped = await stopRole(roleId, confirmed, { reason: "restarted" });
     if (!stopped.ok) return stopped;
+  } else {
+    const team = getActiveProjectTeam();
+    if (isCoordinatorRole(team, roleId)) {
+      await captureLeaderContinuityAction({ roleId, reason: "restarted" });
+    }
   }
   return launchRole(roleId);
 }
@@ -2199,6 +2500,7 @@ export async function delegateTaskToRole({
   worktreePath = "",
   dependsOn = [],
   acceptanceCriteria = [],
+  taskId = null,
 }) {
   const store = makeStore();
   const project = resolveProject(shared("itcc.project"));
@@ -2320,10 +2622,12 @@ export async function delegateTaskToRole({
     return { ok: true, task, queued: true };
   }
 
+  const reportTaskId = taskId || task.task_id;
+
   if (!targetSession) {
     const launched = await launchRole(assignedTo, {
       cwdOverride: worktreePath || null,
-      taskId: task.task_id,
+      taskId: reportTaskId,
     });
     if (!launched.ok) {
       nextTasks = updateTaskState(nextTasks, task.task_id, {
@@ -2345,7 +2649,7 @@ export async function delegateTaskToRole({
   }
 
   const structuredHint = leadSession
-    ? ` Report back via: hc send ${leadSession} "[ITCC RESULT_REPORT | task:${task.task_id} | status:completed | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <final summary>"`
+    ? ` Report back via: hc send ${leadSession} "[ITCC RESULT_REPORT | task:${reportTaskId} | status:completed | files:<paths or none> | tests:<summary or none> | blockers:<none or text>] <final summary>"`
     : "";
 
   const delivered = await deliverInterAgentMessage({
@@ -2354,7 +2658,7 @@ export async function delegateTaskToRole({
       sender_agent: effectiveSender,
       recipient_agent: assignedTo,
       project_id: project,
-      task_id: task.task_id,
+      task_id: reportTaskId,
       message_type: "task_assignment",
       content: `${task.title} — ${task.objective}${structuredHint}`,
     },
@@ -2553,6 +2857,15 @@ export async function ingestAgentReport({ agentId, taskId = null, reportText, se
 
   if (convKind === "final_report" && String(reportText ?? "").trim().length >= 15) {
     const summaryText = parsed?.summary ?? reportText;
+    const reportTask = resolvedTaskId
+      ? (getTasksStore().tasks ?? []).find((t) => t.task_id === resolvedTaskId) ?? { task_id: resolvedTaskId }
+      : null;
+    await autoRegisterTaskDeliverablesAction({
+      task: reportTask,
+      agentId,
+      reportText,
+      filePaths: (parsed?.files_changed ?? []).map((f) => f?.path ?? f).filter(Boolean),
+    });
     await triggerAutomaticLearningAction({
       trigger: LEARNING_TRIGGERS.TASK_COMPLETED,
       projectId: project,
@@ -2697,6 +3010,7 @@ export async function createTaskAction(input) {
   if (!res.ok) return res;
 
   await saveTasks(res.tasks);
+
   await recordActivity({
     project_id: project,
     agent_id: res.task.assigned_agent ?? res.task.created_by,
@@ -2717,6 +3031,7 @@ export async function createBreakdownAction(parentInput, subtaskInputs = []) {
   if (!res.ok) return res;
 
   await saveTasks(res.tasks);
+
   await recordActivity({
     project_id: project,
     agent_id: "tech-leader",
@@ -2735,6 +3050,7 @@ export async function editTaskAction(taskId, patch) {
   const res = editKanbanTask(cur, taskId, patch);
   if (!res.ok) return res;
   await saveTasks(res.tasks);
+
   return res;
 }
 
@@ -2868,19 +3184,23 @@ export async function startKanbanTaskAction(taskId) {
     objective: `${task.description || task.title}${criteriaText}${manifestHint}${resolvedContextBlock}`,
     assignedBy: coordId,
     assignedTo: task.assigned_agent,
+    taskId,
   });
 
+  const latestTasks = getTasksStore().tasks;
+
   if (!delegated.ok) {
-    const failedMove = transitionKanbanTask(cur, taskId, "blocked", {
+    const failedMove = transitionKanbanTask(latestTasks, taskId, "blocked", {
       blocker: delegated.error ?? "Execution failed to start.",
     });
     if (failedMove.ok) await saveTasks(failedMove.tasks);
     return { ok: false, error: delegated.error };
   }
 
-  let updatedTasks = transitionKanbanTask(cur, taskId, "in_progress", {
+  const moved = transitionKanbanTask(latestTasks, taskId, "in_progress", {
     session_id: delegated.sessionId ?? null,
-  }).tasks;
+  });
+  let updatedTasks = moved.ok ? moved.tasks : latestTasks;
   if (delegated.task?.task_id) {
     updatedTasks = linkWorkHistoryToTask(updatedTasks, taskId, delegated.task.task_id);
   }
@@ -2939,6 +3259,13 @@ export async function submitKanbanTaskForReviewAction(taskId, implementationSumm
 
   const wl = getWorklogStore();
   const workRec = wl.workItems.find((w) => w.task_id === taskId);
+  await autoRegisterTaskDeliverablesAction({
+    task: updatedTask,
+    agentId: updatedTask.assigned_agent,
+    reportText: implementationSummary || updatedTask.execution_result || "",
+    filePaths: (workRec?.files_changed ?? []).map((f) => f?.path ?? f).filter(Boolean),
+  });
+  await syncDeliverablesLifecycleAction(updatedTask, { event: "submitted_for_review" });
   const filesList = (workRec?.files_changed ?? []).map((f) => f.path).join(", ") || "none recorded";
 
   // Deliver review request for the SAME task_id if QA Reviewer is active.
@@ -2998,7 +3325,48 @@ export async function recordKanbanReviewAction(taskId, outcome, notes = "") {
   const cur = getTasksStore().tasks;
   const res = recordTaskReviewOutcome(cur, taskId, outcome, notes);
   if (!res.ok) return res;
+
+  if (outcome === "passed" && res.task.status === "awaiting_approval") {
+    const secGate = evaluateSecurityGate(getSecurityStore(), {
+      workspaceId: res.task.workspace_id ?? res.task.project_id,
+      taskId,
+      componentId: res.task.component_id ?? null,
+    });
+    if (!secGate.allowed) {
+      await emitNotificationAction({
+        project_id: res.task.project_id,
+        source_agent_id: "security",
+        task_id: taskId,
+        event_type: "agent_failed",
+        severity: "critical",
+        title: `Security Gate blocked ${taskId}`,
+        description: secGate.blockers.join(" "),
+        source_reference: `task:${taskId}`,
+      });
+      return {
+        ok: false,
+        blockedBySecurityGate: true,
+        error: secGate.blockers.join(" "),
+        task: cur.find((t) => t.task_id === taskId) ?? res.task,
+      };
+    }
+  }
+
   await saveTasks(res.tasks);
+
+  if (outcome === "passed") {
+    await syncDeliverablesLifecycleAction(res.task, {
+      event: "qa_passed",
+      actor: res.task.reviewer ?? "qa-reviewer",
+      evidence: notes || res.task.review_result || "QA passed",
+    });
+  } else if (outcome === "changes_requested") {
+    await syncDeliverablesLifecycleAction(res.task, {
+      event: "qa_changes_requested",
+      actor: res.task.reviewer ?? "qa-reviewer",
+      evidence: notes,
+    });
+  }
 
   const wl = getWorklogStore();
   const nextWorkItems = mergeWorkEvidence(wl.workItems, taskId, {
@@ -3039,24 +3407,6 @@ export async function recordKanbanReviewAction(taskId, outcome, notes = "") {
     source_reference: `task:${taskId}`,
   });
   if (outcome === "passed" && res.task.status === "awaiting_approval") {
-    const secGate = evaluateSecurityGate(getSecurityStore(), {
-      workspaceId: res.task.workspace_id ?? res.task.project_id,
-      taskId,
-      componentId: res.task.component_id ?? null,
-    });
-    if (!secGate.allowed) {
-      await emitNotificationAction({
-        project_id: res.task.project_id,
-        source_agent_id: "security",
-        task_id: taskId,
-        event_type: "agent_failed",
-        severity: "critical",
-        title: `Security Gate blocked ${taskId}`,
-        description: secGate.blockers.join(" "),
-        source_reference: `task:${taskId}`,
-      });
-      return { ok: false, blockedBySecurityGate: true, error: secGate.blockers.join(" "), task: res.task };
-    }
     await createApprovalRequestAction({
       project_id: res.task.project_id,
       workspace_id: res.task.workspace_id ?? res.task.project_id,
@@ -3122,6 +3472,10 @@ export async function recordKanbanApprovalAction(taskId, decision, feedback = ""
   const ws = getActiveWorkspace();
   const wsId = ws?.workspace_id ?? res.task.workspace_id ?? res.task.project_id;
   if (decision === "approved" && res.task.status === "done") {
+    await syncDeliverablesLifecycleAction(res.task, {
+      event: "po_accepted",
+      actor: "product-owner",
+    });
     const workRec = getWorklogStore().workItems.find((w) => w.task_id === taskId) ?? null;
     const lrn = evaluateAcceptedTaskForLearning({
       task: res.task,
@@ -3132,6 +3486,7 @@ export async function recordKanbanApprovalAction(taskId, decision, feedback = ""
       memoryStore: getMemoryStore(),
       skillsStore: getSkillsStore(),
       workRecord: workRec,
+      securityStore: getSecurityStore(),
     });
     if (lrn.ok) {
       await saveLearning(lrn.learningStore);
@@ -3395,7 +3750,10 @@ export async function sendInboxMessageAction({
     nextStore = deliveryResult.store;
   }
 
-  await saveMessages(nextStore);
+  const saveRes = await saveMessages(nextStore);
+  if (!saveRes.ok) {
+    return { ok: false, error: saveRes.error ?? "Failed to persist message." };
+  }
 
   // Sync to Work History Conversation log (reusing MVP 2.1 worklog store).
   const wl = getWorklogStore();
@@ -4526,30 +4884,59 @@ export async function runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force 
       pollSucceeded: true,
     });
 
-    // Resolve active incidents when agent has a live session in healthy working/completed/idle state
+    const hasPendingApr = (getApprovalsStore()?.approvals ?? []).some(
+      (a) =>
+        a.status === APPROVAL_STATES.PENDING &&
+        a.requesting_agent_id === role.id &&
+        (a.project_id === project || a.workspace_id === wsId),
+    );
+    const stall = evaluateStallSignal({
+      runtimeSnapshot: rt,
+      heartbeat: updatedBeat,
+      activeTask,
+      hasPendingApproval: hasPendingApr,
+      config: hStore.config,
+      nowMs,
+    });
+
+    // Resolve active incidents when agent has a live session in healthy working/completed/idle state.
+    // Escalated possible_stall incidents also auto-resolve on idle/completed or working without active stall,
+    // while non-stall escalated incidents (auth_failure, rate_limit, unexpected_exit) remain protected.
+    const includeEscalatedStall =
+      rt.status === "idle" ||
+      rt.status === "completed" ||
+      (rt.status === "working" && !stall.possibleStall);
     if (
       rt.sessionId &&
       (rt.status === "working" || rt.status === "completed" || rt.status === "idle") &&
       (hStore.incidents ?? []).some(
         (i) =>
           ACTIVE_INCIDENT_STATES.has(i.state) &&
-          i.state !== INCIDENT_STATES.ESCALATED &&
           i.workspace_id === wsId &&
-          i.agent_id === role.id,
+          i.agent_id === role.id &&
+          (i.state !== INCIDENT_STATES.ESCALATED ||
+            (includeEscalatedStall && i.category === INCIDENT_CATEGORIES.POSSIBLE_STALL)),
       )
     ) {
-      hStore = resolveIncidentsForAgent(hStore, wsId, role.id, `Agent ${role.id} is live and ${rt.status}.`);
+      hStore = resolveIncidentsForAgent(
+        hStore,
+        wsId,
+        role.id,
+        `Agent ${role.id} is live and ${rt.status}.`,
+        { includeEscalatedStall },
+      );
       changed = true;
     }
 
     // 1. Unexpected exit: any live session disappearing unexpectedly (not completed, not intentional stop)
-    if (rt.status === "offline" && intentionalStops.has(role.id)) {
-      intentionalStops.delete(role.id);
+    const stopKey = `${wsId}:${role.id}`;
+    if (rt.status === "offline" && intentionalStops.has(stopKey)) {
+      intentionalStops.delete(stopKey);
     } else if (
       prevRt.sessionId &&
       !rt.sessionId &&
       prevRt.status !== "completed" &&
-      !intentionalStops.has(role.id)
+      !intentionalStops.has(stopKey)
     ) {
       const wasActive = prevRt.status === "working" || prevRt.status === "starting" || Boolean(activeTask);
       const rec = recordOrUpdateIncident(
@@ -4614,20 +5001,6 @@ export async function runHealthMonitorCycle(prevSnapshot, nextSnapshot, { force 
     }
 
     // 3. Evidence-based stall evaluation
-    const hasPendingApr = (getApprovalsStore()?.approvals ?? []).some(
-      (a) =>
-        a.status === APPROVAL_STATES.PENDING &&
-        a.requesting_agent_id === role.id &&
-        (a.project_id === project || a.workspace_id === wsId),
-    );
-    const stall = evaluateStallSignal({
-      runtimeSnapshot: rt,
-      heartbeat: updatedBeat,
-      activeTask,
-      hasPendingApproval: hasPendingApr,
-      config: hStore.config,
-      nowMs,
-    });
     if (stall.observationIncrement) {
       updatedBeat = { ...updatedBeat, stall_observations: (updatedBeat.stall_observations ?? 0) + 1 };
     }
@@ -4937,6 +5310,19 @@ export async function triggerAutomaticLearningAction({
     const curLearning = getLearningStore();
     const curMem = getMemoryStore();
     const curSkills = getSkillsStore();
+    const secGate = evaluateSecurityGate(getSecurityStore(), {
+      workspaceId: wsId,
+      taskId: resolvedTask?.task_id ?? null,
+      componentId: resolvedTask?.component_id ?? null,
+    });
+    const taskApproved = resolvedTask
+      ? resolvedTask.status === "done" &&
+        resolvedTask.review_status === "passed" &&
+        resolvedTask.approval_status === "approved" &&
+        !resolvedTask.blocker &&
+        secGate.allowed
+      : false;
+    const effectiveVerified = Boolean(verified) && (resolvedTask ? taskApproved : false);
 
     const res = runCentralizedKnowledgeExtraction({
       trigger,
@@ -4953,7 +5339,8 @@ export async function triggerAutomaticLearningAction({
       constraints,
       userFeedback,
       rawText,
-      verified,
+      verified: effectiveVerified,
+      securityGate: secGate,
       learningStore: curLearning,
       memoryStore: curMem,
       skillsStore: curSkills,
@@ -5391,7 +5778,9 @@ export async function createCheckpointForTaskAction(taskId, eventType = "signifi
     ...(gitSnap?.status?.staged ?? []),
     ...(gitSnap?.status?.unstaged ?? []),
     ...(gitSnap?.status?.untracked ?? []),
-  ];
+  ]
+    .map((f) => (typeof f === "string" ? f : f?.path))
+    .filter(Boolean);
 
   const ckRes = createTaskCheckpoint(getCheckpointStore(), {
     event_type: eventType,
@@ -5413,15 +5802,25 @@ export async function createCheckpointForTaskAction(taskId, eventType = "signifi
 // QoL-1 — Presets, Scratchpad, Consultation, Deliverable Center, Watchdog
 // ---------------------------------------------------------------------------
 
-async function emitQolNotification({ projectId, title, summary, type = "info", severity = "info" }) {
+async function emitQolNotification({
+  projectId,
+  title,
+  summary,
+  type = "message_received",
+  severity = "info",
+  sourceAgentId = "system",
+  taskId = null,
+}) {
   const store = makeStore();
   const cur = getNotificationsStore();
   const res = appendNotification(cur, {
     project_id: projectId,
-    title,
-    summary,
-    type,
+    source_agent_id: sourceAgentId,
+    task_id: taskId,
+    event_type: type,
     severity,
+    title,
+    description: summary,
   });
   setShared("itcc.notifications", res.store);
   await store.save("notifications", res.store);
@@ -5572,19 +5971,23 @@ export async function shareScratchpadNoteToAgentAction(noteId, targetAgentId, se
   const payload = buildNoteSharePayload(note, targetAgentId, selectedContent);
   if (!payload) return { ok: false, error: "Target agent is required." };
 
+  let deliveredToSession = false;
   const rt = getLiveRuntime()[targetAgentId];
   if (rt?.sessionId && !checking()) {
     try {
       await hc(["send", rt.sessionId, payload]);
+      deliveredToSession = true;
     } catch {}
   }
   const store = makeStore();
   const msgRes = appendInboxMessage(getMessagesStore(), {
-    project_id: resolveProject(shared("itcc.project")),
-    sender: "product-owner",
-    recipient: targetAgentId,
-    subject: `Scratchpad Share: ${note.title}`,
-    body: payload,
+    project_id: project,
+    sender_id: "product-owner",
+    recipient_ids: [targetAgentId],
+    message_type: "general_message",
+    content: payload,
+    delivery_status: deliveredToSession ? DELIVERY_STATES.DELIVERED : DELIVERY_STATES.PENDING,
+    session_id: rt?.sessionId ?? null,
   });
   setShared("itcc.messages", msgRes.store);
   await store.save("messages", msgRes.store);
@@ -5683,11 +6086,13 @@ export async function registerDeliverableAction(input) {
   const store = makeStore();
   const ws = getActiveWorkspace();
   const project = ws?.name ?? resolveProject(shared("itcc.project"));
-  const stat = await statLocalFile(input?.file_path);
+  const resolvedPath = resolveWorkspaceFilePath(input?.file_path, ws);
+  const stat = await statLocalFile(resolvedPath);
   const res = registerDeliverable(
     getDeliverablesStore(),
     {
       ...input,
+      file_path: resolvedPath,
       workspace_id: ws?.workspace_id ?? project,
       project_id: project,
     },
@@ -5699,11 +6104,112 @@ export async function registerDeliverableAction(input) {
   return res;
 }
 
+export async function autoRegisterTaskDeliverablesAction({
+  task = null,
+  agentId = null,
+  reportText = "",
+  filePaths = [],
+} = {}) {
+  const store = makeStore();
+  const ws = getActiveWorkspace();
+  const project = ws?.name ?? resolveProject(shared("itcc.project"));
+  const wsId = ws?.workspace_id ?? project;
+
+  const candidates = [
+    ...(Array.isArray(filePaths) ? filePaths : []),
+    ...extractArtifactPathsFromReport(reportText),
+  ]
+    .map((p) => String(p ?? "").trim())
+    .filter(Boolean);
+
+  const unique = [...new Set(candidates)].filter(isMeaningfulArtifactPath);
+  if (unique.length === 0) return { ok: true, registeredCount: 0, deliverables: [] };
+
+  let cur = getDeliverablesStore();
+  const registered = [];
+  const revRound = (task?.revision_history?.length ?? 0) + 1;
+
+  for (const rawPath of unique) {
+    const resolvedPath = resolveWorkspaceFilePath(rawPath, ws);
+    const stat = await statLocalFile(resolvedPath);
+    if (!stat?.exists) continue;
+
+    const alreadyActive = (cur.deliverables ?? []).some(
+      (d) =>
+        d.status !== DELIVERABLE_STATUSES.SUPERSEDED &&
+        String(d.file_path ?? "").toLowerCase() === String(resolvedPath).toLowerCase() &&
+        Number(d.file_size) === Number(stat.size),
+    );
+    if (alreadyActive) continue;
+
+    const reg = registerDeliverable(
+      cur,
+      {
+        file_path: resolvedPath,
+        workspace_id: wsId,
+        project_id: project,
+        component_id: task?.component_id ?? null,
+        related_task_id: task?.task_id ?? null,
+        producing_agent: agentId ?? task?.assigned_agent ?? "unknown",
+        revision_round: revRound,
+        auto_registered: true,
+        description: task?.title ? `Artifact for ${task.task_id}: ${task.title}` : "",
+      },
+      { statFn: () => stat, workspace: ws },
+    );
+    if (reg.ok) {
+      cur = reg.store;
+      registered.push(reg.deliverable);
+    }
+  }
+
+  if (registered.length > 0) {
+    setShared("itcc.deliverables", cur);
+    await store.save("deliverables", cur);
+  }
+  return { ok: true, registeredCount: registered.length, deliverables: registered };
+}
+
+async function syncDeliverablesLifecycleAction(task, { event, actor = null, evidence = null } = {}) {
+  if (!task?.task_id) return { ok: true, updatedCount: 0 };
+  const store = makeStore();
+  const res = syncDeliverablesForTaskLifecycle(getDeliverablesStore(), task, { event, actor, evidence });
+  if (res.updatedCount > 0) {
+    setShared("itcc.deliverables", res.store);
+    await store.save("deliverables", res.store);
+  }
+  return res;
+}
+
+export async function acceptDeliverableAction(deliverableId) {
+  const store = makeStore();
+  const res = updateDeliverableStatus(
+    getDeliverablesStore(),
+    deliverableId,
+    DELIVERABLE_STATUSES.PO_ACCEPTED,
+    { actor: "product-owner" },
+  );
+  if (!res.ok) return res;
+  setShared("itcc.deliverables", res.store);
+  await store.save("deliverables", res.store);
+  await emitQolNotification({
+    projectId: res.deliverable.project_id ?? resolveProject(shared("itcc.project")),
+    title: `Deliverable Accepted: ${res.deliverable.file_name}`,
+    summary: `Product Owner accepted v${res.deliverable.version} (${res.deliverable.category}).`,
+    type: "deliverable_accepted",
+    severity: "info",
+    sourceAgentId: "product-owner",
+    taskId: res.deliverable.related_task_id ?? null,
+  });
+  return res;
+}
+
 export async function verifyDeliverablesWorkspaceAction() {
   const store = makeStore();
   const ws = getActiveWorkspace();
   const project = ws?.name ?? resolveProject(shared("itcc.project"));
-  let cur = getDeliverablesStore();
+  const initial = getDeliverablesStore();
+  let cur = initial;
   let checked = 0;
   for (const d of cur.deliverables ?? []) {
     if (ws?.workspace_id ? d.workspace_id !== ws.workspace_id && d.project_id !== project : d.project_id !== project) {
@@ -5716,8 +6222,10 @@ export async function verifyDeliverablesWorkspaceAction() {
       checked++;
     }
   }
-  setShared("itcc.deliverables", cur);
-  await store.save("deliverables", cur);
+  if (cur !== initial) {
+    setShared("itcc.deliverables", cur);
+    await store.save("deliverables", cur);
+  }
   return { ok: true, checked };
 }
 
@@ -5748,9 +6256,26 @@ export async function removeDeliverableRegistrationAction(deliverableId) {
   return res;
 }
 
+function resolveDeliverableWorkspace(d) {
+  return d?.workspace_id
+    ? resolveWorkspace(getWorkspacesStore(), d.workspace_id)
+    : getActiveWorkspace();
+}
+
 export async function openDeliverableFileAction(deliverableId) {
   const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
   if (!d) return { ok: false, error: "Deliverable not found." };
+  const ws = resolveDeliverableWorkspace(d);
+  if (!isPathWithinWorkspace(d.file_path, ws)) {
+    return { ok: false, error: "Blocked: deliverable path is outside workspace boundaries." };
+  }
+  if (isExecutableDeliverable(d)) {
+    return {
+      ok: false,
+      executableBlocked: true,
+      error: `"${d.file_name}" is an executable deliverable. Use [ RUN ] to execute it safely with approval gating.`,
+    };
+  }
   if (checking()) return { ok: false, error: "Unavailable in check mode." };
   try {
     const escaped = d.file_path.replace(/'/g, "''");
@@ -5764,6 +6289,10 @@ export async function openDeliverableFileAction(deliverableId) {
 export async function openDeliverableFolderAction(deliverableId) {
   const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
   if (!d) return { ok: false, error: "Deliverable not found." };
+  const ws = resolveDeliverableWorkspace(d);
+  if (!isPathWithinWorkspace(d.file_path, ws)) {
+    return { ok: false, error: "Blocked: deliverable path is outside workspace boundaries." };
+  }
   if (checking()) return { ok: false, error: "Unavailable in check mode." };
   try {
     await exec("explorer.exe", [`/select,${d.file_path}`]);
@@ -5787,6 +6316,10 @@ export async function previewDeliverableAction(deliverableId) {
 export async function exportDeliverableCopyAction(deliverableId) {
   const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
   if (!d) return { ok: false, error: "Deliverable not found." };
+  const ws = resolveDeliverableWorkspace(d);
+  if (!isPathWithinWorkspace(d.file_path, ws)) {
+    return { ok: false, error: "Blocked: deliverable path is outside workspace boundaries." };
+  }
   if (checking()) return { ok: false, error: "Unavailable in check mode." };
   try {
     const exportPath = `${d.file_path}.export`;
@@ -5815,7 +6348,9 @@ export async function runWatchdogScanAction() {
     ...(gitSnap?.status?.staged ?? []),
     ...(gitSnap?.status?.unstaged ?? []),
     ...(gitSnap?.status?.untracked ?? []),
-  ];
+  ]
+    .map((f) => (typeof f === "string" ? f : f?.path))
+    .filter(Boolean);
   const observedFilesByTask = {};
   for (const t of tasks) {
     if (t.status === "in_progress" && changedFiles.length > 0) {
@@ -5915,4 +6450,743 @@ export async function toggleWatchdogEnabledAction() {
   setShared("itcc.watchdog", res.store);
   await store.save("watchdog", res.store);
   return res;
+}
+
+// ---------------------------------------------------------------------------
+// Project Runner Runtime, Scanning, Security & Command Palette (ITCC-018)
+// ---------------------------------------------------------------------------
+
+const RUNNER_EXCLUDED_DIR_RX = /(?:^|[\\/])(node_modules|\.git|target|dist|build|\.venv|venv|vendor|__pycache__|\.gradle|bin|obj)(?:[\\/]|$)/i;
+const RUNNER_CONFIG_FILES = new Set([
+  "package.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "docker-compose.yml",
+  "docker-compose.yaml",
+  "compose.yml",
+  "compose.yaml",
+  "build.gradle",
+  "build.gradle.kts",
+  "gradlew",
+  "gradlew.bat",
+  "pom.xml",
+  "pyproject.toml",
+  "uv.lock",
+  "cargo.toml",
+  "go.mod",
+  "launch.json",
+]);
+
+function isCandidateRunnerFile(relPath) {
+  const norm = String(relPath ?? "").replace(/\\/g, "/");
+  if (!norm || RUNNER_EXCLUDED_DIR_RX.test(norm)) return false;
+  const base = norm.split("/").pop()?.toLowerCase() ?? "";
+  return RUNNER_CONFIG_FILES.has(base) || base.endsWith(".csproj") || norm.toLowerCase().endsWith(".vscode/launch.json");
+}
+
+async function collectWorkspaceRunnerFiles(ws, { execFn = exec, readFileFn = readTextFile, platform = win()?.platform ?? "windows" } = {}) {
+  const files = {};
+  const rootDir = String(ws?.root_dir ?? "").trim();
+  const dirsToScan = [];
+  if (rootDir) dirsToScan.push({ dir: rootDir, prefix: "" });
+  for (const cmp of ws?.components ?? []) {
+    if (cmp?.archived || !cmp?.working_dir) continue;
+    const cDir = String(cmp.working_dir).trim();
+    if (!cDir || cDir === rootDir) continue;
+    const normRoot = rootDir.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const normCmp = cDir.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    if (!normRoot || !normCmp.startsWith(`${normRoot}/`)) {
+      dirsToScan.push({ dir: cDir, prefix: cmp.component_id ? `${cmp.component_id}/` : "" });
+    }
+  }
+
+  for (const { dir, prefix } of dirsToScan) {
+    let relPaths = [];
+    if (!checking() && execFn) {
+      try {
+        if (platform === "windows") {
+          const esc = dir.replace(/'/g, "''");
+          const ps = `Get-ChildItem -LiteralPath '${esc}' -Recurse -File -Depth 3 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\\\(node_modules|\\.git|target|dist|build|\\.venv|venv|vendor|__pycache__|\\.gradle|bin|obj)(\\\\|$)' } | ForEach-Object { $_.FullName.Substring('${esc}'.TrimEnd('\\').Length).TrimStart('\\') }`;
+          const res = await execFn("pwsh", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 10000 });
+          if (res?.code === 0 && res.stdout) {
+            relPaths = res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          }
+        } else {
+          const res = await execFn("find", [
+            dir,
+            "-maxdepth",
+            "4",
+            "-type",
+            "f",
+            "-not",
+            "-path",
+            "*/node_modules/*",
+            "-not",
+            "-path",
+            "*/.git/*",
+            "-not",
+            "-path",
+            "*/target/*",
+            "-not",
+            "-path",
+            "*/dist/*",
+            "-not",
+            "-path",
+            "*/build/*",
+          ], { timeout: 10000 });
+          if (res?.code === 0 && res.stdout) {
+            const baseLen = dir.replace(/\/+$/, "").length;
+            relPaths = res.stdout
+              .split(/\r?\n/)
+              .map((s) => s.trim().slice(baseLen).replace(/^\/+/, ""))
+              .filter(Boolean);
+          }
+        }
+      } catch {}
+    }
+
+    const candidates = relPaths.filter(isCandidateRunnerFile);
+    for (const rel of candidates) {
+      const full = dir.includes("\\")
+        ? `${dir.replace(/[\\/]+$/, "")}\\${rel.replace(/\//g, "\\")}`
+        : `${dir.replace(/[\\/]+$/, "")}/${rel.replace(/\\/g, "/")}`;
+      try {
+        const text = await readFileFn(full);
+        if (typeof text === "string") {
+          files[`${prefix}${rel.replace(/\\/g, "/")}`] = text;
+        }
+      } catch {}
+    }
+  }
+  return files;
+}
+
+export async function scanWorkspaceRunnersAction(wsId = null, deps = {}) {
+  const ws = wsId ? resolveWorkspace(getWorkspacesStore(), wsId) : getActiveWorkspace();
+  if (!ws) return { ok: false, error: "No active workspace found." };
+  const files = deps.files ?? (await collectWorkspaceRunnerFiles(ws, deps));
+  const detected = detectWorkspaceRunners({
+    workspace: ws,
+    files,
+    components: (ws.components ?? []).filter((c) => !c.archived),
+  });
+  const store = getRunnersStore();
+  const existingWsRunners = (store.runners ?? []).filter(
+    (r) => r.workspace_id === ws.workspace_id || r.project_id === ws.name,
+  );
+  const otherRunners = (store.runners ?? []).filter(
+    (r) => r.workspace_id !== ws.workspace_id && r.project_id !== ws.name,
+  );
+  const mergedWs = mergeDetectedRunners(existingWsRunners, detected);
+  const nextStore = {
+    ...store,
+    updatedAt: new Date().toISOString(),
+    runners: [...mergedWs, ...otherRunners],
+  };
+  await saveRunnersStore(nextStore);
+  if (!checking()) {
+    try {
+      notify("Project Runner", `Scanned ${ws.name}: ${mergedWs.length} runner(s)`);
+    } catch {}
+  }
+  return { ok: true, workspace: ws, runners: mergedWs, detectedCount: detected.length, store: nextStore };
+}
+
+export async function createManualRunnerAction(input) {
+  const ws = input?.workspace_id
+    ? resolveWorkspace(getWorkspacesStore(), input.workspace_id)
+    : getActiveWorkspace();
+  const enriched = {
+    ...input,
+    workspace_id: input?.workspace_id ?? ws?.workspace_id ?? null,
+    project_id: input?.project_id ?? ws?.name ?? getCurrentProjectName(),
+    working_dir: input?.working_dir || ws?.root_dir || ".",
+  };
+  const res = createManualRunner(getRunnersStore(), enriched);
+  if (!res.ok) return res;
+  await saveRunnersStore(res.store);
+  return res;
+}
+
+export async function updateRunnerAction(runnerId, patch) {
+  const res = updateRunner(getRunnersStore(), runnerId, patch);
+  if (!res.ok) return res;
+  await saveRunnersStore(res.store);
+  return res;
+}
+
+export async function duplicateRunnerAction(runnerId) {
+  const res = duplicateRunner(getRunnersStore(), runnerId);
+  if (!res.ok) return res;
+  await saveRunnersStore(res.store);
+  return res;
+}
+
+export async function deleteRunnerAction(runnerId, opts = {}) {
+  const rt = getRunnerRuntime(runnerId);
+  if (rt.status === RUNNER_STATUSES.RUNNING || rt.status === RUNNER_STATUSES.STARTING) {
+    await stopRunnerAction(runnerId, opts);
+  }
+  const res = deleteRunner(getRunnersStore(), runnerId);
+  if (!res.ok) return res;
+  await saveRunnersStore(res.store);
+  const curRtMap = { ...getRunnerRuntimeMap() };
+  delete curRtMap[runnerId];
+  setShared("itcc.runnerRuntime", curRtMap);
+  return res;
+}
+
+export async function toggleRunnerEnabledAction(runnerId, enabled = null) {
+  const res = toggleRunnerEnabled(getRunnersStore(), runnerId, enabled);
+  if (!res.ok) return res;
+  await saveRunnersStore(res.store);
+  return res;
+}
+
+export async function resetRunnerToDetectedAction(runnerId, deps = {}) {
+  const store = getRunnersStore();
+  const runner = (store.runners ?? []).find((r) => r.runner_id === runnerId);
+  if (!runner) return { ok: false, error: `Runner ${runnerId} not found.` };
+  const ws = runner.workspace_id
+    ? resolveWorkspace(getWorkspacesStore(), runner.workspace_id)
+    : getActiveWorkspace();
+  if (!ws) return { ok: false, error: "Workspace not found for runner." };
+  const files = deps.files ?? (await collectWorkspaceRunnerFiles(ws, deps));
+  const detected = detectWorkspaceRunners({
+    workspace: ws,
+    files,
+    components: (ws.components ?? []).filter((c) => !c.archived),
+  });
+  const match = detected.find(
+    (d) =>
+      (runner.detected_signature && d.detected_signature === runner.detected_signature) ||
+      (runner.source_file && d.source_file === runner.source_file && (d.component_id ?? null) === (runner.component_id ?? null)),
+  );
+  if (!match) {
+    return { ok: false, error: "Original auto-detected configuration was not found in workspace." };
+  }
+  const reset = resetRunnerToDetected(runner, match);
+  const nextStore = {
+    ...store,
+    updatedAt: new Date().toISOString(),
+    runners: (store.runners ?? []).map((r) => (r.runner_id === runnerId ? reset : r)),
+  };
+  await saveRunnersStore(nextStore);
+  return { ok: true, runner: reset, store: nextStore };
+}
+
+export async function listListeningPortsAction({ execFn = exec, platform = win()?.platform ?? "windows" } = {}) {
+  if (checking() && execFn === exec) return [];
+  try {
+    const res =
+      platform === "windows"
+        ? await execFn("netstat", ["-ano"], { timeout: 5000 })
+        : await execFn("ss", ["-tulpn"], { timeout: 5000 });
+    if (res?.code === 0 && res.stdout) {
+      return parseListeningPortsOutput(res.stdout);
+    }
+  } catch {}
+  return [];
+}
+
+function findRunnerTerminal(runnerId, rt, terminalsList = []) {
+  return (
+    (terminalsList ?? []).find(
+      (t) =>
+        t?.labels?.["itcc.runner"] === runnerId ||
+        (rt?.terminal_address && t?.address === rt.terminal_address),
+    ) ?? null
+  );
+}
+
+function makeRunnerSessionName(runner) {
+  const slug = String(runner?.name ?? runner?.runner_id ?? "app")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 18) || "app";
+  const suffix = Date.now().toString(36).slice(-4);
+  return `runner-${slug}-${suffix}`.slice(0, 32);
+}
+
+async function ensureRunnerApprovalGate(
+  runner,
+  workspace,
+  validation,
+  { actionLabel = "run", deliverableId = null } = {},
+) {
+  const wsId = workspace?.workspace_id ?? runner.workspace_id ?? "default";
+  const projectId = workspace?.name ?? runner.project_id ?? getCurrentProjectName();
+  const cmdStr = `${runner.executable} ${(runner.args ?? []).join(" ")}`.trim();
+  const effectiveWorkingDir = String(runner.working_dir || workspace?.root_dir || "").trim() || "Unavailable";
+  const outOfBounds =
+    Boolean(workspace && runner.working_dir && !isPathWithinWorkspace(runner.working_dir, workspace)) ||
+    (validation?.errors ?? []).some((e) => /outside active workspace boundaries/i.test(e));
+  const riskLevel = validation?.riskClassification?.risk_level ?? "low";
+  const isHighOrCrit = riskLevel === "high" || riskLevel === "critical";
+  const needsGate = Boolean(validation?.requiresApproval || isHighOrCrit || outOfBounds || actionLabel === "deliverable");
+
+  const expectedFp = computeActionFingerprint({
+    category: "sensitive_command",
+    requested_action: `Execute ${cmdStr}`,
+    command_details: null,
+    requested_scope: projectId,
+    session_id: null,
+    task_id: deliverableId,
+  });
+
+  const approvals = getApprovalsStore().approvals ?? [];
+  const approvedRecord = approvals.find(
+    (a) =>
+      a.status === APPROVAL_STATES.APPROVED &&
+      (a.workspace_id === wsId || a.project_id === projectId) &&
+      (a.action_fingerprint === expectedFp ||
+        (a.requested_operation === cmdStr && a.working_directory === effectiveWorkingDir)),
+  );
+
+  // Always record command audit via Security Center
+  const secRec = recordCommandAudit(getSecurityStore(), {
+    workspaceId: wsId,
+    agentId: "project-runner",
+    taskId: deliverableId,
+    classification: validation?.riskClassification ?? {
+      command: cmdStr,
+      risk_level: riskLevel,
+      enforcement_scope: "itcc_controlled",
+      requires_approval: needsGate,
+      reasons: [],
+    },
+    approved: Boolean(approvedRecord),
+  });
+  await saveSecurityStore(secRec.store);
+
+  if (!needsGate) return { ok: true };
+  if (approvedRecord) return { ok: true, approval: approvedRecord };
+
+  const aprReq = createApprovalRequest(getApprovalsStore(), {
+    project_id: projectId,
+    workspace_id: wsId,
+    component_id: runner.component_id ?? null,
+    task_id: deliverableId,
+    requesting_agent_id: "project-runner",
+    category: "sensitive_command",
+    governance_type: GOVERNANCE_TYPES.PLATFORM_WORKFLOW,
+    request_type: REQUEST_TYPES.SECURITY_APPROVAL,
+    title: `Runner Approval: ${runner.name}`,
+    requested_action: `Execute ${cmdStr}`,
+    requested_operation: cmdStr,
+    command_arguments: (runner.args ?? []).join(" ") || "Unavailable",
+    working_directory: effectiveWorkingDir,
+    description: `Runner "${runner.name}" requires explicit approval (${riskLevel} risk).`,
+  });
+  await saveApprovals(aprReq.store);
+  return {
+    ok: false,
+    requiresApproval: true,
+    approval: aprReq.approval,
+    error: `Approval required before running "${runner.name}". Approve request ${aprReq.approval.approval_id} in Approval Center.`,
+  };
+}
+
+export async function startRunnerAction(runnerId, opts = {}) {
+  const store = getRunnersStore();
+  const runner = (store.runners ?? []).find((r) => r.runner_id === runnerId);
+  if (!runner) return { ok: false, error: `Runner ${runnerId} not found.` };
+  if (!runner.enabled && !opts.force) {
+    return { ok: false, error: `Runner "${runner.name}" is disabled.` };
+  }
+
+  const curRt = getRunnerRuntime(runnerId);
+  if (curRt.status === RUNNER_STATUSES.STARTING || curRt.status === RUNNER_STATUSES.RUNNING) {
+    return {
+      ok: false,
+      duplicate: true,
+      terminal_address: curRt.terminal_address,
+      error: `Runner "${runner.name}" is already ${curRt.status}.`,
+    };
+  }
+
+  const ws = runner.workspace_id
+    ? resolveWorkspace(getWorkspacesStore(), runner.workspace_id)
+    : getActiveWorkspace();
+  const wsId = ws?.workspace_id ?? runner.workspace_id ?? runner.project_id ?? "default";
+  const effectiveWorkingDir = String(runner.working_dir || ws?.root_dir || "").trim();
+  const effectiveRunner = effectiveWorkingDir && !runner.working_dir
+    ? { ...runner, working_dir: effectiveWorkingDir }
+    : runner;
+  const secPolicy = resolveEffectiveSecurityPolicy(getSecurityStore(), {
+    workspaceId: wsId,
+    componentId: runner.component_id ?? null,
+  });
+  const validation = validateRunnerConfig(effectiveRunner, ws, secPolicy);
+  if (!validation.ok) {
+    const errMsg = validation.errors.join(" ");
+    setRunnerRuntime(runnerId, appendRunnerLog({ ...curRt, status: RUNNER_STATUSES.FAILED, error: errMsg }, { stream: "stderr", text: errMsg }));
+    return { ok: false, error: errMsg, validation };
+  }
+
+  const gate = await ensureRunnerApprovalGate(effectiveRunner, ws, validation, {
+    actionLabel: opts.actionLabel ?? "run",
+    deliverableId: opts.deliverableId ?? null,
+  });
+  if (!gate.ok) return gate;
+
+  const execFn = opts.execFn ?? exec;
+  const hcFn = opts.hcFn ?? hc;
+  const platform = opts.platform ?? win()?.platform ?? "windows";
+
+  if (runner.expected_port && !opts.ignorePortConflict) {
+    const listening = await listListeningPortsAction({ execFn, platform });
+    const conflict = detectPortConflict(runner.expected_port, listening, curRt.pid);
+    if (conflict.conflict) {
+      const msg = `Port ${runner.expected_port} is already in use by PID ${conflict.occupiedByPid ?? "unknown"}.`;
+      const nextRt = appendRunnerLog(
+        { ...curRt, port_conflict: conflict, port_status: "conflict", error: msg },
+        { stream: "stderr", text: msg },
+      );
+      setRunnerRuntime(runnerId, nextRt);
+      return { ok: false, portConflict: conflict, error: msg };
+    }
+  }
+
+  if (checking() && hcFn === hc) {
+    return { ok: false, error: "Runner launch unavailable in check mode." };
+  }
+
+  const sessionName = makeRunnerSessionName(runner);
+  // Note: `hc run --help` does not expose an `--env` flag; working directory is enforced via `--cwd`.
+  const hcArgs = [
+    "run",
+    "--json",
+    "--bg",
+    "--keep",
+    "--outlive-parent",
+    "--name",
+    sessionName,
+    "--label",
+    `itcc.runner=${runnerId}`,
+    "--label",
+    `itcc.workspace=${wsId}`,
+  ];
+  if (effectiveWorkingDir) {
+    hcArgs.push("--cwd", effectiveWorkingDir);
+  }
+  hcArgs.push("--", runner.executable, ...(runner.args ?? []));
+
+  const startedAt = new Date().toISOString();
+  setRunnerRuntime(runnerId, {
+    ...curRt,
+    status: RUNNER_STATUSES.STARTING,
+    started_at: startedAt,
+    ended_at: null,
+    exit_code: null,
+    error: null,
+    port_conflict: null,
+  });
+
+  try {
+    const launchRes = await hcFn(hcArgs);
+    if (!launchRes || launchRes.code !== 0) {
+      const errText = redactSensitive((launchRes?.stderr || launchRes?.stdout || "Failed to launch runner.").trim());
+      const failRt = appendRunnerLog(
+        { ...getRunnerRuntime(runnerId), status: RUNNER_STATUSES.FAILED, ended_at: new Date().toISOString(), error: errText },
+        { stream: "stderr", text: errText },
+      );
+      setRunnerRuntime(runnerId, failRt);
+      return { ok: false, error: errText };
+    }
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(String(launchRes.stdout ?? "").trim());
+    } catch {}
+    const addr = parsed?.address ?? parsed?.terminal ?? sessionName;
+    const pid = Number.isFinite(Number(parsed?.pid)) ? Number(parsed.pid) : null;
+    let nextRt = appendRunnerLog(
+      {
+        ...getRunnerRuntime(runnerId),
+        status: RUNNER_STATUSES.RUNNING,
+        terminal_address: addr,
+        pid,
+        started_at: startedAt,
+        error: null,
+      },
+      { stream: "stdout", text: `Started ${runner.name} (${runner.executable} ${(runner.args ?? []).join(" ")}) -> ${addr}` },
+    );
+    setRunnerRuntime(runnerId, nextRt);
+    return { ok: true, terminal_address: addr, pid, runtime: nextRt };
+  } catch (err) {
+    const errText = redactSensitive(err?.message ?? String(err));
+    const failRt = appendRunnerLog(
+      { ...getRunnerRuntime(runnerId), status: RUNNER_STATUSES.FAILED, ended_at: new Date().toISOString(), error: errText },
+      { stream: "stderr", text: errText },
+    );
+    setRunnerRuntime(runnerId, failRt);
+    return { ok: false, error: errText };
+  }
+}
+
+export async function syncRunnerRuntimesAction(deps = {}) {
+  const terminalsFn = deps.terminalsFn ?? terminals;
+  const rowsReader = deps.rowsReader ?? terminalRows;
+  const execFn = deps.execFn ?? exec;
+  const platform = deps.platform ?? win()?.platform ?? "windows";
+
+  const runners = getRunnersStore().runners ?? [];
+  const termList = terminalsFn ? terminalsFn() ?? [] : [];
+  const listening = await listListeningPortsAction({ execFn, platform });
+
+  for (const runner of runners) {
+    const curRt = getRunnerRuntime(runner.runner_id);
+    const term = findRunnerTerminal(runner.runner_id, curRt, termList);
+    if (!term) continue;
+
+    const snippet = readTerminalSnippet(term.address, rowsReader);
+    let nextRt = {
+      ...curRt,
+      terminal_address: term.address ?? curRt.terminal_address,
+      pid: Number.isFinite(Number(term.pid)) ? Number(term.pid) : curRt.pid,
+    };
+
+    if (snippet) {
+      const lastText = nextRt.logs?.[nextRt.logs.length - 1]?.text ?? "";
+      if (snippet !== lastText) {
+        nextRt = appendRunnerLog(nextRt, { stream: "stdout", text: snippet });
+      }
+      const outPort = extractPortFromOutput(snippet);
+      if (outPort) nextRt.detected_port = outPort;
+    }
+
+    const checkPort = nextRt.detected_port ?? runner.expected_port;
+    if (checkPort) {
+      const conflict = detectPortConflict(checkPort, listening, nextRt.pid);
+      nextRt.port_status = conflict.status;
+      nextRt.port_conflict = conflict.conflict ? conflict : null;
+    }
+
+    if (term.state === "live") {
+      nextRt.status = RUNNER_STATUSES.RUNNING;
+    } else if (term.state === "finished") {
+      const exitCode = Number.isFinite(Number(term.exit_code)) ? Number(term.exit_code) : 0;
+      nextRt.exit_code = exitCode;
+      nextRt.ended_at = nextRt.ended_at ?? new Date().toISOString();
+      nextRt.status = exitCode === 0 ? RUNNER_STATUSES.EXITED : RUNNER_STATUSES.FAILED;
+      if (exitCode !== 0 && !nextRt.error) {
+        nextRt.error = `Process exited with code ${exitCode}.`;
+      }
+    }
+    setRunnerRuntime(runner.runner_id, nextRt);
+  }
+  return { ok: true, runtimes: getRunnerRuntimeMap() };
+}
+
+export async function stopRunnerAction(runnerId, opts = {}) {
+  const hcFn = opts.hcFn ?? hc;
+  const terminalsFn = opts.terminalsFn ?? terminals;
+  const curRt = getRunnerRuntime(runnerId);
+  const termList = terminalsFn ? terminalsFn() ?? [] : [];
+  const ownedTerm = findRunnerTerminal(runnerId, curRt, termList);
+  const addr = ownedTerm?.address ?? curRt.terminal_address;
+
+  if (!addr) {
+    setRunnerRuntime(runnerId, { ...curRt, status: RUNNER_STATUSES.STOPPED, ended_at: new Date().toISOString() });
+    return { ok: true, alreadyStopped: true };
+  }
+  if (ownedTerm?.labels?.["itcc.role"]) {
+    return { ok: false, error: "Refusing to stop terminal owned by an AI agent role." };
+  }
+
+  if (checking() && hcFn === hc) {
+    return { ok: false, error: "Unavailable in check mode." };
+  }
+
+  try {
+    await hcFn(["kill", addr]);
+    await hcFn(["rm", addr]).catch(() => {});
+    const stoppedRt = appendRunnerLog(
+      { ...curRt, status: RUNNER_STATUSES.STOPPED, terminal_address: null, ended_at: new Date().toISOString() },
+      { stream: "stdout", text: `Stopped runner terminal ${addr}` },
+    );
+    setRunnerRuntime(runnerId, stoppedRt);
+    return { ok: true, stoppedAddress: addr };
+  } catch (err) {
+    const errText = redactSensitive(err?.message ?? String(err));
+    setRunnerRuntime(runnerId, appendRunnerLog({ ...curRt, error: errText }, { stream: "stderr", text: errText }));
+    return { ok: false, error: errText };
+  }
+}
+
+export async function restartRunnerAction(runnerId, opts = {}) {
+  const curRt = getRunnerRuntime(runnerId);
+  if (curRt.status === RUNNER_STATUSES.RUNNING || curRt.status === RUNNER_STATUSES.STARTING) {
+    const stopRes = await stopRunnerAction(runnerId, opts);
+    if (!stopRes.ok) return stopRes;
+  }
+  return startRunnerAction(runnerId, opts);
+}
+
+export async function startMultipleRunnersAction(runnerIds = null, opts = {}) {
+  const wsRunners = getWorkspaceRunners(opts.workspaceId ?? null);
+  const order = resolveStartupOrder(wsRunners, runnerIds);
+  if (!order.ok) return order;
+
+  const started = [];
+  const skipped = [];
+  for (const r of order.ordered) {
+    const rt = getRunnerRuntime(r.runner_id);
+    if (rt.status === RUNNER_STATUSES.RUNNING || rt.status === RUNNER_STATUSES.STARTING) {
+      skipped.push(r.runner_id);
+      continue;
+    }
+    const res = await startRunnerAction(r.runner_id, opts);
+    if (!res.ok) {
+      return { ok: false, error: res.error, failedRunnerId: r.runner_id, started, skipped };
+    }
+    started.push(r.runner_id);
+  }
+  return { ok: true, orderIds: order.orderIds, started, skipped };
+}
+
+export function focusRunnerTerminalAction(runnerId, { runFn = run, terminalsFn = terminals, panesFn = panes } = {}) {
+  const curRt = getRunnerRuntime(runnerId);
+  const term = findRunnerTerminal(runnerId, curRt, terminalsFn ? terminalsFn() : []);
+  const addr = term?.address ?? curRt.terminal_address;
+  if (!addr || !runFn || checking()) return { ok: false, error: "No live runner terminal to focus." };
+  const pane = (panesFn ? panesFn() : []).find((p) => p.terminal === addr);
+  if (pane?.pane) {
+    runFn("pane.focus", { pane: pane.pane });
+  } else {
+    runFn("terminal.keep", { terminal: addr, place: "tab" });
+  }
+  return { ok: true, terminal_address: addr };
+}
+
+export async function openRunnerUrlAction(runnerId, { execFn = exec, platform = win()?.platform ?? "windows" } = {}) {
+  const runner = (getRunnersStore().runners ?? []).find((r) => r.runner_id === runnerId);
+  const rt = getRunnerRuntime(runnerId);
+  const port = rt.detected_port ?? runner?.expected_port;
+  if (!port) return { ok: false, error: "No active port detected for runner." };
+  if (rt.status !== RUNNER_STATUSES.RUNNING && rt.port_status !== "listening_owned") {
+    return { ok: false, error: `Runner is not active (status: ${rt.status}).` };
+  }
+  const url = `http://localhost:${port}`;
+  if (checking() && execFn === exec) return { ok: false, error: "Unavailable in check mode." };
+  try {
+    if (platform === "windows") {
+      await execFn("pwsh", ["-NoProfile", "-Command", `Start-Process '${url}'`]);
+    } else if (platform === "darwin") {
+      await execFn("open", [url]);
+    } else {
+      await execFn("xdg-open", [url]);
+    }
+    return { ok: true, url };
+  } catch (err) {
+    return { ok: false, error: redactSensitive(err?.message ?? String(err)) };
+  }
+}
+
+export async function runExecutableDeliverableAction(deliverableId, { confirmed = false, ...opts } = {}) {
+  const d = (getDeliverablesStore().deliverables ?? []).find((x) => x.deliverable_id === deliverableId);
+  if (!d) return { ok: false, error: "Deliverable not found." };
+  if (d.status === "missing") return { ok: false, error: "Deliverable file is missing on disk." };
+  if (!isExecutableDeliverable(d)) {
+    return { ok: false, error: "Deliverable is not an executable file." };
+  }
+
+  const ws = resolveDeliverableWorkspace(d);
+  if (!isPathWithinWorkspace(d.file_path, ws)) {
+    return { ok: false, error: "Blocked: deliverable path is outside workspace boundaries." };
+  }
+
+  const built = buildDeliverableRunnerSpec(d, ws);
+  if (!built.ok) return built;
+
+  const spec = built.runnerSpec;
+  const wsId = ws?.workspace_id ?? d.workspace_id ?? "default";
+  const secPolicy = resolveEffectiveSecurityPolicy(getSecurityStore(), {
+    workspaceId: wsId,
+    componentId: d.component_id ?? null,
+  });
+  const validation = validateRunnerConfig(spec, ws, secPolicy);
+  if (!validation.ok) {
+    return { ok: false, error: validation.errors.join(" "), validation };
+  }
+
+  const gate = await ensureRunnerApprovalGate(spec, ws, validation, {
+    actionLabel: "deliverable",
+    deliverableId: d.deliverable_id,
+  });
+  if (!gate.ok) {
+    return {
+      ...gate,
+      requiresConfirmation: !confirmed,
+      runnerSpec: spec,
+    };
+  }
+  if (!confirmed) {
+    return {
+      ok: false,
+      requiresConfirmation: true,
+      requiresApproval: false,
+      approval: gate.approval,
+      runnerSpec: spec,
+      error: `Explicit confirmation required before executing deliverable "${d.file_name}".`,
+    };
+  }
+
+  const hcFn = opts.hcFn ?? hc;
+  if (checking() && hcFn === hc) {
+    return { ok: false, error: "Unavailable in check mode." };
+  }
+
+  const tempId = `deliv-${d.deliverable_id}`;
+  const sessionName = makeRunnerSessionName({ name: d.file_name, runner_id: tempId });
+  const effectiveWorkingDir = String(spec.working_dir || ws?.root_dir || "").trim();
+  const hcArgs = [
+    "run",
+    "--json",
+    "--bg",
+    "--keep",
+    "--outlive-parent",
+    "--name",
+    sessionName,
+    "--label",
+    `itcc.runner=${tempId}`,
+    "--label",
+    `itcc.workspace=${wsId}`,
+  ];
+  if (effectiveWorkingDir) {
+    hcArgs.push("--cwd", effectiveWorkingDir);
+  }
+  hcArgs.push("--", spec.executable, ...(spec.args ?? []));
+  const launchRes = await hcFn(hcArgs);
+  if (!launchRes || launchRes.code !== 0) {
+    return { ok: false, error: redactSensitive((launchRes?.stderr || launchRes?.stdout || "Failed to run deliverable.").trim()) };
+  }
+  return { ok: true, runnerSpec: spec, sessionName };
+}
+
+export async function executeRunnerCommandAction(cmd, opts = {}) {
+  if (!cmd?.actionType) return { ok: false, error: "Invalid command." };
+  switch (cmd.actionType) {
+    case "scan-workspace-runners":
+      return scanWorkspaceRunnersAction(cmd.payload?.workspaceId ?? null, opts);
+    case "open-add-runner":
+      setShared("itcc.nav", "project-runner");
+      setShared("itcc.runnerModal", "add");
+      return { ok: true, nav: "project-runner" };
+    case "run-project-runner":
+      return startRunnerAction(cmd.payload?.runnerId, opts);
+    case "stop-project-runner":
+      return stopRunnerAction(cmd.payload?.runnerId, opts);
+    case "restart-project-runner":
+      return restartRunnerAction(cmd.payload?.runnerId, opts);
+    case "view-runner-logs":
+      setShared("itcc.nav", "project-runner");
+      if (cmd.payload?.runnerId) setShared("itcc.selectedRunnerId", cmd.payload.runnerId);
+      setShared("itcc.runnerTab", "logs");
+      return { ok: true, nav: "project-runner", runnerId: cmd.payload?.runnerId ?? null };
+    default:
+      return { ok: false, error: `Unsupported runner command: ${cmd.actionType}` };
+  }
 }

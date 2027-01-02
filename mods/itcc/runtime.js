@@ -284,6 +284,7 @@ export function buildRoleBootstrapPrompt({
   dataDir = null,
   initialTask = null,
   activeSkills = [],
+  memoryContext = null,
 }) {
   const wsLabel = workspaceName || projectId || "default";
   const activeRoles = (teamRoles ?? []).filter((r) => !r.archived && r.enabled);
@@ -363,6 +364,9 @@ export function buildRoleBootstrapPrompt({
       );
     }
   }
+  if (memoryContext && String(memoryContext).trim()) {
+    lines.push(`[ITCC PREVIOUS MEMORY & WORKSPACE CONTINUITY]\n${String(memoryContext).trim()}`);
+  }
   if (initialTask) {
     lines.push(`Initial task: ${initialTask}`);
   }
@@ -388,6 +392,7 @@ export async function startAgentSession({
   cwdOverride = null,
   initialTask = null,
   activeSkills = [],
+  memoryContext = null,
   allowDuplicate = false,
   takenSessionNames = [],
   execFn,
@@ -477,6 +482,7 @@ export async function startAgentSession({
     dataDir,
     initialTask,
     activeSkills,
+    memoryContext,
   });
   const bootstrapDeliveredViaFlag = Boolean(provider?.interactivePromptFlag);
   if (bootstrapDeliveredViaFlag) {
@@ -578,4 +584,94 @@ export function focusAgentSession(runtime, runFn, spacesList = null) {
     runFn("terminal.keep", { terminal: runtime.sessionId, place: "tab" });
   }
   return true;
+}
+
+/**
+ * Starts all enabled, non-archived scoped roles that are not already running.
+ * @param {{ roles?: Array<object>, runtime?: Record<string, object>, launchFn: (roleId: string) => Promise<object> }} params
+ * @returns {Promise<{ ok: boolean, started: Array<{ roleId: string, name: string, sessionId: string | null }>, skipped: string[], failed: Array<{ roleId: string, name: string, error: string }>, summary: string }>}
+ */
+export async function launchAllScopedAgents({ roles = [], runtime = {}, launchFn } = {}) {
+  const started = [];
+  const skipped = [];
+  const failed = [];
+
+  for (const role of roles) {
+    if (!role?.enabled || role?.archived) {
+      skipped.push(role?.id ?? "unknown");
+      continue;
+    }
+    const rt = runtime?.[role.id];
+    if (rt?.sessionId) {
+      skipped.push(role.id);
+      continue;
+    }
+    const res = await launchFn(role.id);
+    if (res?.ok) {
+      started.push({ roleId: role.id, name: role.name ?? role.id, sessionId: res.sessionId ?? null });
+    } else {
+      failed.push({ roleId: role.id, name: role.name ?? role.id, error: res?.error ?? "Failed to start." });
+    }
+  }
+
+  const parts = [];
+  if (started.length > 0) parts.push(`Started ${started.length} scoped agent(s)`);
+  if (skipped.length > 0) parts.push(`${skipped.length} already running/skipped`);
+  if (failed.length > 0) parts.push(`${failed.length} failed`);
+  const summary = parts.length > 0 ? `${parts.join(", ")}.` : "No enabled scoped agents to start.";
+
+  return {
+    ok: failed.length === 0,
+    started,
+    skipped,
+    failed,
+    summary,
+  };
+}
+
+/**
+ * Stops all running, non-archived scoped roles.
+ * @param {{ roles?: Array<object>, runtime?: Record<string, object>, stopFn: (roleId: string, confirmed: boolean) => Promise<object>, confirmed?: boolean }} params
+ * @returns {Promise<{ ok: boolean, stopped: Array<{ roleId: string, name: string, sessionId: string | null }>, skipped: string[], needsConfirmation: string[], failed: Array<{ roleId: string, name: string, error: string }>, summary: string }>}
+ */
+export async function stopAllScopedAgents({ roles = [], runtime = {}, stopFn, confirmed = false } = {}) {
+  const stopped = [];
+  const skipped = [];
+  const needsConfirmation = [];
+  const failed = [];
+
+  for (const role of roles) {
+    if (!role?.id || role?.archived) {
+      skipped.push(role?.id ?? "unknown");
+      continue;
+    }
+    const rt = runtime?.[role.id];
+    if (!rt?.sessionId) {
+      skipped.push(role.id);
+      continue;
+    }
+    const res = await stopFn(role.id, confirmed);
+    if (res?.ok) {
+      stopped.push({ roleId: role.id, name: role.name ?? role.id, sessionId: res.sessionId ?? rt.sessionId });
+    } else if (res?.needsConfirmation) {
+      needsConfirmation.push(role.id);
+    } else {
+      failed.push({ roleId: role.id, name: role.name ?? role.id, error: res?.error ?? "Failed to stop." });
+    }
+  }
+
+  const parts = [];
+  if (stopped.length > 0) parts.push(`Stopped ${stopped.length} scoped agent(s)`);
+  if (needsConfirmation.length > 0) parts.push(`${needsConfirmation.length} active (click [ CONFIRM STOP ALL ] to interrupt)`);
+  if (failed.length > 0) parts.push(`${failed.length} failed`);
+  const summary = parts.length > 0 ? `${parts.join(", ")}.` : "No running scoped agents to stop.";
+
+  return {
+    ok: failed.length === 0 && needsConfirmation.length === 0,
+    stopped,
+    skipped,
+    needsConfirmation,
+    failed,
+    summary,
+  };
 }

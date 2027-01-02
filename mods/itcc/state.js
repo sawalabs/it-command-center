@@ -3,8 +3,10 @@
 import { NAV_ITEMS, DEFAULT_PROJECTS } from "./nav.js";
 import { ROLE_ORDER } from "./roles.js";
 
+const EXTRA_NAV_IDS = new Set(["pr", "cicd"]);
+
 export function normalizeNav(id) {
-  return NAV_ITEMS.some((item) => item.id === id) ? id : "kanban";
+  return NAV_ITEMS.some((item) => item.id === id) || EXTRA_NAV_IDS.has(id) ? id : "kanban";
 }
 
 export function normalizeAgentTab(id, roles = null) {
@@ -51,6 +53,8 @@ export function commandToNav(cmd) {
     "nav-scratchpad": "scratchpad",
     "nav-deliverables": "deliverables",
     "nav-workflows": "workflows",
+    "nav-pr": "pr",
+    "nav-cicd": "cicd",
     "nav-code-intel": "code-intel",
     "nav-security": "security",
     "nav-health": "health",

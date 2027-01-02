@@ -613,20 +613,25 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   host.skillDiscoverState = { ...ds, loading: true, mode: "local" };
                   cx.notify();
                   cx.spawn(async (cx) => {
-                    const r = await scanLocalGlobalSkillsAction();
-                    host.skillDiscoverState = {
-                      ...host.skillDiscoverState,
-                      loading: false,
-                      mode: "local",
-                      localItems: r.items ?? [],
-                    };
-                    host.knBanner = {
-                      ok: r.ok,
-                      text: r.ok
-                        ? `Found ${(r.items ?? []).length} local SKILL.md file(s).`
-                        : r.error,
-                    };
-                    cx.notify();
+                    try {
+                      const r = await scanLocalGlobalSkillsAction();
+                      host.skillDiscoverState = {
+                        ...host.skillDiscoverState,
+                        mode: "local",
+                        localItems: r.items ?? [],
+                      };
+                      host.knBanner = {
+                        ok: r.ok,
+                        text: r.ok
+                          ? `Found ${(r.items ?? []).length} local SKILL.md file(s).`
+                          : r.error,
+                      };
+                    } catch (err) {
+                      host.knBanner = { ok: false, text: err?.message || "Local scan failed." };
+                    } finally {
+                      host.skillDiscoverState = { ...host.skillDiscoverState, loading: false };
+                      cx.notify();
+                    }
                   });
                 },
                 { active: ds.mode === "local", size: 10, px: 7, py: 2 },
@@ -659,20 +664,25 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   host.skillDiscoverState = { ...ds, loading: true, mode: "repos" };
                   cx.notify();
                   cx.spawn(async (cx) => {
-                    const r = await searchGitHubSkillReposAction(q);
-                    host.skillDiscoverState = {
-                      ...host.skillDiscoverState,
-                      loading: false,
-                      mode: "repos",
-                      repos: r.repos ?? [],
-                    };
-                    host.knBanner = {
-                      ok: r.ok,
-                      text: r.ok
-                        ? `Found ${(r.repos ?? []).length} GitHub repo(s). Click [ BROWSE SKILL.md ] to inspect.`
-                        : r.error,
-                    };
-                    cx.notify();
+                    try {
+                      const r = await searchGitHubSkillReposAction(q);
+                      host.skillDiscoverState = {
+                        ...host.skillDiscoverState,
+                        mode: "repos",
+                        repos: r.repos ?? [],
+                      };
+                      host.knBanner = {
+                        ok: r.ok,
+                        text: r.ok
+                          ? `Found ${(r.repos ?? []).length} GitHub repo(s). Click [ BROWSE SKILL.md ] to inspect.`
+                          : r.error,
+                      };
+                    } catch (err) {
+                      host.knBanner = { ok: false, text: err?.message || "GitHub search failed." };
+                    } finally {
+                      host.skillDiscoverState = { ...host.skillDiscoverState, loading: false };
+                      cx.notify();
+                    }
                   });
                 },
                 { active: ds.mode === "repos", size: 10, px: 7, py: 2 },
@@ -687,21 +697,26 @@ export function renderKnowledgeView(host, project, opts = {}) {
                   host.skillDiscoverState = { ...ds, loading: true, mode: "files", selectedRepo: target };
                   cx.notify();
                   cx.spawn(async (cx) => {
-                    const r = await fetchGitRepoSkillsAction(target);
-                    host.skillDiscoverState = {
-                      ...host.skillDiscoverState,
-                      loading: false,
-                      mode: "files",
-                      selectedRepo: r.repo ?? target,
-                      repoFiles: r.files ?? [],
-                    };
-                    host.knBanner = {
-                      ok: r.ok,
-                      text: r.ok
-                        ? `Found ${(r.files ?? []).length} SKILL.md file(s) in ${r.repo ?? target}.`
-                        : r.error,
-                    };
-                    cx.notify();
+                    try {
+                      const r = await fetchGitRepoSkillsAction(target);
+                      host.skillDiscoverState = {
+                        ...host.skillDiscoverState,
+                        mode: "files",
+                        selectedRepo: r.repo ?? target,
+                        repoFiles: r.files ?? [],
+                      };
+                      host.knBanner = {
+                        ok: r.ok,
+                        text: r.ok
+                          ? `Found ${(r.files ?? []).length} SKILL.md file(s) in ${r.repo ?? target}.`
+                          : r.error,
+                      };
+                    } catch (err) {
+                      host.knBanner = { ok: false, text: err?.message || "Repo fetch failed." };
+                    } finally {
+                      host.skillDiscoverState = { ...host.skillDiscoverState, loading: false };
+                      cx.notify();
+                    }
                   });
                 },
                 { active: ds.mode === "files", size: 10, px: 7, py: 2 },
@@ -760,21 +775,26 @@ export function renderKnowledgeView(host, project, opts = {}) {
                           };
                           cx.notify();
                           cx.spawn(async (cx) => {
-                            const r = await fetchGitRepoSkillsAction(repo.full_name);
-                            host.skillDiscoverState = {
-                              ...host.skillDiscoverState,
-                              loading: false,
-                              mode: "files",
-                              selectedRepo: repo.full_name,
-                              repoFiles: r.files ?? [],
-                            };
-                            host.knBanner = {
-                              ok: r.ok,
-                              text: r.ok
-                                ? `Found ${(r.files ?? []).length} SKILL.md file(s) in ${repo.full_name}.`
-                                : r.error,
-                            };
-                            cx.notify();
+                            try {
+                              const r = await fetchGitRepoSkillsAction(repo.full_name);
+                              host.skillDiscoverState = {
+                                ...host.skillDiscoverState,
+                                mode: "files",
+                                selectedRepo: repo.full_name,
+                                repoFiles: r.files ?? [],
+                              };
+                              host.knBanner = {
+                                ok: r.ok,
+                                text: r.ok
+                                  ? `Found ${(r.files ?? []).length} SKILL.md file(s) in ${repo.full_name}.`
+                                  : r.error,
+                              };
+                            } catch (err) {
+                              host.knBanner = { ok: false, text: err?.message || "Browse failed." };
+                            } finally {
+                              host.skillDiscoverState = { ...host.skillDiscoverState, loading: false };
+                              cx.notify();
+                            }
                           });
                         },
                         { active: true, size: 9.5, px: 6, py: 2 },

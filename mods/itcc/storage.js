@@ -59,6 +59,15 @@ export function createDefaultWorklogStore() {
   };
 }
 
+export function createDefaultRunnersStore() {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: new Date().toISOString(),
+    runners: [],
+    runtime: {},
+  };
+}
+
 /**
  * Migrates older or partial config snapshots to SCHEMA_VERSION safely.
  */
@@ -153,16 +162,27 @@ export function migrateWorklogStore(raw) {
   };
 }
 
+export function migrateRunnersStore(raw) {
+  const defaults = createDefaultRunnersStore();
+  if (!raw || typeof raw !== "object") return defaults;
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    updatedAt: raw.updatedAt ?? defaults.updatedAt,
+    runners: Array.isArray(raw.runners) ? raw.runners : [],
+    runtime: raw.runtime && typeof raw.runtime === "object" && !Array.isArray(raw.runtime) ? raw.runtime : {},
+  };
+}
+
 /**
  * Storage adapter supporting both Herdr's native file APIs and an injectable test backend.
  */
 export class LocalStore {
-  constructor({ baseDir, readFile, writeFile, cache = null }) {
+  constructor({ baseDir, readFile, writeFile, cache = null, snapshots = null }) {
     this.baseDir = baseDir;
     this.readFile = readFile;
     this.writeFile = writeFile;
     this.cache = cache;
-    this.snapshots = new Map();
+    this.snapshots = snapshots instanceof Map ? snapshots : new Map();
   }
 
   pathFor(name) {
@@ -174,8 +194,12 @@ export class LocalStore {
     let rawText = null;
     try {
       rawText = await this.readFile(filePath);
-    } catch {
-      rawText = null;
+    } catch (err) {
+      if (err?.code === "ENOENT" || /ENOENT|no such file|not found|does not exist/i.test(err?.message ?? "")) {
+        rawText = null;
+      } else {
+        throw err;
+      }
     }
 
     if (rawText !== null && rawText !== undefined) {
@@ -226,19 +250,28 @@ export class LocalStore {
     });
     const text = JSON.stringify(safeData, null, 2) + "\n";
     const filePath = this.pathFor(name);
-    this.writeCache(name, safeData);
 
     const expected = this.snapshots.has(name) ? this.snapshots.get(name) : null;
     try {
       await this.writeFile(filePath, text, expected);
       this.snapshots.set(name, text);
+      this.writeCache(name, safeData);
       return { ok: true, data: safeData };
-    } catch {
-      // Refresh snapshot once on concurrent write and retry atomically.
+    } catch (firstErr) {
+      // Check current file before retrying so we never clobber a concurrent writer.
       try {
         const current = await this.readFile(filePath);
+        if (current !== expected) {
+          return {
+            ok: false,
+            conflict: true,
+            error: firstErr?.message ?? String(firstErr),
+            data: safeData,
+          };
+        }
         await this.writeFile(filePath, text, current);
         this.snapshots.set(name, text);
+        this.writeCache(name, safeData);
         return { ok: true, data: safeData };
       } catch (err) {
         return { ok: false, error: err?.message ?? String(err), data: safeData };

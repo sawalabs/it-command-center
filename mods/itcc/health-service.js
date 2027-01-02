@@ -450,14 +450,22 @@ export function recordOrUpdateIncident(
   };
 }
 
-export function resolveIncidentsForAgent(store, workspaceId, agentId, outcome = "Resolved by healthy runtime") {
+export function resolveIncidentsForAgent(
+  store,
+  workspaceId,
+  agentId,
+  outcome = "Resolved by healthy runtime",
+  { includeEscalatedStall = false } = {},
+) {
   const nowIso = new Date().toISOString();
   let changed = false;
   const incidents = (store?.incidents ?? []).map((inc) => {
     if (
       ACTIVE_INCIDENT_STATES.has(inc.state) &&
       inc.workspace_id === workspaceId &&
-      inc.agent_id === agentId
+      inc.agent_id === agentId &&
+      (inc.state !== INCIDENT_STATES.ESCALATED ||
+        (includeEscalatedStall && inc.category === INCIDENT_CATEGORIES.POSSIBLE_STALL))
     ) {
       changed = true;
       return {

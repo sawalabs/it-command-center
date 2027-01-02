@@ -82,6 +82,25 @@ function approvalStatusColor(status) {
   return C.slate;
 }
 
+function runApprovalAction(host, cx, fn) {
+  if (host.approvalActionInFlight) return;
+  host.approvalActionInFlight = true;
+  cx.spawn(async (cx) => {
+    try {
+      await fn();
+    } catch (err) {
+      host.approvalBanner = {
+        ok: false,
+        text: err?.message ?? String(err ?? "Approval action failed."),
+      };
+    } finally {
+      host.approvalActionInFlight = false;
+      host.confirmRejectId = null;
+      cx.notify();
+    }
+  });
+}
+
 const APPROVAL_TABS = [
   { id: "all", label: "All" },
   { id: "permissions", label: "Permissions" },
@@ -146,6 +165,7 @@ export function renderApprovalsView(host, project) {
 
   const exitSequentialReview = (restore = true) => {
     host.sequentialReviewMode = false;
+    host.confirmRejectId = null;
     setShared("itcc.reviewSessionActive", false);
     if (restore && appearance.approvalRestorePreviousTerminal !== false) {
       const saved = shared("itcc.reviewSavedContext");
@@ -194,6 +214,7 @@ export function renderApprovalsView(host, project) {
       .hover((s) => s.bg(C.hover))
       .on_click((_e, cx) => {
         host.selectedApprovalId = apr.approval_id;
+        host.confirmRejectId = null;
         host.approvalBanner = null;
         cx.notify();
       })
@@ -509,7 +530,7 @@ export function renderApprovalsView(host, project) {
                 } else {
                   host.selectedApprovalId = remaining[0].approval_id;
                   if (appearance.approvalAutoFocusNext && remaining[0].session_id) {
-                    focusApprovalTerminalAction(remaining[0].approval_id);
+                    Promise.resolve(focusApprovalTerminalAction(remaining[0].approval_id)).catch(() => {});
                   }
                 }
               };
@@ -554,6 +575,7 @@ export function renderApprovalsView(host, project) {
                                 if (allPendingQueue.length > 0) {
                                   const prevIdx = (seqIdx - 1 + allPendingQueue.length) % allPendingQueue.length;
                                   host.selectedApprovalId = allPendingQueue[prevIdx].approval_id;
+                                  host.confirmRejectId = null;
                                   cx.notify();
                                 }
                               },
@@ -565,10 +587,16 @@ export function renderApprovalsView(host, project) {
                               "seq-skip",
                               "[ SKIP ]",
                               (_e, cx) => {
-                                cx.spawn(async (cx) => {
-                                  await skipCentralApprovalAction(selected.approval_id);
+                                runApprovalAction(host, cx, async () => {
+                                  const res = await skipCentralApprovalAction(selected.approval_id);
+                                  if (!res?.ok) {
+                                    host.approvalBanner = {
+                                      ok: false,
+                                      text: res?.error ?? "Failed to skip approval request.",
+                                    };
+                                    return;
+                                  }
                                   advanceQueueAfterAction();
-                                  cx.notify();
                                 });
                               },
                               { size: 10, px: 7, py: 2 },
@@ -582,6 +610,7 @@ export function renderApprovalsView(host, project) {
                                 if (allPendingQueue.length > 0) {
                                   const nextIdx = (seqIdx + 1) % allPendingQueue.length;
                                   host.selectedApprovalId = allPendingQueue[nextIdx].approval_id;
+                                  host.confirmRejectId = null;
                                   cx.notify();
                                 }
                               },
@@ -914,22 +943,21 @@ export function renderApprovalsView(host, project) {
                             "[ APPROVE ]",
                             (_e, cx) => {
                               const fb = host.approvalFeedbackInput?.value?.() ?? "";
-                              cx.spawn(async (cx) => {
+                              runApprovalAction(host, cx, async () => {
                                 const res = await decideCentralApprovalAction(selected.approval_id, {
                                   decision: APPROVAL_STATES.APPROVED,
                                   feedback: fb,
                                 });
                                 host.approvalBanner = {
-                                  ok: res.ok,
-                                  text: res.ok
-                                    ? `Approved ${selected.approval_id} (outcome: ${res.approval.execution_outcome}).`
-                                    : res.error,
+                                  ok: Boolean(res?.ok),
+                                  text: res?.ok
+                                    ? `Approved ${selected.approval_id} (outcome: ${res.approval?.execution_outcome ?? "pending"}).`
+                                    : res?.error ?? "Failed to approve request.",
                                 };
-                                if (res.ok) {
+                                if (res?.ok) {
                                   host.approvalFeedbackInput?.set_value?.("");
                                   advanceQueueAfterAction();
                                 }
-                                cx.notify();
                               });
                             },
                             { active: true, size: 11, px: 9, py: 4 },
@@ -940,6 +968,7 @@ export function renderApprovalsView(host, project) {
                             `apr-rej-${selected.approval_id}`,
                             host.confirmRejectId === selected.approval_id ? "[ CONFIRM REJECT ]" : "[ REJECT ]",
                             (_e, cx) => {
+                              if (host.approvalActionInFlight) return;
                               if (host.confirmRejectId !== selected.approval_id) {
                                 host.confirmRejectId = selected.approval_id;
                                 host.approvalBanner = {
@@ -950,23 +979,21 @@ export function renderApprovalsView(host, project) {
                                 return;
                               }
                               const fb = host.approvalFeedbackInput?.value?.() ?? "";
-                              cx.spawn(async (cx) => {
+                              runApprovalAction(host, cx, async () => {
                                 const res = await decideCentralApprovalAction(selected.approval_id, {
                                   decision: APPROVAL_STATES.REJECTED,
                                   feedback: fb,
                                 });
-                                host.confirmRejectId = null;
                                 host.approvalBanner = {
-                                  ok: res.ok,
-                                  text: res.ok
+                                  ok: Boolean(res?.ok),
+                                  text: res?.ok
                                     ? `Rejected ${selected.approval_id}${fb.trim() ? "" : " (no reason supplied)"}. Action prevented.`
-                                    : res.error,
+                                    : res?.error ?? "Failed to reject request.",
                                 };
-                                if (res.ok) {
+                                if (res?.ok) {
                                   host.approvalFeedbackInput?.set_value?.("");
                                   advanceQueueAfterAction();
                                 }
-                                cx.notify();
                               });
                             },
                             { size: 11, px: 9, py: 4 },
@@ -992,22 +1019,21 @@ export function renderApprovalsView(host, project) {
                             "[ REQ CHANGES ]",
                             (_e, cx) => {
                               const fb = host.approvalFeedbackInput?.value?.() ?? "";
-                              cx.spawn(async (cx) => {
+                              runApprovalAction(host, cx, async () => {
                                 const res = await decideCentralApprovalAction(selected.approval_id, {
                                   decision: APPROVAL_STATES.CHANGES_REQUESTED,
                                   feedback: fb,
                                 });
                                 host.approvalBanner = {
-                                  ok: res.ok,
-                                  text: res.ok
+                                  ok: Boolean(res?.ok),
+                                  text: res?.ok
                                     ? `Requested changes on ${selected.approval_id}.`
-                                    : res.error,
+                                    : res?.error ?? "Failed to request changes.",
                                 };
-                                if (res.ok) {
+                                if (res?.ok) {
                                   host.approvalFeedbackInput?.set_value?.("");
                                   advanceQueueAfterAction();
                                 }
-                                cx.notify();
                               });
                             },
                             { size: 11, px: 9, py: 4 },

@@ -36,7 +36,9 @@ export function renderRecoveryCenterModal(host, overlayId) {
     ...(gitSnap?.status?.staged ?? []),
     ...(gitSnap?.status?.unstaged ?? []),
     ...(gitSnap?.status?.untracked ?? []),
-  ];
+  ]
+    .map((f) => (typeof f === "string" ? f : f?.path ?? f?.file ?? ""))
+    .filter(Boolean);
   const selectedCk = checkpoints.find((c) => c.checkpoint_id === host.selectedCheckpointId) ?? checkpoints[0] ?? null;
   const preview = selectedCk ? previewCheckpointRestoration(selectedCk, { currentChangedFiles: changedFiles }) : null;
 

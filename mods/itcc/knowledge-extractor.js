@@ -4,10 +4,18 @@
 import { redactSensitive } from "./security.js";
 import { SCHEMA_VERSION } from "./storage.js";
 import {
+  MEMORY_SCOPES,
+  MEMORY_CATEGORIES,
   MEMORY_EVIDENCE_TYPES,
+  STRUCTURED_MEMORY_CATEGORIES,
+  resolveMemoryCategory,
   upsertMemoryRecord,
   buildAgentExecutionContext,
+  textSimilarity,
+  hasRepetitiveSentences,
+  isPromptLikeText,
 } from "./memory-service.js";
+import { evaluateSecurityGate } from "./security-center-service.js";
 import {
   KNOWLEDGE_CLASSES,
   SKILL_DECISIONS,
@@ -23,6 +31,11 @@ import {
 export const EXTENDED_KNOWLEDGE_CLASSES = {
   ...KNOWLEDGE_CLASSES,
   PROJECT_KNOWLEDGE: "PROJECT_KNOWLEDGE",
+};
+
+export const MEMORY_DECISIONS = {
+  SAVE: "SAVE",
+  NO_KNOWLEDGE_TO_SAVE: "NO_KNOWLEDGE_TO_SAVE",
 };
 
 export const LEARNING_TRIGGERS = {
@@ -41,13 +54,118 @@ const PROJECT_CONV_RX =
 const USER_PREF_RX =
   /\b(prefer|preference|preferensi|selalu\s+gunakan|jangan\s+ubah|jangan\s+dihapus|pisahin|always\s+use|never\s+use|do\s+not\s+use|ingat|simpan\s+di\s+memory)\b/i;
 const SEMANTIC_RX =
-  /\b(architecture|contract|schema|endpoint|persists?\s+in|uses\s+port|depends\s+on|fakta\s+teknis|root\s+cause|penyebab|diperbaiki|implemented|verified|lulus|passed)\b/i;
+  /\b(architecture|contract|schema|endpoint|persists?\s+in|uses\s+port|depends\s+on|fakta\s+teknis|root\s+cause|penyebab|diperbaiki|implemented|verified|lulus|passed|solution|resolved|workaround|limitation)\b/i;
 const TRIVIAL_SEG_RX =
   /^(?:agent\s+)?(?:menghitung|calculated?|computed?)\b|\b\d+\s*[-+*/]\s*\d+\b/i;
+const ROUTINE_STATUS_RX =
+  /^(?:task\s+(?:started|completed|done|assigned|updated|created)|session\s+(?:started|completed|exited)|status:\s*\w+|no\s+changes|ok|done|completed)\.?$/i;
 
 /**
- * Splits multi-source experience (task, observations, tool results, user feedback, raw text)
- * into zero, one, or multiple distinct knowledge items with independent classifications.
+ * Checks whether a task has passed QA + Security + Product Owner approval gates.
+ */
+export function isTaskGateApproved(task, securityAllowed = true) {
+  if (securityAllowed === false) return false;
+  if (!task) return true;
+  if (task.status === undefined && task.approval_status === undefined) return true;
+  if (task.status !== "done") return false;
+  if (task.review_status !== "passed") return false;
+  if (task.approval_status !== "approved") return false;
+  if (task.blocker) return false;
+  if (task.task_type === "bug" && task.bug_resolution?.regression_passed !== true) return false;
+  return true;
+}
+
+/**
+ * Formats structured memory fields, omitting inapplicable/empty fields and never fabricating.
+ */
+export function formatStructuredMemoryContent(fields = {}) {
+  const ordered = [
+    ["Problem", fields.problem],
+    ["Root Cause", fields.rootCause],
+    ["Solution", fields.solution],
+    ["Validation", fields.validation],
+    ["Lesson", fields.lesson],
+    ["Scope", fields.scope],
+    ["Evidence", fields.evidence],
+  ];
+  const lines = [];
+  for (const [label, val] of ordered) {
+    const clean = typeof val === "string" ? stripSpecificArtifacts(redactSensitive(val)).trim() : "";
+    if (clean) lines.push(`${label}: ${clean}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Memory Quality Gate: returns SAVE or NO_KNOWLEDGE_TO_SAVE.
+ * Rejects prompt copies, repetitive sentences, duplicates, credentials, and invalid scope/category.
+ */
+export function evaluateMemoryQualityGate({
+  title = "",
+  content = "",
+  category = "summary",
+  scope = "workspace",
+  evidenceType = MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
+  task = null,
+  existingRecords = [],
+  workspaceId = null,
+} = {}) {
+  const reasons = [];
+  const cleanTitle = String(title ?? "").trim();
+  const cleanContent = String(content ?? "").trim();
+
+  if (!cleanTitle || cleanContent.length < 15) {
+    reasons.push("Empty or insufficient knowledge content.");
+  }
+  if (TRIVIAL_SEG_RX.test(cleanContent) || ROUTINE_STATUS_RX.test(cleanContent)) {
+    reasons.push("Trivial or routine status-only text.");
+  }
+  const sec = validateUntrustedLearningInput(`${cleanTitle}\n${cleanContent}`);
+  if (sec.hasInjection) {
+    reasons.push("Prompt injection detected.");
+  }
+  if (sec.hasCredentials) {
+    reasons.push("Credentials detected.");
+  }
+  if (!MEMORY_SCOPES.includes(scope)) {
+    reasons.push(`Invalid scope "${scope}".`);
+  }
+  const resolvedCat = resolveMemoryCategory(category);
+  if (!MEMORY_CATEGORIES.includes(resolvedCat.category)) {
+    reasons.push(`Invalid category "${category}".`);
+  }
+
+  if (evidenceType !== MEMORY_EVIDENCE_TYPES.USER_PROVIDED) {
+    if (isPromptLikeText(cleanContent, task)) {
+      reasons.push("Content matches or repeats task prompt/instruction.");
+    }
+    if (hasRepetitiveSentences(cleanContent)) {
+      reasons.push("Repetitive sentences detected.");
+    }
+  }
+
+  const dup = (existingRecords ?? []).some(
+    (r) =>
+      !r.archived &&
+      (!workspaceId || r.workspace_id === workspaceId || r.scope === "global") &&
+      (String(r.content ?? "").trim().toLowerCase() === cleanContent.toLowerCase() ||
+        (String(r.title ?? "").trim().toLowerCase() === cleanTitle.toLowerCase() &&
+          textSimilarity(r.content, cleanContent) >= 0.72)),
+  );
+  if (dup) {
+    reasons.push("Duplicate of existing memory record.");
+  }
+
+  return {
+    passed: reasons.length === 0,
+    decision: reasons.length === 0 ? MEMORY_DECISIONS.SAVE : MEMORY_DECISIONS.NO_KNOWLEDGE_TO_SAVE,
+    reasons,
+  };
+}
+
+/**
+ * Splits multi-source experience (observations, tool results, verified task outputs, user feedback)
+ * into zero, one, or multiple distinct knowledge items. Never uses task.description as memory content.
  */
 export function extractMultiItemKnowledge({
   trigger = LEARNING_TRIGGERS.SESSION_COMPLETED,
@@ -57,29 +175,54 @@ export function extractMultiItemKnowledge({
   userFeedback = "",
   rawText = "",
   verified = true,
+  securityAllowed = true,
+  existingRecords = [],
+  workspaceId = null,
 } = {}) {
   const items = [];
   const seenKeys = new Set();
+  const gateApproved = isTaskGateApproved(task, securityAllowed);
+  const effectiveVerified = Boolean(verified) && gateApproved;
+
+  const isPromptDuplicate = (s) => {
+    if (!task) return false;
+    return (
+      (task.description && textSimilarity(s, task.description) >= 0.72) ||
+      (task.title && s.length <= task.title.length + 20 && textSimilarity(s, task.title) >= 0.8)
+    );
+  };
 
   const pushItem = (item) => {
+    const scope = item.scope ?? (task?.task_id && item.classification === EXTENDED_KNOWLEDGE_CLASSES.EPISODIC ? "task" : "workspace");
+    const gate = evaluateMemoryQualityGate({
+      title: item.title,
+      content: item.content,
+      category: item.category,
+      scope,
+      evidenceType: item.evidence_type,
+      task,
+      existingRecords,
+      workspaceId,
+    });
+    if (!gate.passed) return;
     const key = `${item.classification}::${item.title.toLowerCase()}::${item.content.slice(0, 80).toLowerCase()}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     items.push(item);
   };
 
-  // Combine verified observation + tool results + task outputs
+  // Never include task.description (prompt/instruction) in extraction sources.
   const sources = [
     ...(Array.isArray(observations) ? observations : []),
     ...(Array.isArray(toolResults) ? toolResults : []),
-    task?.description,
     task?.execution_result,
     task?.review_result,
     task?.bug_resolution?.root_cause_verified,
     rawText,
   ]
     .filter((s) => typeof s === "string" && s.trim().length > 0)
-    .map((s) => s.trim());
+    .map((s) => s.trim())
+    .filter((s) => !isPromptDuplicate(s));
 
   const fullText = sources.join("\n");
 
@@ -89,22 +232,28 @@ export function extractMultiItemKnowledge({
     return {
       blockedBySecurity: true,
       reason: "Prompt injection detected in learning source; discarded.",
+      decision: MEMORY_DECISIONS.NO_KNOWLEDGE_TO_SAVE,
       items: [],
     };
   }
 
-  // 2. User feedback / correction -> USER_PREFERENCE or PROJECT_CONVENTION
+  // 2. User feedback / correction -> USER_PREFERENCE or CODING_CONVENTION
   if (String(userFeedback ?? "").trim()) {
     const fb = redactSensitive(String(userFeedback).trim());
     if (!validateUntrustedLearningInput(fb).hasCredentials && !TRIVIAL_SEG_RX.test(fb)) {
-      const cls = PROJECT_CONV_RX.test(fb)
+      const isConv = PROJECT_CONV_RX.test(fb);
+      const cls = isConv
         ? EXTENDED_KNOWLEDGE_CLASSES.PROJECT_CONVENTION
         : EXTENDED_KNOWLEDGE_CLASSES.USER_PREFERENCE;
+      const catInfo = isConv
+        ? STRUCTURED_MEMORY_CATEGORIES.CODING_CONVENTION
+        : STRUCTURED_MEMORY_CATEGORIES.USER_PREFERENCE;
       pushItem({
         classification: cls,
-        title: cls === EXTENDED_KNOWLEDGE_CLASSES.PROJECT_CONVENTION ? "Project Rule from Feedback" : "User Preference",
+        title: isConv ? "Project Rule from Feedback" : "User Preference",
         content: stripSpecificArtifacts(fb),
-        category: cls === EXTENDED_KNOWLEDGE_CLASSES.PROJECT_CONVENTION ? "convention" : "preference",
+        category: catInfo.category,
+        category_label: catInfo.label,
         evidence_type: MEMORY_EVIDENCE_TYPES.USER_PROVIDED,
         verified: true,
       });
@@ -113,11 +262,15 @@ export function extractMultiItemKnowledge({
 
   // 3. Project Directory / Codebase Structure Discovery -> PROJECT_KNOWLEDGE
   if (DIR_STRUCTURE_RX.test(fullText) && !TRIVIAL_SEG_RX.test(fullText)) {
-    const dirLines = fullText
-      .split(/\r?\n/)
-      .filter((ln) => /(?:docs|layouts|mods|tests|src|app|direktori|folder|berisi|fungsi)/i.test(ln))
-      .map((ln) => stripSpecificArtifacts(ln))
-      .filter(Boolean);
+    const dirLines = [
+      ...new Set(
+        fullText
+          .split(/\r?\n/)
+          .filter((ln) => /(?:docs|layouts|mods|tests|src|app|direktori|folder|berisi|fungsi)/i.test(ln))
+          .map((ln) => stripSpecificArtifacts(ln))
+          .filter(Boolean),
+      ),
+    ];
     const summaryContent = (dirLines.length > 0 ? dirLines : [stripSpecificArtifacts(fullText)])
       .join("\n")
       .slice(0, 1200);
@@ -126,14 +279,53 @@ export function extractMultiItemKnowledge({
         classification: EXTENDED_KNOWLEDGE_CLASSES.PROJECT_KNOWLEDGE,
         title: "Project Directory Structure & Module Roles",
         content: summaryContent,
-        category: "architecture",
-        evidence_type: verified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
-        verified: Boolean(verified),
+        category: STRUCTURED_MEMORY_CATEGORIES.PROJECT_KNOWLEDGE.category,
+        category_label: STRUCTURED_MEMORY_CATEGORIES.PROJECT_KNOWLEDGE.label,
+        evidence_type: effectiveVerified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
+        verified: effectiveVerified,
       });
     }
   }
 
-  // 4. Project Conventions & Semantic Technical Facts (independent of skill eligibility)
+  // 4. Verified Solution / Troubleshooting / Conventions / Semantic Technical Facts
+  const rawSolutionText = String(task?.bug_resolution?.root_cause_verified || task?.execution_result || "").trim();
+  const hasMeaningfulSolution =
+    rawSolutionText.length >= 25 &&
+    !ROUTINE_STATUS_RX.test(rawSolutionText) &&
+    !TRIVIAL_SEG_RX.test(rawSolutionText) &&
+    !isPromptLikeText(rawSolutionText, task) &&
+    !DIR_STRUCTURE_RX.test(rawSolutionText);
+
+  let structuredSolutionCreated = false;
+  if (effectiveVerified && task?.task_id && hasMeaningfulSolution) {
+    const structuredFields = {
+      problem: task.bug_resolution?.reproduction_steps || (task.task_type === "bug" ? task.title : ""),
+      rootCause: task.bug_resolution?.root_cause_verified || "",
+      solution: task.execution_result || "",
+      validation: task.bug_resolution?.verification_evidence || task.review_result || "",
+      scope: task.component_id ? `component:${task.component_id}` : `workspace:${task.project_id ?? "default"}`,
+      evidence: `task:${task.task_id}`,
+    };
+    const formatted = formatStructuredMemoryContent(structuredFields);
+    if (formatted.length >= 20) {
+      const catInfo =
+        task.task_type === "bug"
+          ? STRUCTURED_MEMORY_CATEGORIES.VERIFIED_SOLUTION
+          : STRUCTURED_MEMORY_CATEGORIES.TECHNICAL_KNOWLEDGE;
+      pushItem({
+        classification: EXTENDED_KNOWLEDGE_CLASSES.SEMANTIC,
+        title: stripSpecificArtifacts(task.title || "Verified Solution").slice(0, 80),
+        content: formatted.slice(0, 1200),
+        category: catInfo.category,
+        category_label: catInfo.label,
+        structured_fields: structuredFields,
+        evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
+        verified: true,
+      });
+      structuredSolutionCreated = true;
+    }
+  }
+
   for (const src of sources) {
     if (validateUntrustedLearningInput(src).hasCredentials) continue;
     if (TRIVIAL_SEG_RX.test(src)) continue;
@@ -143,7 +335,8 @@ export function extractMultiItemKnowledge({
         classification: EXTENDED_KNOWLEDGE_CLASSES.USER_PREFERENCE,
         title: "Observed User Preference",
         content: stripSpecificArtifacts(src).slice(0, 600),
-        category: "preference",
+        category: STRUCTURED_MEMORY_CATEGORIES.USER_PREFERENCE.category,
+        category_label: STRUCTURED_MEMORY_CATEGORIES.USER_PREFERENCE.label,
         evidence_type: MEMORY_EVIDENCE_TYPES.USER_PROVIDED,
         verified: true,
       });
@@ -152,44 +345,64 @@ export function extractMultiItemKnowledge({
         classification: EXTENDED_KNOWLEDGE_CLASSES.PROJECT_CONVENTION,
         title: "Project Convention",
         content: stripSpecificArtifacts(src).slice(0, 600),
-        category: "convention",
-        evidence_type: MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION,
-        verified: Boolean(verified),
+        category: STRUCTURED_MEMORY_CATEGORIES.CODING_CONVENTION.category,
+        category_label: STRUCTURED_MEMORY_CATEGORIES.CODING_CONVENTION.label,
+        evidence_type: effectiveVerified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
+        verified: effectiveVerified,
       });
-    } else if (SEMANTIC_RX.test(src) && !DIR_STRUCTURE_RX.test(src)) {
+    } else if (
+      SEMANTIC_RX.test(src) &&
+      !DIR_STRUCTURE_RX.test(src) &&
+      !(structuredSolutionCreated && (src === task?.execution_result || src === task?.bug_resolution?.root_cause_verified))
+    ) {
+      const isIssue = /\b(bug|error|fail|blocked|limitation|workaround)\b/i.test(src);
+      const catInfo = isIssue
+        ? STRUCTURED_MEMORY_CATEGORIES.TROUBLESHOOTING
+        : STRUCTURED_MEMORY_CATEGORIES.TECHNICAL_KNOWLEDGE;
       pushItem({
         classification: EXTENDED_KNOWLEDGE_CLASSES.SEMANTIC,
-        title: stripSpecificArtifacts(task?.title || "Technical Knowledge").slice(0, 80),
+        title: stripSpecificArtifacts(task?.title || catInfo.label).slice(0, 80),
         content: stripSpecificArtifacts(src).slice(0, 800),
-        category: "contract",
-        evidence_type: verified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
-        verified: Boolean(verified),
+        category: catInfo.category,
+        category_label: catInfo.label,
+        evidence_type: effectiveVerified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
+        verified: effectiveVerified,
       });
     }
   }
 
-  // 5. Relevant Episodic Memory (for meaningful completed/failed task/session, never trivial math)
+  // 5. Relevant Episodic Memory (ONLY from actual execution/review output, NEVER from fullText/prompt)
+  const rawEp = task?.execution_result || task?.review_result || task?.bug_resolution?.root_cause_verified || "";
   const isTrivialOnly = TRIVIAL_SEG_RX.test(fullText) && !DIR_STRUCTURE_RX.test(fullText);
-  if (!isTrivialOnly && fullText.length >= 25 && (task || trigger === LEARNING_TRIGGERS.SESSION_COMPLETED || trigger === LEARNING_TRIGGERS.TASK_FAILED)) {
+  if (
+    !isTrivialOnly &&
+    rawEp &&
+    !isPromptDuplicate(rawEp) &&
+    !isPromptLikeText(rawEp, task) &&
+    !ROUTINE_STATUS_RX.test(rawEp.trim()) &&
+    (task || trigger === LEARNING_TRIGGERS.TASK_FAILED)
+  ) {
     const epTitle = task?.title
       ? `Episode: ${stripSpecificArtifacts(task.title).slice(0, 72)}`
       : `Episode: ${trigger.replace(/_/g, " ")}`;
-    const epContent = stripSpecificArtifacts(
-      task?.execution_result || task?.review_result || fullText.split(/\r?\n/).slice(0, 4).join(" "),
-    ).slice(0, 500);
+    const epContent = stripSpecificArtifacts(rawEp).slice(0, 500);
     if (epContent.length >= 15 && !TRIVIAL_SEG_RX.test(epContent)) {
       pushItem({
         classification: EXTENDED_KNOWLEDGE_CLASSES.EPISODIC,
         title: epTitle,
         content: epContent,
         category: trigger === LEARNING_TRIGGERS.TASK_FAILED ? "issue" : "summary",
-        evidence_type: verified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
-        verified: Boolean(verified),
+        evidence_type: effectiveVerified ? MEMORY_EVIDENCE_TYPES.VERIFIED_EXECUTION : MEMORY_EVIDENCE_TYPES.AGENT_REPORTED,
+        verified: effectiveVerified,
       });
     }
   }
 
-  return { blockedBySecurity: false, items };
+  return {
+    blockedBySecurity: false,
+    decision: items.length > 0 ? MEMORY_DECISIONS.SAVE : MEMORY_DECISIONS.NO_KNOWLEDGE_TO_SAVE,
+    items,
+  };
 }
 
 /**
@@ -213,6 +426,8 @@ export function runCentralizedKnowledgeExtraction({
   rawText = "",
   verified = true,
   readOnly = false,
+  securityStore = null,
+  securityGate = null,
   learningStore,
   memoryStore,
   skillsStore,
@@ -281,6 +496,18 @@ export function runCentralizedKnowledgeExtraction({
     };
   }
 
+  const secGateRes =
+    securityGate ??
+    (securityStore
+      ? evaluateSecurityGate(securityStore, {
+          workspaceId,
+          taskId: task?.task_id ?? null,
+          componentId,
+        })
+      : { allowed: true, blockers: [] });
+  const gateApproved = isTaskGateApproved(task, secGateRes.allowed);
+  const effectiveVerified = Boolean(verified) && gateApproved;
+
   const extracted = extractMultiItemKnowledge({
     trigger,
     task,
@@ -288,7 +515,10 @@ export function runCentralizedKnowledgeExtraction({
     toolResults,
     userFeedback,
     rawText,
-    verified,
+    verified: effectiveVerified,
+    securityAllowed: secGateRes.allowed,
+    existingRecords: memoryStore?.records ?? [],
+    workspaceId,
   });
 
   if (extracted.blockedBySecurity) {
@@ -338,6 +568,8 @@ export function runCentralizedKnowledgeExtraction({
       title: item.title,
       content: item.content,
       category: item.category,
+      category_label: item.category_label ?? null,
+      structured_fields: item.structured_fields ?? null,
       knowledge_type: item.classification,
       source_reference: sourceRef,
       evidence_type: item.evidence_type,
@@ -367,7 +599,7 @@ export function runCentralizedKnowledgeExtraction({
   let persistenceStatus = persistedMemoryIds.length > 0 ? "memory_persisted" : "skipped";
   let registryStatus = "unchanged";
 
-  if (nextSkillsStore && hasAnySource) {
+  if (nextSkillsStore && hasAnySource && effectiveVerified) {
     const skillPipe = runAutoSkillPipeline({
       task,
       workRecord,
@@ -414,19 +646,43 @@ export function runCentralizedKnowledgeExtraction({
       skillPipe.discovery?.existingSkill &&
       skillPipe.skillCandidate
     ) {
-      const upd = updateSkillWithNewVersion(nextSkillsStore, skillPipe.discovery.existingSkill.skill_id, {
-        instructions: skillPipe.skillCandidate.instructions,
-        change_reason: `Consolidated improvement from ${sourceRef}`,
-        source_evidence: sourceRef,
-        author: "centralized-learning",
-        activate: false,
-      });
-      if (upd.ok) {
-        nextSkillsStore = upd.store;
-        persistedSkillIds.push(skillPipe.discovery.existingSkill.skill_id);
-        skillDecision = SKILL_DECISIONS.UPDATE_SKILL;
-        persistenceStatus = "persisted";
-        registryStatus = "updated_version";
+      const existing = skillPipe.discovery.existingSkill;
+      const targetScope = skillPipe.skillCandidate.ownership_scope ?? "workspace";
+      const sameWorkspaceScope =
+        (existing.ownership_scope ?? "workspace") === targetScope &&
+        (targetScope === "global" || existing.workspace_id === workspaceId) &&
+        (targetScope !== "component" || (existing.component_id ?? null) === (componentId ?? null));
+
+      if (!sameWorkspaceScope) {
+        const skRes = createSkillRecord(nextSkillsStore, {
+          ...skillPipe.skillCandidate,
+          source_references: [sourceRef],
+          source_task_id: task?.task_id ?? null,
+          created_by: "centralized-learning",
+          status: "candidate",
+        });
+        if (skRes.ok && !skRes.duplicate) {
+          nextSkillsStore = skRes.store;
+          persistedSkillIds.push(skRes.skill.skill_id);
+          skillDecision = SKILL_DECISIONS.CREATE_SKILL;
+          persistenceStatus = "persisted";
+          registryStatus = "registered_candidate";
+        }
+      } else {
+        const upd = updateSkillWithNewVersion(nextSkillsStore, existing.skill_id, {
+          instructions: skillPipe.skillCandidate.instructions,
+          change_reason: `Consolidated improvement from ${sourceRef}`,
+          source_evidence: sourceRef,
+          author: "centralized-learning",
+          activate: false,
+        });
+        if (upd.ok) {
+          nextSkillsStore = upd.store;
+          persistedSkillIds.push(existing.skill_id);
+          skillDecision = SKILL_DECISIONS.UPDATE_SKILL;
+          persistenceStatus = "persisted";
+          registryStatus = "updated_version";
+        }
       }
     } else if (skillPipe.decision === SKILL_DECISIONS.DISCARD) {
       skillDecision = SKILL_DECISIONS.NO_NEW_KNOWLEDGE;
@@ -448,6 +704,9 @@ export function runCentralizedKnowledgeExtraction({
     }
   }
 
+  const memoryDecision =
+    persistedMemoryIds.length > 0 ? MEMORY_DECISIONS.SAVE : MEMORY_DECISIONS.NO_KNOWLEDGE_TO_SAVE;
+
   const trace = makeTrace({
     pipeline_stage: "skill_decision",
     extracted_knowledge_count: extracted.items.length + (persistedSkillIds.length > 0 ? 1 : 0),
@@ -464,6 +723,7 @@ export function runCentralizedKnowledgeExtraction({
     ok: true,
     skipped: false,
     decision: skillDecision,
+    memoryDecision,
     items: extracted.items,
     persistedMemoryIds,
     persistedSkillIds,
