@@ -167,7 +167,7 @@ export async function inspectGitRepository(repoPath, execFn) {
   }
 
   try {
-    const top = await execFn("git", ["rev-parse", "--show-toplevel"], { cwd: repoPath });
+    const top = await execFn("git", ["rev-parse", "--show-toplevel"], { cwd: repoPath, timeout: 5000 });
     if (!top || top.code !== 0) {
       return {
         ok: false,
@@ -186,16 +186,16 @@ export async function inspectGitRepository(repoPath, execFn) {
 
     const rootPath = top.stdout.trim();
     const [branchRes, statusRes, logRes, branchesRes, wtRes, remRes, diffRes, numstatRes, fullDiffRes, stagedDiffRes] = await Promise.all([
-      execFn("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: rootPath }),
-      execFn("git", ["status", "--porcelain=v1"], { cwd: rootPath }),
-      execFn("git", ["log", "-n", "12", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s"], { cwd: rootPath }),
-      execFn("git", ["branch", "--format=%(HEAD)%09%(refname:short)%09%(upstream:short)"], { cwd: rootPath }),
-      execFn("git", ["worktree", "list", "--porcelain"], { cwd: rootPath }),
-      execFn("git", ["remote", "-v"], { cwd: rootPath }),
-      execFn("git", ["diff", "--stat"], { cwd: rootPath }),
-      execFn("git", ["diff", "--numstat"], { cwd: rootPath }),
-      execFn("git", ["diff", "-U3"], { cwd: rootPath }),
-      execFn("git", ["diff", "--staged", "-U3"], { cwd: rootPath }),
+      execFn("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["status", "--porcelain=v1"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["log", "-n", "12", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["branch", "--format=%(HEAD)%09%(refname:short)%09%(upstream:short)"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["worktree", "list", "--porcelain"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["remote", "-v"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["diff", "--stat"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["diff", "--numstat"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["diff", "-U3"], { cwd: rootPath, timeout: 5000 }),
+      execFn("git", ["diff", "--staged", "-U3"], { cwd: rootPath, timeout: 5000 }),
     ]);
 
     const branch = branchRes?.code === 0 ? branchRes.stdout.trim() : "DETACHED";
@@ -216,7 +216,7 @@ export async function inspectGitRepository(repoPath, execFn) {
       .join("\n");
     let initialDiffSource = "working_tree";
     if (!combinedDiff.trim() && commits.length > 0) {
-      const headRes = await execFn("git", ["show", "-n", "1", "--format=medium", "-U3", "HEAD"], { cwd: rootPath });
+      const headRes = await execFn("git", ["show", "-n", "1", "--format=medium", "-U3", "HEAD"], { cwd: rootPath, timeout: 5000 });
       if (headRes?.code === 0 && headRes.stdout.trim()) {
         combinedDiff = headRes.stdout;
         initialDiffSource = "last_commit";
@@ -320,7 +320,7 @@ export async function createLocalBranch(repoPath, branchName, execFn) {
   const guard = guardDirtyWorkingTree(snap, "create-branch");
   if (!guard.allowed) return { ok: false, error: guard.reason };
 
-  const res = await execFn("git", ["checkout", "-b", clean], { cwd: snap.repoPath });
+  const res = await execFn("git", ["checkout", "-b", clean], { cwd: snap.repoPath, timeout: 8000 });
   if (!res || res.code !== 0) {
     return { ok: false, error: redactSensitive((res?.stderr || res?.stdout || "Failed to create branch.").trim()) };
   }
@@ -337,7 +337,7 @@ export async function switchLocalBranch(repoPath, branchName, execFn) {
   const guard = guardDirtyWorkingTree(snap, "checkout");
   if (!guard.allowed) return { ok: false, error: guard.reason };
 
-  const res = await execFn("git", ["checkout", clean], { cwd: snap.repoPath });
+  const res = await execFn("git", ["checkout", clean], { cwd: snap.repoPath, timeout: 8000 });
   if (!res || res.code !== 0) {
     return { ok: false, error: redactSensitive((res?.stderr || res?.stdout || "Failed to switch branch.").trim()) };
   }
@@ -386,8 +386,8 @@ export async function readRepoDiff(
   if (!file && !staged) {
     try {
       const [unstagedRes, stagedRes] = await Promise.all([
-        execFn("git", ["diff", "-U3"], { cwd: repoPath }),
-        execFn("git", ["diff", "--staged", "-U3"], { cwd: repoPath }),
+        execFn("git", ["diff", "-U3"], { cwd: repoPath, timeout: 5000 }),
+        execFn("git", ["diff", "--staged", "-U3"], { cwd: repoPath, timeout: 5000 }),
       ]);
       const combined = [unstagedRes?.stdout ?? "", stagedRes?.stdout ?? ""]
         .filter((s) => s.trim())
@@ -395,7 +395,7 @@ export async function readRepoDiff(
       if (combined.trim()) {
         return { ok: true, diff: redactSensitive(combined.slice(0, 12000)), source: "working_tree", error: null };
       }
-      const headRes = await execFn("git", ["show", "-n", "1", "--format=medium", "-U3", "HEAD"], { cwd: repoPath });
+      const headRes = await execFn("git", ["show", "-n", "1", "--format=medium", "-U3", "HEAD"], { cwd: repoPath, timeout: 5000 });
       if (headRes?.code === 0 && headRes.stdout.trim()) {
         return { ok: true, diff: redactSensitive(headRes.stdout.slice(0, 12000)), source: "last_commit", error: null };
       }
@@ -409,7 +409,7 @@ export async function readRepoDiff(
   if (staged) args.push("--staged");
   if (file) args.push("--", file);
   try {
-    const res = await execFn("git", args, { cwd: repoPath });
+    const res = await execFn("git", args, { cwd: repoPath, timeout: 5000 });
     if (!res || res.code !== 0) {
       return { ok: false, diff: "", error: redactSensitive((res?.stderr || "git diff failed").trim()) };
     }
@@ -479,7 +479,7 @@ export async function fetchGitHubPullRequests(repoPath, execFn) {
     return { connected: false, provider: "github", status: "no_repo", prs: [], reason: "No repository configured." };
   }
   try {
-    const auth = await execFn("gh", ["auth", "status"], { cwd: repoPath });
+    const auth = await execFn("gh", ["auth", "status"], { cwd: repoPath, timeout: 8000 });
     if (!auth || auth.code !== 0) {
       return {
         connected: false,
@@ -500,7 +500,7 @@ export async function fetchGitHubPullRequests(repoPath, execFn) {
         "--json",
         "number,title,headRefName,baseRefName,state,isDraft,reviewDecision,url,updatedAt,statusCheckRollup",
       ],
-      { cwd: repoPath },
+      { cwd: repoPath, timeout: 10000 },
     );
     if (!res || res.code !== 0) {
       return {

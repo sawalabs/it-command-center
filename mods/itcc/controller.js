@@ -1109,83 +1109,98 @@ export async function hydrateStores() {
   return { store, cfg, act, orch, worklog, tasks, messages, notifications, approvals, gitStore, probes };
 }
 
+let externalStoresInFlight = null;
+
 export async function refreshExternalStores(storeOverride = null) {
-  const store = storeOverride ?? makeStore();
-  const [tasksRes, msgsRes, notifsRes, aprsRes, wlRes] = await Promise.allSettled([
-    store.load("tasks", migrateTasksStore),
-    store.load("messages", migrateMessagesStore),
-    store.load("notifications", migrateNotificationsStore),
-    store.load("approvals", migrateApprovalsStore),
-    store.load("worklog", migrateWorklogStore),
-  ]);
-
-  const curTasks = getTasksStore();
-  const tasks = tasksRes.status === "fulfilled" ? tasksRes.value : curTasks;
-  const tasksChanged = tasksRes.status === "fulfilled" && hasTasksStoreChanged(tasks, curTasks);
-  if (tasksChanged) {
-    setShared("itcc.tasks", tasks);
+  if (!storeOverride && externalStoresInFlight) {
+    return externalStoresInFlight;
   }
+  const runRefresh = async () => {
+    const store = storeOverride ?? makeStore();
+    const [tasksRes, msgsRes, notifsRes, aprsRes, wlRes] = await Promise.allSettled([
+      store.load("tasks", migrateTasksStore),
+      store.load("messages", migrateMessagesStore),
+      store.load("notifications", migrateNotificationsStore),
+      store.load("approvals", migrateApprovalsStore),
+      store.load("worklog", migrateWorklogStore),
+    ]);
 
-  const curMsgs = getMessagesStore();
-  const messages = msgsRes.status === "fulfilled" ? msgsRes.value : curMsgs;
-  const msgsChanged =
-    msgsRes.status === "fulfilled" &&
-    (messages.updatedAt !== curMsgs.updatedAt || messages.messages.length !== curMsgs.messages.length);
-  if (msgsChanged) {
-    setShared("itcc.messages", messages);
-  }
+    const curTasks = getTasksStore();
+    const tasks = tasksRes.status === "fulfilled" ? tasksRes.value : curTasks;
+    const tasksChanged = tasksRes.status === "fulfilled" && hasTasksStoreChanged(tasks, curTasks);
+    if (tasksChanged) {
+      setShared("itcc.tasks", tasks);
+    }
 
-  const curNotifs = getNotificationsStore();
-  const notifications = notifsRes.status === "fulfilled" ? notifsRes.value : curNotifs;
-  const notifsChanged =
-    notifsRes.status === "fulfilled" &&
-    (notifications.updatedAt !== curNotifs.updatedAt ||
-      notifications.notifications.length !== curNotifs.notifications.length);
-  if (notifsChanged) {
-    setShared("itcc.notifications", notifications);
-  }
+    const curMsgs = getMessagesStore();
+    const messages = msgsRes.status === "fulfilled" ? msgsRes.value : curMsgs;
+    const msgsChanged =
+      msgsRes.status === "fulfilled" &&
+      (messages.updatedAt !== curMsgs.updatedAt || messages.messages.length !== curMsgs.messages.length);
+    if (msgsChanged) {
+      setShared("itcc.messages", messages);
+    }
 
-  const curAprs = getApprovalsStore();
-  const approvals = aprsRes.status === "fulfilled" ? aprsRes.value : curAprs;
-  const aprsChanged =
-    aprsRes.status === "fulfilled" &&
-    (approvals.updatedAt !== curAprs.updatedAt || approvals.approvals.length !== curAprs.approvals.length);
-  if (aprsChanged) {
-    setShared("itcc.approvals", approvals);
-  }
+    const curNotifs = getNotificationsStore();
+    const notifications = notifsRes.status === "fulfilled" ? notifsRes.value : curNotifs;
+    const notifsChanged =
+      notifsRes.status === "fulfilled" &&
+      (notifications.updatedAt !== curNotifs.updatedAt ||
+        notifications.notifications.length !== curNotifs.notifications.length);
+    if (notifsChanged) {
+      setShared("itcc.notifications", notifications);
+    }
 
-  // Sync any Kanban task moved to "awaiting_approval" externally (e.g. by Tech Leader/QA)
-  // into Approval Center so pending task approvals always appear there.
-  if (tasksRes.status === "fulfilled") {
-    await syncAwaitingApprovalTasks(tasks.tasks);
-  }
+    const curAprs = getApprovalsStore();
+    const approvals = aprsRes.status === "fulfilled" ? aprsRes.value : curAprs;
+    const aprsChanged =
+      aprsRes.status === "fulfilled" &&
+      (approvals.updatedAt !== curAprs.updatedAt || approvals.approvals.length !== curAprs.approvals.length);
+    if (aprsChanged) {
+      setShared("itcc.approvals", approvals);
+    }
 
-  const curWl = getWorklogStore();
-  const worklog = wlRes.status === "fulfilled" ? wlRes.value : curWl;
-  const wlChanged =
-    wlRes.status === "fulfilled" &&
-    (worklog.updatedAt !== curWl.updatedAt ||
-      worklog.workItems.length !== curWl.workItems.length ||
-      worklog.conversations.length !== curWl.conversations.length ||
-      worklog.executions.length !== curWl.executions.length);
-  if (wlChanged) {
-    setShared("itcc.worklog", worklog);
-  }
+    // Sync any Kanban task moved to "awaiting_approval" externally (e.g. by Tech Leader/QA)
+    // into Approval Center so pending task approvals always appear there.
+    if (tasksRes.status === "fulfilled") {
+      await syncAwaitingApprovalTasks(tasks.tasks);
+    }
 
-  const changed = tasksChanged || msgsChanged || notifsChanged || aprsChanged || wlChanged;
-  return {
-    tasks,
-    messages,
-    notifications,
-    approvals,
-    worklog,
-    changed,
-    tasksChanged,
-    msgsChanged,
-    notifsChanged,
-    aprsChanged,
-    wlChanged,
+    const curWl = getWorklogStore();
+    const worklog = wlRes.status === "fulfilled" ? wlRes.value : curWl;
+    const wlChanged =
+      wlRes.status === "fulfilled" &&
+      (worklog.updatedAt !== curWl.updatedAt ||
+        worklog.workItems.length !== curWl.workItems.length ||
+        worklog.conversations.length !== curWl.conversations.length ||
+        worklog.executions.length !== curWl.executions.length);
+    if (wlChanged) {
+      setShared("itcc.worklog", worklog);
+    }
+
+    const changed = tasksChanged || msgsChanged || notifsChanged || aprsChanged || wlChanged;
+    return {
+      tasks,
+      messages,
+      notifications,
+      approvals,
+      worklog,
+      changed,
+      tasksChanged,
+      msgsChanged,
+      notifsChanged,
+      aprsChanged,
+      wlChanged,
+    };
   };
+
+  if (storeOverride) {
+    return runRefresh();
+  }
+  externalStoresInFlight = runRefresh().finally(() => {
+    externalStoresInFlight = null;
+  });
+  return externalStoresInFlight;
 }
 
 export async function refreshExternalTasks() {
@@ -1260,7 +1275,7 @@ async function saveApprovals(nextAprStore) {
 async function readLatestTerminalOutput(sessionId) {
   if (!sessionId) return "";
   try {
-    const res = await exec("hc", ["read", sessionId]);
+    const res = await exec("hc", ["read", sessionId], { timeout: 5000 });
     if (res?.code === 0 && typeof res.stdout === "string" && res.stdout.trim()) {
       const lines = res.stdout
         .split(/\r?\n/)
@@ -4082,8 +4097,15 @@ export async function recordCentralApprovalOutcomeAction(approvalId, outcome, no
 
 async function saveGitStore(nextGitStore) {
   const store = makeStore();
+  if (!store.snapshots.has("git-state")) {
+    await store.load("git-state", migrateGitStore);
+  }
   setShared("itcc.git", nextGitStore);
-  await store.save("git-state", nextGitStore);
+  const saved = await store.save("git-state", nextGitStore);
+  if (!saved.ok && saved.conflict) {
+    await store.load("git-state", migrateGitStore);
+    await store.save("git-state", nextGitStore);
+  }
   return nextGitStore;
 }
 
@@ -4132,16 +4154,28 @@ export async function setProjectRepoPathAction(projectId, repoPath) {
   return { ok: true, repoPath };
 }
 
+const gitSnapshotInFlightByProject = new Map();
+
 export async function refreshGitLiveSnapshotAction(projectId = null) {
   const project = projectId ?? resolveProject(shared("itcc.project"));
+  if (gitSnapshotInFlightByProject.has(project)) {
+    return gitSnapshotInFlightByProject.get(project);
+  }
   const repoPath = detectRepoPathForProject(project);
 
-  const snap = await inspectGitRepository(repoPath, exec);
-  const gitLive = { ...(shared("itcc.gitLive") ?? {}), [project]: snap };
-  setShared("itcc.gitLive", gitLive);
+  const task = (async () => {
+    const snap = await inspectGitRepository(repoPath, exec);
+    const gitLive = { ...(shared("itcc.gitLive") ?? {}), [project]: snap };
+    setShared("itcc.gitLive", gitLive);
 
-  setShared("itcc.branch", snap.isRepo && snap.branch ? snap.branch : "");
-  return snap;
+    setShared("itcc.branch", snap.isRepo && snap.branch ? snap.branch : "");
+    return snap;
+  })().finally(() => {
+    gitSnapshotInFlightByProject.delete(project);
+  });
+
+  gitSnapshotInFlightByProject.set(project, task);
+  return task;
 }
 
 export async function refreshGitAndCicdAction(projectId = null) {
@@ -4241,9 +4275,18 @@ export async function requestPrPublishApprovalAction(projectId, draftId) {
 
 async function saveWorkspaces(nextWsStore) {
   const store = makeStore();
-  setShared("itcc.workspaces", nextWsStore);
-  await store.save("workspaces", nextWsStore);
-  return nextWsStore;
+  if (!store.snapshots.has("workspaces")) {
+    await store.load("workspaces", migrateWorkspacesStore);
+  }
+  let saved = await store.save("workspaces", nextWsStore);
+  if (!saved.ok && saved.conflict) {
+    await store.load("workspaces", migrateWorkspacesStore);
+    saved = await store.save("workspaces", nextWsStore);
+  }
+  if (saved.ok) {
+    setShared("itcc.workspaces", saved.data ?? nextWsStore);
+  }
+  return { ok: saved.ok, error: saved.error ?? null, store: saved.data ?? nextWsStore };
 }
 
 async function saveMemory(nextMemStore) {
@@ -4254,9 +4297,16 @@ async function saveMemory(nextMemStore) {
 }
 
 export async function createWorkspaceAction(input) {
-  const res = createWorkspace(getWorkspacesStore(), { ...input, activate: true });
+  const store = makeStore();
+  const baseStore = !store.snapshots.has("workspaces")
+    ? await store.load("workspaces", migrateWorkspacesStore)
+    : getWorkspacesStore();
+  const res = createWorkspace(baseStore, { ...input, activate: true });
   if (!res.ok) return res;
-  await saveWorkspaces(res.store);
+  const saved = await saveWorkspaces(res.store);
+  if (!saved.ok) {
+    return { ok: false, error: saved.error || "Failed to persist new workspace." };
+  }
   setShared("itcc.project", res.workspace.name);
   setShared("itcc.branch", "");
   await saveProjectTeam(createMinimalTeamTemplate(res.workspace.name), res.workspace.name);

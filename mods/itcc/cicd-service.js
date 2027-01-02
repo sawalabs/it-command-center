@@ -20,7 +20,7 @@ export async function fetchGitHubWorkflowRuns(repoPath, execFn) {
   }
 
   try {
-    const auth = await execFn("gh", ["auth", "status"], { cwd: repoPath });
+    const auth = await execFn("gh", ["auth", "status"], { cwd: repoPath, timeout: 8000 });
     if (!auth || auth.code !== 0) {
       return {
         connected: false,
@@ -41,7 +41,7 @@ export async function fetchGitHubWorkflowRuns(repoPath, execFn) {
         "--json",
         "databaseId,name,displayTitle,headBranch,headSha,status,conclusion,createdAt,updatedAt,url,event",
       ],
-      { cwd: repoPath },
+      { cwd: repoPath, timeout: 10000 },
     );
     if (!res || res.code !== 0) {
       return {
@@ -101,7 +101,7 @@ export async function inspectLocalInfraReadiness(repoPath, execFn) {
     };
   }
   try {
-    const res = await execFn("git", ["ls-files"], { cwd: repoPath });
+    const res = await execFn("git", ["ls-files"], { cwd: repoPath, timeout: 5000 });
     if (!res || res.code !== 0) {
       return {
         ok: false,

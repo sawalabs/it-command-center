@@ -532,8 +532,12 @@ export default class ItCommandCenter extends View {
         cx.notify();
       });
 
+      const pollEpoch = Number(shared("itcc._pollEpoch") ?? 0) + 1;
+      setShared("itcc._pollEpoch", pollEpoch);
       let idleTicks = 0;
+      let adaptivePollInFlight = false;
       const scheduleAdaptivePoll = () => {
+        if (shared("itcc._pollEpoch") !== pollEpoch) return;
         const eff = getEfficiencySettings();
         const rt = getLiveRuntime();
         const hasActiveAgents = Object.values(rt).some(
@@ -545,11 +549,13 @@ export default class ItCommandCenter extends View {
           adaptiveEnabled: eff.adaptiveRuntimePolling,
         });
         cx.timer.after(delayMs, (cx) => {
-          if (win()?.visible === false) {
+          if (shared("itcc._pollEpoch") !== pollEpoch) return;
+          if (win()?.visible === false || adaptivePollInFlight) {
             idleTicks++;
             scheduleAdaptivePoll();
             return;
           }
+          adaptivePollInFlight = true;
           cx.spawn(async (cx) => {
             try {
               await refreshExternalStores();
@@ -575,6 +581,7 @@ export default class ItCommandCenter extends View {
             } catch {
               idleTicks++;
             } finally {
+              adaptivePollInFlight = false;
               scheduleAdaptivePoll();
             }
           });
@@ -583,15 +590,21 @@ export default class ItCommandCenter extends View {
       scheduleAdaptivePoll();
 
       // Dedicated lightweight Kanban/external store auto-sync (decoupled from 15s idle backoff and git/runtime errors)
+      let externalSyncInFlight = false;
       cx.timer.every(2500, (cx) => {
-        if (win()?.visible === false) return;
+        if (shared("itcc._pollEpoch") !== pollEpoch) return;
+        if (win()?.visible === false || externalSyncInFlight) return;
+        externalSyncInFlight = true;
         cx.spawn(async (cx) => {
           try {
             const res = await refreshExternalStores();
             if (res?.changed || res?.tasksChanged) {
               cx.notify();
             }
-          } catch {}
+          } catch {
+          } finally {
+            externalSyncInFlight = false;
+          }
         });
       });
 

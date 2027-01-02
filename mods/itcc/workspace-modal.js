@@ -205,19 +205,31 @@ export function renderWorkspaceManagerModal(host, overlayId) {
                 (_e, cx) => {
                   const name = host.wsNewNameInput?.value?.() ?? "";
                   cx.spawn(async (cx) => {
-                    const folder = await pickFolder({ prompt: "Select Workspace Root Directory (optional)" });
-                    const res = await createWorkspaceAction({
-                      name: name.trim() || (folder ? folder.split(/[\\/]/).pop() : ""),
-                      root_dir: folder ?? "",
-                      repo_root: folder ?? null,
-                    });
-                    host.wsBanner = {
-                      ok: res.ok,
-                      text: res.ok
-                        ? `Created and activated workspace "${res.workspace.name}" (${res.workspace.workspace_id}).`
-                        : res.error,
-                    };
-                    if (res.ok) host.wsNewNameInput?.set_value?.("");
+                    try {
+                      let folder = null;
+                      try {
+                        folder = await pickFolder({ prompt: "Select Workspace Root Directory (optional)" });
+                      } catch {
+                        folder = null;
+                      }
+                      const res = await createWorkspaceAction({
+                        name: name.trim() || (folder ? folder.split(/[\\/]/).pop() : ""),
+                        root_dir: folder ?? "",
+                        repo_root: folder ?? null,
+                      });
+                      host.wsBanner = {
+                        ok: res.ok,
+                        text: res.ok
+                          ? `Created and activated workspace "${res.workspace.name}" (${res.workspace.workspace_id}).`
+                          : (res.error || "Failed to create workspace."),
+                      };
+                      if (res.ok) host.wsNewNameInput?.set_value?.("");
+                    } catch (err) {
+                      host.wsBanner = {
+                        ok: false,
+                        text: `Create workspace failed: ${err?.message ?? String(err)}`,
+                      };
+                    }
                     cx.notify();
                   });
                 },
