@@ -18,7 +18,7 @@ import {
 } from "./ui.js";
 import { BOARD_COLUMNS, TASK_PRIORITIES, TASK_TYPES } from "./workflow.js";
 import { filterKanbanTasks, getSubtasks, detectExistingDuplicateReviewTasks } from "./task-service.js";
-import { getActiveProjectRoles, getTasksStore, refreshExternalTasks } from "./controller.js";
+import { getActiveProjectRoles, getActiveWorkspace, getTasksStore, refreshExternalTasks } from "./controller.js";
 
 export function renderKanbanBoard(view, project, notice) {
   const roles = getActiveProjectRoles({ projectId: project, includeArchived: true });
@@ -34,7 +34,15 @@ export function renderKanbanBoard(view, project, notice) {
   };
   const searchQuery = view.kanbanSearchInput?.value?.() ?? "";
 
+  const activeWs = getActiveWorkspace();
   const filtered = filterKanbanTasks(allTasks, {
+    workspace_id: activeWs?.workspace_id ?? null,
+    project_aliases: [
+      project,
+      activeWs?.name,
+      activeWs?.workspace_id,
+      ...(activeWs?.legacy_project_aliases ?? []),
+    ].filter(Boolean),
     project_id: project,
     assigned_agent: kf.assigned_agent,
     priority: kf.priority,

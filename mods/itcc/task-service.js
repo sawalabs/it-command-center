@@ -735,14 +735,23 @@ export function getSubtasks(tasks, parentTaskId) {
 export function filterKanbanTasks(tasks, filters = {}) {
   const list = Array.isArray(tasks) ? tasks : [];
   const query = String(filters.search ?? "").trim().toLowerCase();
+  const allowedProjects = new Set(
+    [
+      filters.project_id,
+      filters.workspace_id,
+      ...(Array.isArray(filters.project_aliases) ? filters.project_aliases : []),
+    ]
+      .filter((v) => v && v !== "all")
+      .map((v) => String(v).trim().toLowerCase()),
+  );
 
   return list.filter((t) => {
-    if (filters.project_id && filters.project_id !== "all" && t.project_id !== filters.project_id) {
-      return false;
-    }
-    if (filters.workspace_id && filters.workspace_id !== "all") {
-      const wsMatch = t.workspace_id === filters.workspace_id || t.project_id === filters.workspace_id;
-      if (!wsMatch) return false;
+    if (allowedProjects.size > 0) {
+      const tProj = String(t.project_id ?? "").trim().toLowerCase();
+      const tWs = String(t.workspace_id ?? "").trim().toLowerCase();
+      if (!allowedProjects.has(tProj) && (!tWs || !allowedProjects.has(tWs))) {
+        return false;
+      }
     }
     if (filters.component_id && filters.component_id !== "all") {
       if ((t.component_id ?? null) !== filters.component_id) return false;
